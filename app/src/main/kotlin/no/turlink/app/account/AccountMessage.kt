@@ -46,6 +46,8 @@ enum class AccountMessage(
 
     /** An administrator has closed registration: nothing the person typed is wrong. */
     RegistrationClosed(R.string.account_error_registration_closed),
+    Terms(R.string.account_error_terms),
+    Altcha(R.string.account_error_altcha),
     OutOfRange(R.string.api_error_out_of_range),
 
     /** `api.error.required` and `api.error.invalid`: a value that is missing or has the wrong form. */
@@ -100,6 +102,8 @@ enum class AccountMessage(
                 "account.error.password_long" to PasswordLong,
                 "account.error.password_wrong" to PasswordWrong,
                 "account.error.registration_closed" to RegistrationClosed,
+                "account.error.terms" to Terms,
+                "account.error.altcha" to Altcha,
                 "api.error.out_of_range" to OutOfRange,
                 "api.error.required" to Invalid,
                 "api.error.invalid" to Invalid,

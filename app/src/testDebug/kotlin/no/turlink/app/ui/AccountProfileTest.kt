@@ -34,6 +34,7 @@ import no.turlink.app.account.FakeLocalData
 import no.turlink.app.account.FakePasskeyClient
 import no.turlink.app.account.InMemorySessionStore
 import no.turlink.app.account.MARI_PASSWORD
+import no.turlink.app.account.OPEN_REGISTRATION
 import no.turlink.app.account.PasskeyOutcome
 import no.turlink.app.account.Session
 import no.turlink.app.account.appSignIn
@@ -99,7 +100,7 @@ class AccountProfileTest {
     private fun inside(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true)
 
     private fun register(model: AccountViewModel) =
-        compose.runOnUiThread { model.register("Ola Nordmann", "ola", "ola@example.com", MARI_PASSWORD) }
+        compose.runOnUiThread { model.register("Ola Nordmann", "ola", "ola@example.com", MARI_PASSWORD, OPEN_REGISTRATION) }
 
     @Test
     fun `the profile has the person, the site's rows, the four settings and the way out`() {

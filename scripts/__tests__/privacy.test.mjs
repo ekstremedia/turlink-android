@@ -95,6 +95,8 @@ test('Maestro receives disposable test credentials without command-line password
     const script = readFileSync(join(root, 'scripts', 'e2e-' + flow + '.sh'), 'utf8');
     assert.doesNotMatch(script, /-e\s+PASSWORD=/);
     assert.match(script, /MAESTRO_PASSWORD=/);
+    assert.match(script, /\| \.\/gradlew --quiet :app:registerLocalFixture$/m);
+    assert.doesNotMatch(script, /auth\/register/);
   }
   const start = readFileSync(join(root, '.maestro/record-start.yaml'), 'utf8');
   assert.match(start, /PASSWORD: \$\{MAESTRO_PASSWORD\}/);
@@ -105,6 +107,7 @@ test('the statistics flow keeps malformed server replies out of diagnostics', (t
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, 'scripts'));
   copyFileSync(join(root, 'scripts/e2e-stats.sh'), join(dir, 'scripts/e2e-stats.sh'));
+  writeFileSync(join(dir, 'gradlew'), '#!/bin/sh\ncat >/dev/null\n', { mode: 0o700 });
   writeFileSync(join(dir, 'curl'), `#!/bin/sh
 case "$*" in
   *http_code*) echo 401 ;;

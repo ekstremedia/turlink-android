@@ -18,7 +18,7 @@ test('Dependabot groups small security fixes separately from monthly Gradle and 
     assert.match(update, /applies-to: "security-updates"\s+update-types: \["minor", "patch"\]/);
     if (ecosystem === 'gradle') {
       const [routine, security] = update.split('gradle-security:');
-      assert.match(routine, /exclude-patterns: \["com\.squareup\.okhttp3:okhttp"\]/);
+      assert.match(routine, /exclude-patterns: \["com\.squareup\.okhttp3:okhttp", "org\.altcha:altcha"\]/);
       assert.doesNotMatch(security, /exclude-patterns:/);
     }
   }

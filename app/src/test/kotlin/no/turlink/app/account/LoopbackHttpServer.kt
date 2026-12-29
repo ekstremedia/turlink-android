@@ -49,6 +49,10 @@ class LoopbackHttpServer : AutoCloseable {
     @Volatile
     var answer = ScriptedAnswer(500)
 
+    /** For multi-step exchanges whose responses depend on the path. */
+    @Volatile
+    var respond: ((RecordedRequest) -> ScriptedAnswer)? = null
+
     /** The address to give the client, without a trailing slash. */
     val url: String = "http://127.0.0.1:${socket.localPort}"
 
@@ -71,7 +75,7 @@ class LoopbackHttpServer : AutoCloseable {
         val body = input.readNBytes(headers["content-length"]?.toInt() ?: 0).toString(Charsets.UTF_8)
         requests += RecordedRequest(method, target.substringBefore('?'), headers, body, target.substringAfter('?', ""))
 
-        val scripted = answer
+        val scripted = respond?.invoke(requests.last()) ?: answer
         if (scripted.reset) {
             // A linger of zero sends a reset instead of a polite close.
             connection.setSoLinger(true, 0)

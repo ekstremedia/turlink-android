@@ -269,6 +269,8 @@ dependencies {
 
     // The account API's HTTP client (docs/decisions.md D10): HttpURLConnection cannot send PATCH.
     implementation(libs.okhttp)
+    // Android supplies org.json. The JVM tests declare their own copy below.
+    implementation(libs.altcha) { exclude(group = "org.json", module = "json") }
 
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
@@ -290,4 +292,12 @@ dependencies {
 // RecordingManifestTest pins the manifest the phone really gets (ours merged with the libraries'), so it must have been made.
 tasks.configureEach {
     if (name == "testDebugUnitTest") dependsOn("processDebugManifest")
+}
+
+// Seed a disposable account for Maestro through the same client used by the app. No test suite runs here.
+tasks.register<JavaExec>("registerLocalFixture") {
+    val unitTests = tasks.named<Test>("testDebugUnitTest").get()
+    classpath = unitTests.classpath
+    mainClass.set("no.turlink.app.account.RegisterLocalFixture")
+    standardInput = System.`in`
 }

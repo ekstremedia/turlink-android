@@ -34,11 +34,7 @@ appId: no.turlink.app
     id: "account-field-password"
 - inputText: ${output.password}
 - hideKeyboard
-- scrollUntilVisible:
-    element:
-      id: "account-submit"
-- tapOn:
-    id: "account-submit"
+- runFlow: steps/submit-registration.yaml
 # Registering shows the profile with its offer of a passkey; "Not now" lands on the map with the welcome (D41, D64).
 - extendedWaitUntil:
     visible:

@@ -31,7 +31,8 @@ out of screenshots and logs.
 ## Before opening a pull request
 
 Dependabot groups routine updates monthly. Review OkHttp separately against the version MapLibre uses.
-Security fixes can arrive between batches.
+Security fixes can arrive between batches. Keep ALTCHA on the Android-compatible
+version until a newer client can run the signup check on API 28. See [D105](docs/decisions/guidance.md#d105).
 
 Run `make fmt` and `make verify`. For UI changes, run `make e2e` and inspect the affected
 screens on a small phone, in landscape, with large text and in both themes.

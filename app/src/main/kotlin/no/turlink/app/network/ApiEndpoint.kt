@@ -35,6 +35,18 @@ object ApiEndpoint {
         language: String = "nb",
     ): String = sitePage(rawApiBaseUrl, language, "/profile/edit")
 
+    /** The terms the person is asked to accept when registering. */
+    fun termsUrl(
+        rawApiBaseUrl: String,
+        language: String,
+    ): String = sitePage(rawApiBaseUrl, language, "/terms")
+
+    /** The privacy notice in the same language as the terms. */
+    fun privacyUrl(
+        rawApiBaseUrl: String,
+        language: String,
+    ): String = sitePage(rawApiBaseUrl, language, "/privacy")
+
     /** The site's About page (`/about`) in [language]: what the menu's About opens. */
     fun aboutUrl(
         rawApiBaseUrl: String,

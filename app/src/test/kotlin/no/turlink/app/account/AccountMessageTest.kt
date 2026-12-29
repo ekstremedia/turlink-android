@@ -28,6 +28,8 @@ class AccountMessageTest {
             "account.error.password_long" to AccountMessage.PasswordLong,
             "account.error.password_wrong" to AccountMessage.PasswordWrong,
             "account.error.registration_closed" to AccountMessage.RegistrationClosed,
+            "account.error.terms" to AccountMessage.Terms,
+            "account.error.altcha" to AccountMessage.Altcha,
             "api.error.out_of_range" to AccountMessage.OutOfRange,
             "api.error.required" to AccountMessage.Invalid,
             "api.error.invalid" to AccountMessage.Invalid,

@@ -6,11 +6,11 @@
 
 - **What a person sees and can do** — Register or sign in, manage profile, devices and passkeys, export before deleting or log out.
 - **Rules it obeys** — R9, R10, R23, R24. On logout, allow up to 10 s for sync, then lock local trips to their owner. An account-deleted response erases that owner’s data.
-- **Decisions behind it** — [D9](../decisions/foundations.md#d9) · [D10](../decisions/foundations.md#d10) · [D11](../decisions/foundations.md#d11) · [D12](../decisions/foundations.md#d12) · [D14](../decisions/foundations.md#d14) · [D15](../decisions/foundations.md#d15) · [D37](../decisions/maps.md#d37) · [D39](../decisions/maps.md#d39) · [D40](../decisions/maps.md#d40) · [D41](../decisions/maps.md#d41) · [D43](../decisions/maps.md#d43) · [D56](../decisions/controls.md#d56) · [D62](../decisions/controls.md#d62) · [D64](../decisions/controls.md#d64) · [D74](../decisions/weather.md#d74)
+- **Decisions behind it** — [D9](../decisions/foundations.md#d9) · [D10](../decisions/foundations.md#d10) · [D11](../decisions/foundations.md#d11) · [D12](../decisions/foundations.md#d12) · [D14](../decisions/foundations.md#d14) · [D15](../decisions/foundations.md#d15) · [D37](../decisions/maps.md#d37) · [D39](../decisions/maps.md#d39) · [D40](../decisions/maps.md#d40) · [D41](../decisions/maps.md#d41) · [D43](../decisions/maps.md#d43) · [D56](../decisions/controls.md#d56) · [D62](../decisions/controls.md#d62) · [D64](../decisions/controls.md#d64) · [D74](../decisions/weather.md#d74) · [D105](../decisions/guidance.md#d105)
 - **Shared across platforms** — Autofill only at sign-in. Confirm sensitive changes with a password. Show errors by their fields. Ignore replies for a previous session.
 - **Android's own mechanism** — Credential Manager handles passkeys. Keystore protects the saved session and sensitive screens block capture.
 - **Where the code is** — `Screen.Account` `account/` `ui/account/`
-- **How it was checked** — `AccountViewModelTest` `SessionStoreTest` `AccountPageTest`. Verify passkeys and autofill on a signed device.
+- **How it was checked** — `RegistrationTest` `RegistrationFormTest` `AccountViewModelTest` `SessionStoreTest` `AccountPageTest`. Verify passkeys and autofill on a signed device.
 
 <details>
 <summary>IDs and keys · API routes · behavior</summary>
@@ -18,7 +18,17 @@
 Use the device name at sign-in. Allow 8 s to connect, 15 s to read and 25 s total. A new email or a passkey added
 more than 10 minutes after sign-in requires password confirmation.
 
-**Controls** — `account-login`, `account-register`, `account-profile`, `account-edit`, `account-passkeys`,
+On opening registration, read `GET /api/auth/terms`. With a published version, show the dated agreement
+and the site's terms and privacy pages in the selected language. The links do not grant consent.
+Enable signup only after acceptance. A language or version change clears the choice.
+Submit the accepted `terms_version` and `terms_locale` together, or omit both when no version is active.
+
+When `altcha_required` is true, each press fetches a fresh `GET /api/auth/altcha` and performs a bounded
+check on the phone before sending `altcha` with the registration. If the check fails, keep the form open
+and let the person try again. A missing flag on an older site means no check. Failed reads block signup.
+Do not save the password, proof or agreement. A refusal refreshes the site's requirements.
+
+**Controls** — `account-terms`, `account-privacy`, `account-terms-accept`, `account-terms-retry`, `account-login`, `account-register`, `account-profile`, `account-edit`, `account-passkeys`,
 `account-submit`, `account-login-passkey`, `account-register-open`, `account-login-open`, `account-edit-open`,
 `account-passkeys-open`, `account-logout`, `account-delete`, `account-delete-page`, `account-delete-confirm`,
 `account-export-before-delete`, `account-back`, `account-passkey-{id}`, `account-passkey-add`,
@@ -27,7 +37,7 @@ more than 10 minutes after sign-in requires password confirmation.
 `account-forgot`, `account-passkey-password`, `profile-friends`, `account-password-change`, `account-passkey-offer`,
 `account-passkey-offer-later`, `account-passkey-offer-add`, `{id}-error`, `account-field-*`
 
-**Text** — `account.*`, `nav.*`, `account.error.*`, `api.error.*`
+**Text** — `legal.accept`, `account.error.terms`, `account.error.altcha`, `account.*`, `nav.*`, `account.error.*`, `api.error.*`
 
 **API** — `POST /api/auth/login`, `POST /api/auth/register`, `POST /api/auth/passkey/options`,
 `POST /api/auth/passkey`, `DELETE /api/auth/token`, `GET /api/me`, `PATCH /api/me`, `DELETE /api/me`,

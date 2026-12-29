@@ -4,6 +4,21 @@ Use a disposable ARM64 emulator and a local [development server](dev-environment
 The Maestro flows reset app data and create test accounts. Keep test output in
 `.emu/` and use only the [synthetic route](../scripts/routes/walk-jotunheimen-synthetic.txt).
 
+## Check native signup
+
+Run the account flow on a disposable emulator against the paired local site.
+With terms published, open both legal notices, return to the form and confirm
+that signup stays disabled until the checkbox is ticked. With no terms version
+the form omits the checkbox. The security check runs only on submission.
+Try an offline submit and retry on reconnect. Confirm that registration still
+opens the passkey offer. Never capture passwords, challenge responses or tokens.
+
+Recording, trimming, sharing, statistics and following flows seed their disposable
+accounts with the same signup client in the JVM test source set. The
+`:app:registerLocalFixture` task accepts only the expected test usernames on a
+loopback development server. It reads input over stdin and writes the bearer
+header into the flow’s private temporary file. It does not run the test suite.
+
 ## Check the sample map
 
 The [server setup guide](https://github.com/ekstremedia/turlink/blob/main/docs/getting-started.md#the-map)

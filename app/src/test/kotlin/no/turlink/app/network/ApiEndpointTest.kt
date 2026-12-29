@@ -6,6 +6,16 @@ import org.junit.Test
 
 class ApiEndpointTest {
     @Test
+    fun `signup links use the configured site and the exact language of the agreement`() {
+        for (language in listOf("nb", "nn", "en", "es")) {
+            val root = "https://example.test/base"
+            val localized = if (language == "nb") root else "$root/$language"
+            assertEquals("$localized/terms", ApiEndpoint.termsUrl("$root/api", language))
+            assertEquals("$localized/privacy", ApiEndpoint.privacyUrl("$root/api", language))
+        }
+    }
+
+    @Test
     fun `normalizes trailing slashes and rejects non-http schemes`() {
         assertEquals("https://turlink.no/api", ApiEndpoint.normalizeApiBaseUrl(" https://turlink.no/api/ "))
         assertEquals("http://10.0.2.2:8140/api", ApiEndpoint.normalizeApiBaseUrl("http://10.0.2.2:8140/api"))

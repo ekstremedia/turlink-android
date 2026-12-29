@@ -49,11 +49,7 @@ appId: no.turlink.app
     id: "account-field-password"
 - inputText: ${output.password}
 - hideKeyboard
-- scrollUntilVisible:
-    element:
-      id: "account-submit"
-- tapOn:
-    id: "account-submit"
+- runFlow: steps/submit-registration.yaml
 # A new account sees its profile first, with the one offer of a passkey (`account-passkey-offer`). "Not now" is the way on.
 - extendedWaitUntil:
     visible:

@@ -1,0 +1,24 @@
+# Only the local test account agrees, and only when the site has published terms.
+appId: no.turlink.app
+---
+- scrollUntilVisible:
+    element:
+      id: "account-submit"
+- extendedWaitUntil:
+    notVisible:
+      id: "account-busy"
+    timeout: 20000
+- runFlow:
+    when:
+      visible:
+        id: "account-terms-accept"
+    commands:
+      - tapOn:
+          id: "account-terms-accept"
+- extendedWaitUntil:
+    visible:
+      id: "account-submit"
+      enabled: true
+    timeout: 20000
+- tapOn:
+    id: "account-submit"

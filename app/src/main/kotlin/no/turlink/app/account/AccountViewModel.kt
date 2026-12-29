@@ -246,6 +246,9 @@ class AccountViewModel(
         track { mutablePasswordReset.value = api.offersPasswordReset() }
     }
 
+    /** The registration form calls this on entry and on a change to the server's requirements. */
+    suspend fun registrationTerms(): ApiResult<RegistrationTerms> = api.registrationTerms()
+
     /**
      * Makes an account and signs in as it. The username and the address are lower-cased here as the
      * server does, so that what is stored on the device is what the server holds.
@@ -255,6 +258,7 @@ class AccountViewModel(
         username: String,
         email: String,
         password: String,
+        approval: RegistrationApproval,
     ) {
         signIn {
             opened(
@@ -264,6 +268,7 @@ class AccountViewModel(
                     email.trim().lowercase(Locale.ROOT),
                     password,
                     deviceName(),
+                    approval,
                 ),
                 offerPasskey = true,
             )

@@ -8,6 +8,9 @@ import org.json.JSONObject
 import java.time.Instant
 import kotlin.coroutines.CoroutineContext
 
+/** Approval from an older site with no versioned terms or signup challenge. */
+val OPEN_REGISTRATION = requireNotNull(RegistrationTerms(null, false).approve("nb", accepted = false))
+
 /** The synthetic account every account test signs in as. */
 val MARI = AccountUser(42, "Mari Berg", "mariberg", "mari@example.com")
 
@@ -182,12 +185,16 @@ class FakeAccountApi : AccountApi {
             }
         }
 
+    override suspend fun registrationTerms(): ApiResult<RegistrationTerms> =
+        route("GET /api/auth/terms") { ApiResult.Ok(RegistrationTerms(null, false)) }
+
     override suspend fun register(
         name: String,
         username: String,
         email: String,
         password: String,
         device: String,
+        approval: RegistrationApproval,
     ): ApiResult<Session> =
         route("POST /api/auth/register") {
             lastDeviceName = device
