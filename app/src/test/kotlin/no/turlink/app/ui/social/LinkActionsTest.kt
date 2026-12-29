@@ -1,13 +1,16 @@
 package no.turlink.app.ui.social
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import no.turlink.app.trips.ServerTrack
+import no.turlink.app.ui.map.shareViewLink
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -50,6 +53,22 @@ class LinkActionsTest {
         assertEquals("text/plain", inner?.type)
         assertEquals(url, inner?.getStringExtra(Intent.EXTRA_TEXT))
         assertFalse("sharing is not copying", clipboard().hasPrimaryClip())
+    }
+
+    @Test
+    fun `a map centre copied when sharing is unavailable is sensitive and expires too`() {
+        val withoutChooser =
+            object : ContextWrapper(context) {
+                override fun startActivity(intent: Intent) = throw ActivityNotFoundException()
+            }
+        val view = "https://example.test/map#10/0/0"
+        var note: String? = null
+        shareViewLink(withoutChooser, view, "Map") { _, _, tag -> note = tag }
+        assertEquals("map-note-share-copied", note)
+        assertEquals(view, heldText())
+        assertTrue(clipboard().primaryClipDescription?.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(LinkActions.CLEAR_AFTER_MS + 1))
+        assertFalse(clipboard().hasPrimaryClip())
     }
 
     @Test

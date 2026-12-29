@@ -990,7 +990,11 @@ class UploaderTest {
                     .orEmpty()
                     .isEmpty(),
             )
-            assertEquals(0, stores.queue.length("w1"))
+            assertTrue(server.calls.isEmpty())
+            assertEquals(3, stores.queue.length("w1"))
+            zones = emptyList()
+            uploader.tick()
+            assertTrue(walk("w1").endSent)
         }
 
     @Test

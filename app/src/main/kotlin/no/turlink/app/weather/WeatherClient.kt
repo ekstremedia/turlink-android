@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import no.turlink.app.recording.Zone
+import no.turlink.app.recording.Zones
 import no.turlink.app.trips.LonLatPoint
 import kotlin.math.max
 
@@ -76,13 +77,16 @@ class WeatherClient(
     private val scope: CoroutineScope,
     private val api: () -> WeatherApi,
     /** The hidden zones as stored now, or null where they cannot be read. */
-    private val zones: suspend () -> List<Zone>?,
+    zones: suspend () -> List<Zone>?,
     private val memory: () -> WeatherMemory,
     /** Whether a walk is being recorded or paused, or that cannot be told. Asked for a start alone. */
     private val walking: suspend () -> Boolean,
     private val now: () -> Long = System::currentTimeMillis,
     parsing: CoroutineDispatcher = Dispatchers.Default,
 ) {
+    // Check the same snapshot rule at first look and again just before sending either request.
+    private val zones: suspend () -> List<Zone>? = { zones()?.takeIf(Zones::usable) }
+
     private val mutableShown = MutableStateFlow<Shown?>(null)
 
     /** What the chip and the panel show; null for nothing. */

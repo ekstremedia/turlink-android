@@ -684,7 +684,7 @@
     <string name="share_sheet_title">Share the trip</string>
     <string name="share_sheet_way_link">With a link</string>
     <string name="share_sheet_way_friends">With friends</string>
-    <string name="share_sheet_link_lead">Anyone with the link can see the trip, until it expires or you withdraw it.</string>
+    <string name="share_sheet_link_lead">Anyone with the link can see your name and trip and forward the link. Access ends when it expires or you withdraw it.</string>
     <string name="share_sheet_expiry">The link works for</string>
     <string name="share_sheet_hide">Hide at both ends of the trip</string>
     <string name="share_sheet_gpx">Let others download the GPX file</string>

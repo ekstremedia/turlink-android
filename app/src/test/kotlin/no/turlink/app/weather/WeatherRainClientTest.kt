@@ -297,6 +297,21 @@ class WeatherRainClientTest {
     }
 
     @Test
+    fun `R46 a malformed zone before send withholds the map cell until the zone is readable again`() {
+        client.look(SPOT)
+        after(SETTLE_MS / 2)
+        zones = listOf(zone(radius = 99.0))
+        after(SETTLE_MS)
+        assertTrue(asked.isEmpty())
+        assertTrue(client.unread)
+        assertNull(shown)
+
+        zones = emptyList()
+        look(SPOT)
+        assertEquals(listOf("forecast" to CELL, "rain" to CELL), asked)
+    }
+
+    @Test
     fun `R46 unreadable zones at rain renewal withhold both answers and coordinates`() {
         look(SPOT)
         zones = null

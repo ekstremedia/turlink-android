@@ -653,7 +653,8 @@ class Uploader(
             if (entries.isEmpty() && !truncated) break
 
             // The last gate: nothing inside a zone as stored NOW goes up, whatever put it in the queue.
-            val zones = deps.zones() ?: return Turn.STOP
+            // Keep the queue and any uncertain batch intact until every stored zone can be checked.
+            val zones = deps.zones()?.takeIf(Zones::usable) ?: return Turn.STOP
             val doomed = { entry: QueueEntry -> Zones.insideAny(zones, entry.fix.place, deps.metres) }
             val recut = entries.any(doomed)
             if (truncated || stale || rejected.isNotEmpty() || (recut && doubt != null)) {

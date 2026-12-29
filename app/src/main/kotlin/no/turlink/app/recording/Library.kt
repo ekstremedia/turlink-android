@@ -261,6 +261,7 @@ class Library(
      * already is [cleanZone]'s. The caller holds the upload off ([saveZone] does). Says how many entries went.
      */
     suspend fun cutUnsent(zone: Zone): Int {
+        if (Zones.checkedCircle(zone) == null) return 0
         var removed = 0
         for (walk in walks.allWalks()) {
             if (walk.endSent) continue
@@ -279,6 +280,7 @@ class Library(
         owner: Owner,
         zone: Zone,
     ): Cleaned {
+        if (Zones.checkedCircle(zone) == null) return Cleaned(0, 0, Cleaned.Stopped.FAILED)
         val listed = mutableListOf<String>()
         var cursor: String? = null
         do {
@@ -298,7 +300,7 @@ class Library(
             if (read.status != 200) return Cleaned(looked, cleaned, stoppedBy(read))
             looked++
             val track = trackOf(read.body) ?: return Cleaned(looked - 1, cleaned, Cleaned.Stopped.FAILED)
-            val ranges = Zones.stretchesInside(track, zone, metres)
+            val ranges = Zones.stretchesInside(track, zone, metres) ?: return Cleaned(looked - 1, cleaned, Cleaned.Stopped.FAILED)
             ranges.chunked(RANGES_PER_REQUEST).forEach { chunk ->
                 val text = chunk.joinToString(",") { "${it.from}-${it.to}" }
                 val reply = asking(owner) { api.deletePoints(it, uuid, text) } ?: return Cleaned(looked, cleaned, Cleaned.Stopped.SIGN_IN)
@@ -334,8 +336,8 @@ class Library(
         }
 
         val seq = (numbers("seq") ?: return null).map { wholeNumber(it) ?: return null }
-        val lat = (numbers("lat") ?: return null).map { it.toDouble().takeIf(Double::isFinite) ?: return null }
-        val lon = (numbers("lon") ?: return null).map { it.toDouble().takeIf(Double::isFinite) ?: return null }
+        val lat = (numbers("lat") ?: return null).map { it.toDouble().takeIf { value -> value in -90.0..90.0 } ?: return null }
+        val lon = (numbers("lon") ?: return null).map { it.toDouble().takeIf { value -> value in -180.0..180.0 } ?: return null }
         if (seq.size != lat.size || seq.size != lon.size) return null
         return Zones.SeqTrack(seq, lat, lon)
     }

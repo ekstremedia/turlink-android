@@ -684,7 +684,7 @@
     <string name="share_sheet_title">Del turen</string>
     <string name="share_sheet_way_link">Med lenke</string>
     <string name="share_sheet_way_friends">Med venner</string>
-    <string name="share_sheet_link_lead">Alle med lenken kan se turen, helt til den utløper eller du trekker den tilbake.</string>
+    <string name="share_sheet_link_lead">Alle med lenken kan se navnet ditt og turen din og sende lenken videre. Tilgangen opphører når lenken utløper eller du trekker den tilbake.</string>
     <string name="share_sheet_expiry">Lenken gjelder i</string>
     <string name="share_sheet_hide">Skjul i begge ender av turen</string>
     <string name="share_sheet_gpx">La andre laste ned GPX-filen</string>

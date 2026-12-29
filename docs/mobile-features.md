@@ -55,6 +55,9 @@ For a visible change, update the linked topic and prepend a dated PR summary to 
 
 Earlier PR numbers refer to the original Android development history.
 
+- 2026-12-29 | R28 | [Sharing](features/sharing.md#sharing-a-finished-trip) explains who sees the name and trip before creating a link. Android marks a copied map view sensitive. Covered by `SettingsAndShareTest` and `LinkActionsTest`.
+- 2026-12-29 | R19–R21 | [Hidden zones](features/recording.md#hidden-zones) pause uploads when damaged and protect nearby places across the date line. Covered by `PrivacyBoundaryTest`, `ZonesTest`, `BoxesTest` and `LiveSharingTest`.
+- 2026-12-29 | R8 | [Map layers](features/map.md#map-controls-and-layers) use the offline fallback if a style names an unapproved source. Only Satellite allows Esri imagery. Covered by `StyleAddressTest`.
 - 2026-12-29 | R19–R21 | [Hidden zones and upload](features/recording.md#guest-trips-and-upload) now reconcile uncertain batches before renumbering points. Both apps keep empty walks local. Covered by `UploaderTest`, `HttpTripApiTest` and `MigrationTest`.
 - 2026-12-29 | #60 | Keep a closed trip review from reopening over the route finder when loading finishes.
 - 2026-12-29 | #59 | Read public release notes in Settings without signing in.

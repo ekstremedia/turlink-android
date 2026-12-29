@@ -34,9 +34,9 @@ restarts. Only ask for activity access when the step counter is on.
 
 - **What a person sees and can do** — Place a 100–1,000 m circle on the map from Settings or the first recording. Optionally clean prior uploads.
 - **Rules it obeys** — R19, R20, R21, R46. Keep originals on device. Clip before queuing and recheck before upload. Never log, sync or back up zones.
-- **Decisions behind it** — [D16](../decisions/foundations.md#d16) · [D19](../decisions/foundations.md#d19) · [D20](../decisions/foundations.md#d20) · [D23](../decisions/foundations.md#d23) · [D27](../decisions/maps.md#d27) · [D31](../decisions/maps.md#d31) · [D33](../decisions/maps.md#d33) · [D97](../decisions/guidance.md#d97)
+- **Decisions behind it** — [D16](../decisions/foundations.md#d16) · [D19](../decisions/foundations.md#d19) · [D20](../decisions/foundations.md#d20) · [D23](../decisions/foundations.md#d23) · [D27](../decisions/maps.md#d27) · [D31](../decisions/maps.md#d31) · [D33](../decisions/maps.md#d33) · [D97](../decisions/guidance.md#d97) · [D104](../decisions/guidance.md#d104)
 - **Shared across platforms** — Offset each cut by a fixed random 0.3–0.6 of its radius. Start a new segment after the gap. Explain rounded map weather requests.
-- **Android's own mechanism** — Room separates the originals, zones and upload queue.
+- **Android's own mechanism** — Room separates the originals, zones and upload queue. A damaged zone hides new points, stops live sharing and holds queued uploads until repaired. It cannot authorize cleanup of past trips.
 - **Where the code is** — `recording/Zones.kt` `recording/Library.kt` `ui/map/ZoneViews.kt`
 - **How it was checked** — `ZonesTest` `PrivacyBoundaryTest` `scripts/e2e-record.sh`. Check GPS drift on a phone.
 

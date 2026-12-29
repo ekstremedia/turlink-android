@@ -684,7 +684,7 @@
     <string name="share_sheet_title">Del turen</string>
     <string name="share_sheet_way_link">Med lenke</string>
     <string name="share_sheet_way_friends">Med vener</string>
-    <string name="share_sheet_link_lead">Alle med lenka kan sjå turen, heilt til ho går ut eller du trekkjer ho tilbake.</string>
+    <string name="share_sheet_link_lead">Alle med lenka kan sjå namnet ditt og turen din og sende lenka vidare. Tilgangen tek slutt når lenka går ut eller du trekkjer henne tilbake.</string>
     <string name="share_sheet_expiry">Lenka gjeld i</string>
     <string name="share_sheet_hide">Skjul i begge endar av turen</string>
     <string name="share_sheet_gpx">La andre laste ned GPX-fila</string>

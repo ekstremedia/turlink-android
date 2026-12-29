@@ -81,22 +81,32 @@ object Zones {
         )
     }
 
-    /** Whether a stored zone has a place and a radius to cut by. One that has not (a record damaged on the device) cuts everything. */
-    private fun whole(zone: Zone): Boolean = zone.lat.isFinite() && zone.lon.isFinite() && zone.radius.isFinite() && zone.radius > 0
+    /** Validate the stored centre before shifting. A valid shift can cross the date line or a pole. */
+    internal fun checkedCircle(zone: Zone): Circle? {
+        if (zone.lat !in -90.0..90.0 || zone.lon !in -180.0..180.0) return null
+        if (zone.radius !in MIN_RADIUS_M.toDouble()..MAX_RADIUS_M.toDouble()) return null
+        return cutCircle(zone).takeIf { it.centre.lat.isFinite() && it.centre.lon.isFinite() }
+    }
 
-    /**
-     * Whether [place] is cut by [zone]: inside or on the shifted circle. A zone with no usable centre or radius cuts every
-     * place: with a NaN every comparison is false, and a zone that cuts nothing would let the trip it was made for go up.
-     */
+    /** A damaged zone pauses sending just like a zone store that could not be read. */
+    internal fun usable(zones: List<Zone>?): Boolean = zones != null && zones.all { checkedCircle(it) != null }
+
+    /** An uncertain comparison hides a new fix but cannot authorize deleting an existing one. */
+    private fun Circle.contains(
+        place: LatLon,
+        metres: Metres,
+    ): Boolean? {
+        val distance = metres.between(centre, place)
+        if (!distance.isFinite() || distance < 0) return null
+        return distance <= radius
+    }
+
+    /** Hide fixes inside or on the cut circle, and any fix whose safety we cannot determine. */
     fun insideCut(
         zone: Zone,
         place: LatLon,
         metres: Metres,
-    ): Boolean {
-        if (!whole(zone)) return true
-        val cut = cutCircle(zone)
-        return metres.between(cut.centre, place) <= cut.radius
-    }
+    ): Boolean = checkedCircle(zone)?.contains(place, metres) ?: true
 
     /** Whether any of [zones] cuts [place]. */
     fun insideAny(
@@ -115,17 +125,18 @@ object Zones {
     /**
      * The stretches of an uploaded track that [zone] would have cut, as `seq` ranges (both ends included), one for each run of
      * points that follow each other inside the cut circle: what `DELETE trips/{uuid}/points?ranges=` is told (R21). The ranges
-     * speak in `seq`, which is not the index when a stretch was deleted before.
+     * speak in `seq`, which is not the index when a stretch was deleted before. Null stops cleanup without deleting this trip.
      */
     fun stretchesInside(
         track: SeqTrack,
         zone: Zone,
         metres: Metres,
-    ): List<SeqRange> {
+    ): List<SeqRange>? {
+        val circle = checkedCircle(zone) ?: return null
         val ranges = mutableListOf<SeqRange>()
         var from: Int? = null
         for (i in track.seq.indices) {
-            val cut = insideCut(zone, LatLon(track.lat[i], track.lon[i]), metres)
+            val cut = circle.contains(LatLon(track.lat[i], track.lon[i]), metres) ?: return null
             if (cut && from == null) from = track.seq[i]
             if (!cut && from != null) {
                 ranges += SeqRange(from, track.seq[i - 1])

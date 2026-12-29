@@ -25,6 +25,7 @@ import no.turlink.app.recording.UploadQueue
 import no.turlink.app.recording.Walk
 import no.turlink.app.recording.WalkStore
 import no.turlink.app.recording.Zone
+import no.turlink.app.recording.Zones
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
 
@@ -539,7 +540,7 @@ class LiveSharing(
     ): LiveEnd? =
         when {
             walk.failed != null -> LiveEnd.FAILED
-            walk.zonesChanged || deps.zones() == null -> LiveEnd.ZONES
+            walk.zonesChanged || !Zones.usable(deps.zones()) -> LiveEnd.ZONES
             deps.settings().upload != UploadMode.LIVE || deps.barred() -> LiveEnd.UPLOAD
             // Only a choice whose answer never came is still pending here: the request holds the lock while it is out.
             share.pending -> LiveEnd.UNCONFIRMED
@@ -616,7 +617,7 @@ class LiveSharing(
 
         // Looked at last, after the state it names was read.
         val fresh = walk(uuid) ?: return
-        if (fresh.zonesChanged) return fence(uuid, login.owner, LiveEnd.ZONES)
+        if (fresh.zonesChanged || !Zones.usable(deps.zones())) return fence(uuid, login.owner, LiveEnd.ZONES)
         if (holdsStop(uuid) || fresh.live?.stop != false) return
         val proof = proof(fresh, state) ?: return fence(uuid, login.owner, LiveEnd.FAILED)
         val sentAt = deps.elapsed()
@@ -923,7 +924,7 @@ class LiveSharing(
 
         // The last look: the zones and the Stop, after the state the choice names was read.
         walk = walk(uuid) ?: return ShareResult.UNAVAILABLE
-        if (walk.zonesChanged || deps.zones() == null) {
+        if (walk.zonesChanged || !Zones.usable(deps.zones())) {
             if (walk.live?.share != null) fence(uuid, login.owner, LiveEnd.ZONES)
             return ShareResult.UNAVAILABLE
         }

@@ -1080,6 +1080,16 @@ class LiveSharingTest {
         }
 
     @Test
+    fun `a damaged stored zone stops a sharing without renewal`() =
+        rig {
+            shared()
+            zones = listOf(Zone(1, 60.0, 10.0, 99.0, null, 0.0, 0.3))
+            beat(20)
+            assertTrue(server.callsOf("liveRenew").isEmpty())
+            assertEquals(1, server.callsOf("liveStop").size)
+        }
+
+    @Test
     fun `while the zones cannot be read nothing is renewed and the sharing stops`() =
         rig {
             shared()
