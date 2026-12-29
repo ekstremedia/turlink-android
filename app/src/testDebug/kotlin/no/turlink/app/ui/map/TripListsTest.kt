@@ -22,6 +22,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
@@ -261,7 +262,8 @@ class TripListsTest {
 
     @Test
     fun `a named nearby walk shows its local recording date and both distances and is searchable by year`() {
-        val saved = near.copy(startedAtMs = 1_797_636_600_000, utcOffsetS = 3600)
+        val startedAtMs = 1_797_636_600_000
+        val saved = near.copy(startedAtMs = startedAtMs, utcOffsetS = 3600)
         finder(FinderGroups(listOf(saved), listOf(saved), emptyList(), hasPosition = true))
         val details =
             compose
@@ -270,7 +272,7 @@ class TripListsTest {
                 ).fetchSemanticsNode()
                 .config[SemanticsProperties.Text]
                 .joinToString(" ") { it.text }
-        val day = FinderDates.format(saved.startedAtMs, saved.utcOffsetS, "nb")
+        val day = FinderDates.format(startedAtMs, saved.utcOffsetS, "nb")
         assertTrue(details, day in details && "19" in day && "2026" in day)
         val spaced = details.replace('\u00a0', ' ')
         assertTrue(details, "800 m fra deg" in spaced && "4,2 km" in spaced)
@@ -278,6 +280,25 @@ class TripListsTest {
         node("map-trip-near").assertIsDisplayed()
         node("map-finder-search").performTextReplacement("2025")
         node("map-trip-near").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a shared trip that is too short to show says that it is not available, and opens nothing`() {
+        val short = row("short", "Kort tur", owner = "Ola").copy(startedAtMs = null, distanceM = null, lines = null, openable = false)
+        val unnamed = short.copy(uuid = "unnamed", name = null)
+        finder(FinderGroups(emptyList(), emptyList(), listOf(short, unnamed), hasPosition = false))
+        val texts = { uuid: String ->
+            compose
+                .onNodeWithTag("map-trip-$uuid")
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.Text]
+                .map { it.text }
+        }
+        assertEquals(listOf("Kort tur", "Delt av Ola · Ruten er ikke tilgjengelig"), texts("short"))
+        assertEquals("without a name or a day it is called by its sharer", listOf("Ola", "Ruten er ikke tilgjengelig"), texts("unnamed"))
+        node("map-trip-short").assertIsNotEnabled()
+        node("map-finder-search").performImeAction()
+        assertEquals(emptyList<String>(), opened)
     }
 
     private val nothing = FinderGroups(emptyList(), listOf(far), emptyList(), hasPosition = true)

@@ -50,6 +50,9 @@ sealed interface FriendsNotice {
 
     data object Failed : FriendsNotice
 
+    /** No clear answer came, and the list was read again: what it shows is how it is, and the person looks there. */
+    data object Uncertain : FriendsNotice
+
     /** A press on a row that the server refused with a text key (the count, the lookup's one answer): said on the status line. */
     data class Refused(
         val key: String,
@@ -241,11 +244,7 @@ class FriendsModel(
         run { login ->
             val reply = api.accept(login, friendship.id)
             val accepted = if (reply.status == 200) SocialJson.friendship(reply.body?.opt("friendship")) else null
-            if (accepted == null) {
-                // A `404` is a request that is gone (withdrawn meanwhile): the row goes, and the person is told it failed.
-                if (reply.status == 404) mutable.update { it.copy(friendships = it.friendships.filter { one -> one.id != friendship.id }) }
-                return@run failure(login, reply)
-            }
+            if (accepted == null) return@run notAccepted(login, friendship, reply)
             mutable.update {
                 it.copy(
                     friendships = it.friendships.map { one -> if (one.id == accepted.id) accepted else one },
@@ -254,6 +253,30 @@ class FriendsModel(
             }
             Outcome.DONE
         }
+
+    /**
+     * An Accept that was not answered with the friendship. A lost answer may hide one that was made, and so may the `404` of a request
+     * that waits no more: the list is read again, without a word and before the next press, and shows which of the two it is.
+     */
+    private suspend fun notAccepted(
+        login: String,
+        friendship: Friendship,
+        reply: Reply,
+    ): Outcome {
+        val gone = reply.status == 404
+        if (!gone && reply.status != 0 && reply.status < 500 && reply.status !in 200..299) return failure(login, reply)
+        val list = if (token() == login) api.friends(login) else null
+        if (list?.status == 401) return failure(login, list)
+        val now = list?.let(SocialJson::friendships)
+        mutable.update {
+            it.copy(
+                // Without a list the request that is gone is at least not offered again.
+                friendships = now ?: it.friendships.filter { one -> !gone || one.id != friendship.id },
+                notice = if (now == null) FriendsNotice.Failed else FriendsNotice.Uncertain,
+            )
+        }
+        return Outcome.FAILED
+    }
 
     /** Declines, cancels or removes: the one verb, named by what the friendship is. */
     suspend fun end(friendship: Friendship): Outcome =

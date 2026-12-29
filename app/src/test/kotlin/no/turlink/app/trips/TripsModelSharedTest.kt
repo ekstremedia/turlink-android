@@ -93,6 +93,28 @@ class TripsModelSharedTest {
         }
 
     @Test
+    fun `a new trip that is too short to show is a row that cannot be opened, and is marked as seen`() =
+        runTest {
+            api.sharedTripsReply = { Reply(200, sharedBody(emptySharedItem("e1"), sharedItem("s1", isNew = false))) }
+            val model = model()
+            model.loadFinder()
+            assertEquals(listOf("e1" to false, "s1" to true), model.finderRows().shared.map { it.uuid to it.openable })
+            assertEquals(listOf("list", "seen"), api.sharedOrder)
+            assertEquals("the count goes, and does not come back at the next look", 1, deps.sharedSeenCount)
+        }
+
+    @Test
+    fun `a new trip that no row can be made of is marked as seen too`() =
+        runTest {
+            val unreadable = sharedItem("s2").apply { remove("owner") }
+            api.sharedTripsReply = { Reply(200, sharedBody(unreadable)) }
+            val model = model()
+            model.loadFinder()
+            assertEquals(emptyList<FinderRow>(), model.finderRows().shared)
+            assertEquals(1, deps.sharedSeenCount)
+        }
+
+    @Test
     fun `a seen call that failed leaves the count, since the trips are still new, and the next opening asks again`() =
         runTest {
             api.sharedTripsReply = { Reply(200, sharedBody(sharedItem("s1", isNew = true))) }

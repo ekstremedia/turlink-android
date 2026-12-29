@@ -155,6 +155,23 @@ fun sharedItem(
             "totals":{"distance_m":8123.4}}""",
     )
 
+/**
+ * A trip in the same list with nothing left between its hidden ends, as the server sends it (`tests/sharing.rs`, "too short to show"):
+ * no start, no end and no box, and totals that count no point.
+ */
+fun emptySharedItem(
+    uuid: String,
+    owner: String = "Ola Nordmann",
+    isNew: Boolean = true,
+    name: String? = "Kort tur",
+): JSONObject =
+    sharedItem(uuid, owner, isNew, name).apply {
+        remove("started_at_ms")
+        if (name == null) remove("name")
+        put("cut", JSONObject().put("start_m", 200).put("end_m", 200).put("empty", true))
+        put("totals", JSONObject().put("distance_m", 0).put("ascent_m", 0).put("point_count", 0))
+    }
+
 /** The cut trip a friend or a code reads (`GET trips/{uuid}`, `GET shared/{code}`): the numbers of the cut and the sharer. */
 fun sharedTripBody(
     uuid: String,

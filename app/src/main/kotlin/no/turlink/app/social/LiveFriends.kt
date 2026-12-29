@@ -78,7 +78,7 @@ data class LiveState(
     val focused: LiveGrant? = null,
     /** The walks the person has hidden, by their source. Who and which, never where. */
     val hidden: Map<String, LiveGrant> = emptyMap(),
-    /** The last read did not give an answer to show. */
+    /** The last read did not give an answer to show. With friends on the map it is said only once the quick tries are lost too. */
     val failed: Boolean = false,
     /** The map is free to be taken to a friend. */
     val canShow: Boolean = false,
@@ -97,8 +97,9 @@ data class LiveState(
  * Friends' live walks as the web's map reads and shows them (`trips/live-friends.ts`, which this ports without its socket and its
  * tabs; `docs/map-screen.md`, "As built on Android (friends' live walks)").
  *
- * A walk that is not to be shown (gone, refused, under another consent) is dropped. One whose trail only could not be read just
- * now is taken off until it can be, and stays the one that is selected.
+ * A walk that is not to be shown (gone, refused, under another consent) is dropped. A lost answer says nothing of who is out: what
+ * is shown stays, under its own lease, while the read is tried again after 1 s and 2 s, and goes if those are lost too. A walk whose
+ * trail only could not be read is then taken off until it can be, and stays the one that is selected.
  *
  * What it promises:
  * - it asks only while [use] says something on screen shows it, the account is signed in and online, and no walk is recorded;
@@ -357,21 +358,24 @@ class LiveFriends(
         }
 
     private fun failure(reply: Reply): Long {
-        clearShown(failed = true, atOnce = false)
+        // With nobody on the map there is nothing to keep: that the read failed is said at once.
+        if (!triedSoon(reply) || mutable.value.walks.isEmpty()) clearShown(failed = true, atOnce = false)
         return backoff(reply)
     }
 
+    /** Whether a read that ended in [reply] is tried again in a second or two: a lost answer or a `5xx`, twice in a row at most. */
+    private fun triedSoon(reply: Reply): Boolean = (reply.status == 0 || reply.status >= 500) && retries < 2
+
     /**
-     * How long to wait after a read that failed, of the list or of a trail: what a `429` asks for, else 1 s and 2 s after a lost
-     * answer or a `5xx`, else as usual.
+     * How long to wait after a read that failed, of the list or of a trail: what a `429` asks for, else 1 s and 2 s for one that is
+     * [triedSoon], else as usual.
      */
     private fun backoff(reply: Reply): Long {
         if (reply.status == 429) {
             holdUntil = clock() + max(1, reply.retryAfterS ?: 60) * 1000
             return holdUntil - clock()
         }
-        val transient = reply.status == 0 || reply.status >= 500
-        return if (transient && retries < 2) 1000L shl retries++ else LIVE_PERIOD_MS
+        return if (triedSoon(reply)) 1000L shl retries++ else LIVE_PERIOD_MS
     }
 
     /** `401`: everything goes, and the login is dealt with where every other `401` is. */
@@ -445,13 +449,16 @@ class LiveFriends(
         var kept: LiveTrail? = null
         var gone: String? = null
         var unread: Reply? = null
+        var soon = false
         if (active != null) {
             when (val detail = detail(login, active, held, follows)) {
                 is Detail.Read -> trail = detail.trail
                 Detail.Dropped -> gone = active.grant.source
                 is Detail.Unread -> {
-                    gone = active.grant.source
                     unread = detail.reply
+                    soon = triedSoon(detail.reply)
+                    // The list has just said that the walk may be shown: its dot stays, and the trail as far as it was read.
+                    if (soon) kept = held else gone = active.grant.source
                 }
                 // No room in this minute: what is held stays, under the lease it was read with.
                 Detail.Waits -> kept = held
@@ -483,9 +490,9 @@ class LiveFriends(
             selected = drawn?.walk?.grant ?: selected?.takeIf { one -> shown.any { it.grant.sameWalk(one) } }
         }
         if (drawn != null) preview = false
-        publish(shown, drawn, shownHidden, failed = unread != null, awaited = active?.grant?.takeIf { unread != null })
-        // A press is for a trail read anew, not for one held from before.
-        if (wanted != null) frame(wanted, trail?.takeIf { it === drawn })
+        publish(shown, drawn, shownHidden, failed = unread != null && !soon, awaited = active?.grant?.takeIf { unread != null })
+        // A press is for a trail read anew, not for one held from before, and waits for the quick tries as the map does.
+        if (wanted != null && !soon) frame(wanted, trail?.takeIf { it === drawn })
         return unread?.let(::backoff) ?: LIVE_PERIOD_MS
     }
 

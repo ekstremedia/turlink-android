@@ -5,12 +5,12 @@
 ## Friends
 
 - **What a person sees and can do** — Search by exact username. Review incoming and outgoing requests, remove friends, block or unblock.
-- **Rules it obeys** — R7, R10, R26, R29. Use the same refusal for an unknown, blocked or own username. Remove cached shared data when a friendship ends.
+- **Rules it obeys** — R7, R10, R26, R29. Use the same refusal for an unknown, blocked or own username. Remove cached shared data when a friendship ends. After an Accept without a clear answer, or a `404` to it, read the list again before the next press and say that the change could not be confirmed. The server answers a second Accept with the friendship.
 - **Decisions behind it** — [D14](../decisions/foundations.md#d14) · [D15](../decisions/foundations.md#d15) · [D31](../decisions/maps.md#d31) · [D36](../decisions/maps.md#d36) · [D37](../decisions/maps.md#d37)
 - **Shared across platforms** — Explain that new friends can see existing all-friends shares. Cap badges at 9+. Include the name in each action label.
-- **Android's own mechanism** — TalkBack moves focus to status after an action.
+- **Android's own mechanism** — TalkBack moves focus to status after an action. A press runs in `SocialViewModel`'s scope, so its answer is not lost when the phone is turned.
 - **Where the code is** — `Screen.Friends` `social/FriendsModel.kt` `ui/social/FriendsScreen.kt`
-- **How it was checked** — `FriendsModelTest` `BadgesTest` `scripts/e2e-sharing.sh`. Check removal while offline.
+- **How it was checked** — `FriendsModelTest` `TurnedPhoneTest` `BadgesTest` `scripts/e2e-sharing.sh`. Check removal while offline.
 
 <details>
 <summary>IDs and keys · API routes</summary>
@@ -21,7 +21,7 @@
 `friend-unblock-{id}`, `friend-confirm`, `friend-confirm-yes`, `friend-confirm-no`, `friends-title`, `friends-back`,
 `friends-loading`, `friends-load-failed`, `friends-retry`, `map-friends`, `map-friends-badge`, `map-find-badge`
 
-**Text** — `api.error.friend_unavailable`, `friends.explain`
+**Text** — `api.error.friend_unavailable`, `friends.explain`, `friends.uncertain`
 
 **API** — `GET /api/friends`, `POST /api/friends`, `POST /api/friends/{id}/accept`, `DELETE /api/friends/{id}`,
 `GET /api/blocks`, `POST /api/blocks`, `DELETE /api/blocks/{id}`, `GET /api/me`
@@ -55,7 +55,7 @@
 ## Live friends
 
 - **What a person sees and can do** — Show or hide a friend on the map. Tap their marker for the trail, age of the fix or a missing-position message.
-- **Rules it obeys** — R43, R46. Poll every 10 s only while the map or Friends is visible. Stop when access ends.
+- **Rules it obeys** — R43, R46. Poll every 10 s only while the map or Friends is visible. Stop when access ends. After a lost answer or a `5xx` try again after 1 s and 2 s. Friends, the trail and the open card stay meanwhile, never past the lease, and go if those are lost too. Any other refusal clears at once.
 - **Decisions behind it** — [D70](../decisions/weather.md#d70)
 - **Shared across platforms** — Use a teal marker with a dashed border and “Last seen” from 45 s. Provide the same action in the list.
 - **Android's own mechanism** — MapLibre draws the marker and line. `live-friend-marker` is a web ID.

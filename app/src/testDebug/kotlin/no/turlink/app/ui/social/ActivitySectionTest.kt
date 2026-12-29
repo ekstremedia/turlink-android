@@ -5,6 +5,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.focus.FocusRequester
@@ -232,7 +233,7 @@ class ActivitySectionTest {
             }
         val friends = FriendsModel(api, { "tok" })
         compose.setContent {
-            WithInput(keyboard) { FriendsScreen(model = friends, onBack = {}, onSignedOut = {}, recent = recent) }
+            WithInput(keyboard) { FriendsScreen(friends, rememberCoroutineScope(), onBack = {}, onSignedOut = {}, recent = recent) }
         }
         return recent
     }
@@ -399,7 +400,7 @@ class ActivitySectionTest {
                 use(true)
             }
         val friends = FriendsModel(api, { "tok" })
-        compose.setContent { FriendsScreen(model = friends, onBack = {}, onSignedOut = {}, recent = recent) }
+        compose.setContent { FriendsScreen(friends, rememberCoroutineScope(), onBack = {}, onSignedOut = {}, recent = recent) }
 
         compose.onNodeWithTag("friends-activity").performScrollTo().assertExists()
         val blocked =

@@ -80,6 +80,9 @@ enum class ShareNotice {
 
     /** A link that could not be withdrawn (not "could not be made"). */
     NOT_WITHDRAWN,
+
+    /** The answer was lost, or was none: the server may have done it all the same, and the lists say what there is now. */
+    UNCERTAIN,
 }
 
 /** Whom a share with friends is for, by its **kind**: a share whose friend could not be read is neither named nor "all friends". */
@@ -123,6 +126,9 @@ sealed interface ShareFocus {
     data class Withdraw(
         val id: String,
     ) : ShareFocus
+
+    /** The lists could not be read after a lost answer: every button but "Try again" is gone. */
+    data object Retry : ShareFocus
 }
 
 enum class SharesStatus { IDLE, LOADING, READY, FAILED }
@@ -150,6 +156,9 @@ data class SharesState(
  * The share sheet of one trip. The requests are handed in ([SocialApi]) so that a test drives each outcome with a fake. One request is
  * out at a time, and an answer that arrives after [reset] (the sheet was closed) writes nothing to the sheet; a `401` is still passed
  * on to [onRefused], for the login is refused whether or not the sheet is open.
+ *
+ * After an answer that was lost nobody knows whether the server did what was asked. The shares are then read again before the buttons
+ * are free, as on the web: a link that was made is in the list, and a second press does not make another beside it.
  */
 class SharesModel(
     private val api: SocialApi,
@@ -192,21 +201,23 @@ class SharesModel(
         // Said once: the three were asked with the same token.
         listOf(list, account, friends).firstOrNull { it.status == HttpURLConnection.HTTP_UNAUTHORIZED }?.let { heard(login, it) }
         if (mine != epoch) return
-        if (list.status != 200) {
+        val shares = listed(list)
+        if (shares == null) {
             mutable.update { it.copy(status = SharesStatus.FAILED) }
             return
         }
-        val shares = parse(list)
         mutable.update {
-            it.copy(
-                status = SharesStatus.READY,
-                links = shares.filter { share -> share.kind == ShareKind.LINK },
-                friends = shares.filter { share -> share.kind != ShareKind.LINK },
-                defaults = defaultsOf(account),
-                candidates = SocialJson.accepted(friends),
-            )
+            it.with(shares).copy(status = SharesStatus.READY, defaults = defaultsOf(account), candidates = SocialJson.accepted(friends))
         }
     }
+
+    /** The lists as [shares] has them. The link made last is offered only while it is there. */
+    private fun SharesState.with(shares: List<Share>): SharesState =
+        copy(
+            links = shares.filter { it.kind == ShareKind.LINK },
+            friends = shares.filter { it.kind != ShareKind.LINK },
+            made = made?.takeIf { link -> shares.any { it.id == link.id } },
+        )
 
     /** Makes a link; the link, or null when none was made (the notice says why, and a second call while one is on its way asks nothing). */
     suspend fun make(form: ShareDefaults): Share? =
@@ -215,7 +226,7 @@ class SharesModel(
             if (mine != epoch) return@work null
             val made = if (reply.status == 201) parse(reply).firstOrNull { it.kind == ShareKind.LINK } else null
             if (made == null) {
-                mutable.update { it.copy(notice = refused(reply, ShareNotice.FAILED), focus = ShareFocus.LinkMake) }
+                notDone(login, mine, reply, ShareNotice.FAILED) { ShareFocus.LinkMake }
                 return@work null
             }
             // "Make link" is another button from now on, a framed one: whoever pressed it with a key or a switch goes on from there.
@@ -238,7 +249,7 @@ class SharesModel(
             if (mine != epoch) return@work false
             val made = if (reply.status == 201) parse(reply).filter { it.kind != ShareKind.LINK } else emptyList()
             if (made.isEmpty()) {
-                mutable.update { it.copy(notice = refused(reply, ShareNotice.FRIEND_NOT_MADE), focus = ShareFocus.FriendsMake) }
+                notDone(login, mine, reply, ShareNotice.FRIEND_NOT_MADE) { ShareFocus.FriendsMake }
                 return@work false
             }
             mutable.update {
@@ -265,7 +276,9 @@ class SharesModel(
             if (mine != epoch) return@work false
             val changed = if (reply.status == 200) parseOne(reply.body?.opt("share")) else null
             if (changed == null) {
-                mutable.update { it.copy(notice = refused(reply, ShareNotice.FRIEND_NOT_CHANGED), focus = ShareFocus.EditSave(id)) }
+                notDone(login, mine, reply, ShareNotice.FRIEND_NOT_CHANGED) {
+                    if (it.has(id)) ShareFocus.EditSave(id) else ShareFocus.FriendsTitle
+                }
                 return@work false
             }
             mutable.update {
@@ -281,11 +294,12 @@ class SharesModel(
 
     /** Withdraws a link or a share with friends. A share that is not in the lists is none of this sheet's: nothing is asked. */
     suspend fun withdraw(id: String) {
-        val current = mutable.value
-        if (current.links.none { it.id == id } && current.friends.none { it.id == id }) return
+        if (!mutable.value.has(id)) return
         work(Unit) { login, mine ->
             // Which words: a link's or a friend share's, by what the share is (before the lists change).
             val ofFriends = mutable.value.friends.any { it.id == id }
+            // The button that had the focus is gone with its row: the focus goes to the list's heading.
+            val heading = if (ofFriends) ShareFocus.FriendsTitle else ShareFocus.LinksTitle
             val reply = heard(login, api.withdrawShare(login, uuid, id))
             if (mine != epoch) return@work
             // A `404` is a share that is already gone, which is what was asked for.
@@ -297,21 +311,58 @@ class SharesModel(
                         // The link that was just made may be the one withdrawn: it is not offered to be sent any more.
                         made = it.made?.takeIf { share -> share.id != id },
                         notice = if (ofFriends) ShareNotice.FRIEND_WITHDRAWN else ShareNotice.WITHDRAWN,
-                        // The button that had the focus is gone with its row: the focus goes to the list's heading.
-                        focus = if (ofFriends) ShareFocus.FriendsTitle else ShareFocus.LinksTitle,
+                        focus = heading,
                     )
                 }
             } else {
-                // The share is still there and its button has the focus back (a button that waits may have lost it).
-                mutable.update {
-                    it.copy(
-                        notice = if (ofFriends) ShareNotice.FRIEND_NOT_WITHDRAWN else ShareNotice.NOT_WITHDRAWN,
-                        focus = ShareFocus.Withdraw(id),
-                    )
+                notDone(login, mine, reply, if (ofFriends) ShareNotice.FRIEND_NOT_WITHDRAWN else ShareNotice.NOT_WITHDRAWN) {
+                    // The button of a share that is still there has the focus back (one that waits may have lost it).
+                    if (it.has(id)) ShareFocus.Withdraw(id) else heading
                 }
             }
         }
     }
+
+    private fun SharesState.has(id: String): Boolean = links.any { it.id == id } || friends.any { it.id == id }
+
+    /**
+     * Says what became of a request that did not end as it should: [refused] by the server, or without a clear answer, which may have been
+     * done all the same. The shares are then read again without a word, and where that fails too the sheet offers only to try the reading
+     * again: a press on a list that may be wrong could make a second link. [focus] is told what the lists are now.
+     */
+    private suspend fun notDone(
+        login: String,
+        mine: Int,
+        reply: Reply,
+        failed: ShareNotice,
+        focus: (SharesState) -> ShareFocus,
+    ) {
+        val unclear = reply.status == 0 || reply.status >= 500 || reply.status in 200..299
+        if (!unclear) {
+            mutable.update { it.copy(notice = refused(reply, failed), focus = focus(it)) }
+            return
+        }
+        val shares = sharesNow(login)
+        if (mine != epoch) return
+        mutable.update {
+            if (shares == null) {
+                it.copy(status = SharesStatus.FAILED, notice = ShareNotice.UNCERTAIN, focus = ShareFocus.Retry)
+            } else {
+                val now = it.with(shares)
+                now.copy(notice = ShareNotice.UNCERTAIN, focus = focus(now))
+            }
+        }
+    }
+
+    /** The trip's shares as the server has them now, or null when they cannot be read or [login] is not this sheet's any more. */
+    private suspend fun sharesNow(login: String): List<Share>? {
+        if (token() != login) return null
+        return listed(heard(login, api.shares(login, uuid)))
+    }
+
+    /** The shares of an answer to `GET shares`, or null when it is none: one that cannot be read is not a trip without a link. */
+    private fun listed(reply: Reply): List<Share>? =
+        if (reply.status == 200 && reply.body?.opt("shares") is JSONArray) parse(reply) else null
 
     /** [reply] to a request made with [login]: a `401` in it goes to [onRefused]. */
     private suspend fun heard(

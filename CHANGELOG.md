@@ -8,6 +8,7 @@ Record Google Play dates and versions only after public availability is confirme
 - 2026-12-29 · [D107](docs/decisions/guidance.md#d107) · Share a recording by link, with an optional password, or with the friends online when you confirm. The map shows when others can follow you so you can stop sharing without ending your walk.
 
 - 2026-12-29 · #9 · Registration suggests a username from your full name to save typing. TurLink can add four digits if it’s taken. Change or clear the suggestion at any time.
+- 2026-12-29 · R7, R29, R39, R43 · Keep friends on the live map through a lost answer. After an unclear answer to Accept or in the share sheet, read the list again and say that the outcome is uncertain, so that nobody makes a second link without knowing. Turning the phone no longer stops the share sheet or loses an answer. A friend's trip that is too short to show is listed, and its “new” count goes away.
 
 - 2026-12-29 · [Account](docs/features/account.md#account-and-sign-in) · Keep signup in the app. Read and accept the latest terms when published. The phone performs TurLink’s security check to discourage automated signups.
 
