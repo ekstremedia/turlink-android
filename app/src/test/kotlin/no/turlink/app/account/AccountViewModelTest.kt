@@ -18,6 +18,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
 
 /**
  * The account flows end to end against a fake of the contract and a fake device: registering and
@@ -850,6 +851,37 @@ class AccountViewModelTest {
             assertEquals(token, api.callTokens.last())
             assertEquals(1, local.accountDataErased)
             assertEquals(0, local.everythingErased)
+        }
+
+    @Test
+    fun `an account whose data could not be erased here is not said to have left the device`() =
+        runTest(dispatcher) {
+            local.accountErase = { false }
+            val deleted = signedIn()
+            deleted.deleteAccount(MARI_PASSWORD)
+            advanceUntilIdle()
+            assertEquals(AccountUiState.SignedOut(message = AccountMessage.DeviceEraseFailed), deleted.state.value)
+            assertNull(store.stored)
+
+            // One that this device had left already, deleted elsewhere since.
+            val left = signedIn()
+            api.deleteAccountElsewhere()
+            left.signOut()
+            advanceUntilIdle()
+            assertEquals(AccountUiState.SignedOut(message = AccountMessage.DeviceEraseFailed), left.state.value)
+        }
+
+    @Test
+    fun `a storage that fails under the account's own work ends that work and never the app`() =
+        runTest(dispatcher) {
+            local.accountErase = { throw IOException("disk full") }
+            val viewModel = signedIn()
+
+            viewModel.deleteAccount(MARI_PASSWORD)
+            // A failure that nobody took would fail this test as it would end the app.
+            advanceUntilIdle()
+
+            assertTrue(viewModel.state.value is AccountUiState.SignedOut)
         }
 
     @Test

@@ -1503,6 +1503,136 @@ class MapScreenModelTest {
         }
     }
 
+    // ---- The storage is full: the app says so and stays up
+
+    private fun saysNoRoom(of: MapScreenModel = model) =
+        eventually {
+            of.ui.value.note
+                ?.takeIf { it.tag == "map-note-storage" }
+        }
+
+    /** A recorder in the service's place with a walk of two fixes, and then a disk that takes no more. */
+    private fun recordingOnAFullDisk() =
+        runBlocking {
+            val recorder = RecordingGraph.current()!!.newRecorder(feed, scope)
+            RecordingHost.attach(recorder)
+            recorder.start()
+            feed.deliver(fixAt(0))
+            feed.deliver(fixAt(10, metresNorth = 20.0))
+            recorder.idle()
+            stores.failing = true
+            recorder
+        }
+
+    @Test
+    fun `a Discard with no room keeps the dialog open with the reason, and never says that the walk is gone`() {
+        val recorder = recordingOnAFullDisk()
+        model.setFinish(true)
+        model.askDiscard(true)
+
+        model.discard()
+
+        eventually { model.ui.value.takeIf { it.finishError } }
+        assertTrue(model.ui.value.finish)
+        assertFalse(model.ui.value.discardAsk)
+        assertNull(model.ui.value.note)
+        assertEquals(Phase.PAUSED, recorder.state.value.phase)
+
+        stores.failing = false
+        model.discard()
+        eventually {
+            model.ui.value.note
+                ?.takeIf { it.tag == "map-note-discarded" }
+        }
+        assertFalse(model.ui.value.finish)
+        assertEquals(Phase.IDLE, recorder.state.value.phase)
+    }
+
+    @Test
+    fun `Continue with no room says so, and the walk stays paused`() {
+        val recorder = recordingOnAFullDisk()
+        model.pause()
+        eventually { recorder.state.value.takeIf { it.phase == Phase.PAUSED } }
+
+        model.continueRecording()
+
+        saysNoRoom()
+        assertEquals(Phase.PAUSED, recorder.state.value.phase)
+    }
+
+    @Test
+    fun `the pause reminder is answered with no room`() {
+        val recorder = pausedWithReminder()
+        stores.failing = true
+
+        model.reminderContinue()
+
+        saysNoRoom()
+        assertFalse("the question stands over the map for ever", recorder.state.value.reminder)
+        assertEquals(Phase.PAUSED, recorder.state.value.phase)
+        model.finishFromNotification()
+        eventually { model.ui.value.takeIf { it.finish } }
+    }
+
+    @Test
+    fun `the question after a long gap is asked again when its answer cannot be written`() {
+        walkOf(Owners.GUEST)
+        runBlocking {
+            stores.walks.allWalks().forEach { walk ->
+                stores.walks.updateWalk(walk.uuid) { it.copy(running = true, endedAtMs = null) }
+            }
+        }
+        clock.advance(2 * 60 * 60_000L)
+        val recorder = RecordingGraph.current()!!.newRecorder(feed, scope)
+        RecordingHost.attach(recorder)
+        runBlocking { recorder.recover() }
+        assertEquals(Phase.RESUME, recorder.state.value.phase)
+        stores.failing = true
+
+        model.resumeContinue()
+        saysNoRoom()
+        model.noteSeen(
+            model.ui.value.note!!
+                .key,
+        )
+        model.resumeStop()
+        saysNoRoom()
+
+        assertEquals(Phase.RESUME, recorder.state.value.phase)
+    }
+
+    @Test
+    fun `the first Record with no room says so and starts nothing`() {
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        stores.failing = true
+
+        model.requestRecord()
+
+        saysNoRoom()
+        assertFalse(model.ui.value.zoneOffer)
+        assertNull(shadowOf(app).nextStartedService)
+    }
+
+    @Test
+    fun `a service that found no room is told on the map`() {
+        RecordingHost.tellNoRoom()
+
+        saysNoRoom()
+    }
+
+    @Test
+    fun `a hidden zone that cannot be written is told, and the walk that waited for it does not start`() {
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        model.zoneOfferAdd()
+        stores.failing = true
+
+        model.confirmPlacing(here)
+
+        saysNoRoom()
+        assertNull("recorded without the zone that was asked for", shadowOf(app).nextStartedService)
+        assertTrue(runBlocking { stores.walks.zones() }.isEmpty())
+    }
+
     @Test
     fun `a walk discarded after its login ended is deleted on the server at the next login`() {
         val (again, recorder) = mariWalks()

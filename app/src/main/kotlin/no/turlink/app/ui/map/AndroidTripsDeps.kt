@@ -8,6 +8,7 @@ import no.turlink.app.follow.FollowHost
 import no.turlink.app.follow.FollowService
 import no.turlink.app.recording.DeviceSettings
 import no.turlink.app.recording.LatLon
+import no.turlink.app.recording.Owed
 import no.turlink.app.recording.Owner
 import no.turlink.app.recording.Owners
 import no.turlink.app.recording.RecordingGraph
@@ -56,6 +57,7 @@ internal class AndroidTripsDeps(
 
     override val api: BrowseApi get() = graph().tripsApi
     override val cache: TripsCache get() = graph().tripsCache
+    override val owed: Owed get() = graph().owed
 
     override suspend fun login(): Login? = current()
 

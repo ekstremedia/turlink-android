@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.database.sqlite.SQLiteCantOpenDatabaseException
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CompletableDeferred
@@ -19,6 +20,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import no.turlink.app.R
+import no.turlink.app.UncaughtErrors
 import no.turlink.app.account.AccountViewModel
 import no.turlink.app.recording.FakeFeed
 import no.turlink.app.recording.LatLon
@@ -34,6 +36,7 @@ import no.turlink.app.recording.service.RecordingHost
 import no.turlink.app.routes.MarkedRoute
 import no.turlink.app.sync.FakeServer
 import no.turlink.app.sync.Login
+import no.turlink.app.sync.LoginSource
 import no.turlink.app.sync.loginOf
 import no.turlink.app.trips.CachedRoute
 import no.turlink.app.trips.FollowAim
@@ -48,12 +51,14 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.IOException
 import java.time.Duration
 
 /**
@@ -64,6 +69,9 @@ import java.time.Duration
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class FollowServiceTest {
+    @get:Rule
+    val errors = UncaughtErrors()
+
     private val app: Application = ApplicationProvider.getApplicationContext()
     private val cache = MemoryTripsCache()
     private val stores = MemoryStores()
@@ -81,13 +89,14 @@ class FollowServiceTest {
     private fun install(
         cache: TripsCache,
         walks: WalkStore = stores.walks,
+        source: LoginSource = loginOf({ login }, { ended }),
     ) = RecordingGraph.install(
         RecordingGraph(
             walks = walks,
             queue = stores.queue,
             originals = stores.originals,
             settings = MemorySettingsStore(),
-            login = loginOf({ login }, { ended }),
+            login = source,
             api = FakeServer(),
             clock = TestClock(),
             io = Dispatchers.Unconfined,
@@ -334,6 +343,35 @@ class FollowServiceTest {
         } finally {
             listening.cancel()
         }
+    }
+
+    @Test
+    fun `a route that cannot be read, for the storage is full, is told and leaves no service standing`() {
+        install(
+            object : TripsCache by cache {
+                override suspend fun followed(owner: Owner): CachedRoute? = throw SQLiteCantOpenDatabaseException("unable to open")
+
+                override suspend fun stopFollowing(owner: Owner) = throw SQLiteCantOpenDatabaseException("unable to open")
+            },
+        )
+        val service = started()
+
+        // As the system starts it again after a kill.
+        service.command(null)
+
+        assertEquals(FollowEvent.FAILED, FollowHost.lastEvent.value)
+        assertNull(FollowHost.state.value)
+        assertTrue(shadowOf(service).isStoppedBySelf)
+        errors.none()
+    }
+
+    @Test
+    fun `any other read the storage refuses under it does not end the app either, which may be recording a walk`() {
+        install(cache, source = { throw IOException("unable to open the database file") })
+
+        started().command(null)
+
+        errors.none()
     }
 
     /** Seen on a busy emulator: the bar stayed for good, with no service behind it. */

@@ -1,5 +1,6 @@
 package no.turlink.app.data.db
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import no.turlink.app.recording.Owner
@@ -27,7 +28,9 @@ fun roomTripsCache(
 ) = RoomTripsCache(db.tripsCacheDao(), transactorOf(db), clock)
 
 /**
- * [TripsCache] on SQLite (version 4 of the database, D31 and D35). A damaged row is a miss, never a crash: it is only a copy.
+ * [TripsCache] on SQLite (version 4 of the database, D31 and D35). A damaged row is a miss, never a crash: it is only a copy. So is
+ * one that cannot be written, since the storage is full ([copied]), or read, since the database does not open for the same reason
+ * ([found]). **The route that is followed and a delete are no copies**: their failure is the caller's to deal with.
  *
  * **A guest keeps nothing in the database** (map-screen R23, D35): a guest has no account to read other trips for, and the one thing
  * a guest can follow is a route of the device's own walks. That route is held in this object (the process: the service and the
@@ -41,10 +44,31 @@ class RoomTripsCache(
     @Volatile
     private var guestFollowed: CachedRoute? = null
 
+    /** Writes a copy of what the server said. One that cannot be written is asked for again, as one that was never kept. */
+    private suspend fun copied(write: suspend () -> Unit) {
+        try {
+            transaction.run { write() }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            // The storage is full: the screen has the answer itself.
+        }
+    }
+
+    /** Reads a copy. One that cannot be read is a miss: the server is asked, as for one that was never kept. */
+    private suspend fun <T> found(read: suspend () -> T): T? =
+        try {
+            read()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            null
+        }
+
     // The JSON of up to 300 ghosts is parsed off the caller's thread: the caller may be the main one.
     override suspend fun ghosts(owner: Owner): List<Ghost> {
         if (owner == Owners.GUEST) return emptyList()
-        val rows = dao.ghosts(owner)
+        val rows = found { dao.ghosts(owner) } ?: return emptyList()
         return withContext(Dispatchers.Default) { rows.mapNotNull { it.toGhost() } }
     }
 
@@ -58,7 +82,7 @@ class RoomTripsCache(
             withContext(Dispatchers.Default) {
                 ghosts.map { GhostEntity(owner, it.uuid, it.name, it.startedAtMs, it.distanceM, linesJson(it.lines), now) }
             }
-        transaction.run {
+        copied {
             dao.putGhosts(rows)
             dao.trimGhosts(owner, TripsCache.GHOSTS_KEPT)
         }
@@ -74,7 +98,7 @@ class RoomTripsCache(
         if (complete) {
             val answeredUuids = answered.map { it.uuid }.toSet()
             val gone = ghosts(owner).filter { it.uuid !in answeredUuids && it.touches(box) }
-            transaction.run { gone.forEach { dao.deleteGhost(owner, it.uuid) } }
+            copied { gone.forEach { dao.deleteGhost(owner, it.uuid) } }
         }
         putGhosts(owner, answered)
     }
@@ -88,7 +112,7 @@ class RoomTripsCache(
             guestFollowed = guestFollowed?.takeIf { it.uuid == uuid }?.copy(name = name) ?: guestFollowed
             return
         }
-        transaction.run {
+        copied {
             dao.renameGhost(owner, uuid, name)
             dao.renameRoute(owner, uuid, name)
         }
@@ -97,14 +121,15 @@ class RoomTripsCache(
     override suspend fun forgetTrip(
         owner: Owner,
         uuid: String,
+        keptUntilMs: Long,
     ) {
         if (owner == Owners.GUEST) {
             if (guestFollowed?.uuid == uuid) guestFollowed = null
             return
         }
         transaction.run {
-            dao.deleteGhost(owner, uuid)
-            dao.deleteRoute(owner, uuid)
+            dao.deleteGhost(owner, uuid, keptUntilMs)
+            dao.deleteRoute(owner, uuid, keptUntilMs)
         }
     }
 
@@ -113,7 +138,7 @@ class RoomTripsCache(
         uuid: String,
     ): CachedRoute? {
         if (owner == Owners.GUEST) return guestFollowed?.takeIf { it.uuid == uuid }
-        return dao.route(owner, uuid)?.toRoute()
+        return found { dao.route(owner, uuid) }?.toRoute()
     }
 
     override suspend fun putRoute(
@@ -121,7 +146,7 @@ class RoomTripsCache(
         route: CachedRoute,
     ) {
         if (owner == Owners.GUEST) return
-        transaction.run {
+        copied {
             // A route that is being followed stays followed when the same trip is read again for a review.
             val followed = dao.route(owner, route.uuid)?.takeIf { it.followed }
             dao.putRoute(route.toEntity(owner, followed != null, clock()).copy(aim = followed?.aim))
@@ -135,12 +160,13 @@ class RoomTripsCache(
     ) {
         // A guest's own or a link's trip is held in memory alone. A marked route is public, and is kept so that it lasts a kill.
         val inMemory = owner == Owners.GUEST && route.marked == null
-        if (owner == Owners.GUEST) guestFollowed = route.takeIf { inMemory }
         transaction.run {
             dao.clearFollowed(owner)
             dao.deleteMarkedLeft(owner)
             if (!inMemory) dao.putRoute(route.toEntity(owner, followed = true, now = clock()))
         }
+        // After the write: one that failed leaves the route followed before, here as in the database.
+        if (owner == Owners.GUEST) guestFollowed = route.takeIf { inMemory }
     }
 
     override suspend fun followed(owner: Owner): CachedRoute? {
@@ -176,7 +202,7 @@ class RoomTripsCache(
     private suspend fun putHeatOf(
         owner: Owner,
         heat: CachedHeat,
-    ) = transaction.run {
+    ) = copied {
         val key = keyOf(heat.z, heat.friends, heat.box)
         dao.putHeat(
             HeatEntity(
@@ -202,16 +228,19 @@ class RoomTripsCache(
         friends: Boolean,
         view: Box,
     ): CachedHeat? {
-        val found = dao.heat(owner, z, friends).firstOrNull { Boxes.within(view, Box(it.west, it.south, it.east, it.north)) }
-        return found?.toHeat()
+        val kept = found { dao.heat(owner, z, friends) }.orEmpty()
+        return kept.firstOrNull { Boxes.within(view, Box(it.west, it.south, it.east, it.north)) }?.toHeat()
     }
 
-    override suspend fun forgetFriends(owner: Owner) {
+    override suspend fun forgetFriends(
+        owner: Owner,
+        keptUntilMs: Long,
+    ) {
         // A guest has no friends, and keeps nothing of the account's kind but the one route it follows (its own or a link's).
         if (owner == Owners.GUEST) return
         transaction.run {
-            dao.deleteFriendRoutesOf(owner)
-            dao.deleteFriendHeatOf(owner)
+            dao.deleteFriendRoutesOf(owner, keptUntilMs)
+            dao.deleteFriendHeatOf(owner, keptUntilMs)
         }
     }
 

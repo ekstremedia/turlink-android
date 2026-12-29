@@ -149,6 +149,8 @@ class RecordingGraph(
     private val warningStore: WarningStore = NoWarningStore,
     /** The precipitation radar, for everyone and without a login (R54); no network until a real one is given. */
     private val radarApi: RadarApi = OfflineRadarApi,
+    /** Where it is written down what a full storage put off. */
+    owedStore: OwedStore = MemoryOwed(),
     private val statsDirectory: () -> File? = { null },
 ) {
     private val newUuid = uuid
@@ -226,6 +228,9 @@ class RecordingGraph(
      */
     @Volatile
     private var retired = false
+
+    /** What a full storage put off, and does later. */
+    val owed = Owed(owedStore, walks, tripsCache, login, clock, io)
 
     /** Asks the recorder in progress, if there is a live one: null when there is none or its scope ended meanwhile. */
     private suspend fun <T> withRecorder(block: suspend (Recorder) -> T): T? {
@@ -357,26 +362,19 @@ class RecordingGraph(
     /**
      * Log out ends the account's walk and keeps it, locked to that account (R23): the one being recorded, and one that an ended process
      * left running and that was not taken up again. A guest's walk is nobody's to end. A login that ends by itself does not come
-     * here: that walk goes on.
+     * here: that walk goes on. A full storage does not hold it back ([Recorder.stopIfNotOf], [Owed.endWalks]).
      */
     suspend fun endAccountWalk() {
-        // The ones on the disk first: a recorder that takes one up meanwhile has it when it is asked.
-        login.current()?.let { endLeftWalks(it.owner) }
+        withRecorder { it.stopIfNotOf(Owners.GUEST) }
+        login.current()?.let { owed.endWalks(it.owner) }
+        // One that was taken up again between the two.
         withRecorder { it.stopIfNotOf(Owners.GUEST) }
     }
 
-    /** Ends the walks of [owner] that are running and that no recorder holds: at the pause or the last fix, as after a long gap (R15). */
-    private suspend fun endLeftWalks(owner: Owner) {
-        val held =
-            recorder
-                ?.takeIf { it.isActive }
-                ?.state
-                ?.value
-                ?.walk
-                ?.uuid
-        for (walk in walks.walks(owner).filter { it.running && it.uuid != held }) {
-            if (walk.nextN == 0) walks.deleteWalk(walk.uuid) else walks.updateWalk(walk.uuid) { it.over(it.pausedAtMs ?: it.lastFixMs) }
-        }
+    /** The walk to take up again for [owner] ([WalkStore.runningWalk]). One that is over though that is not written yet is not. */
+    suspend fun runningWalk(owner: Owner): Walk? {
+        owed.settle()
+        return walks.runningWalk(owner, login.ended(), owed::isOver)
     }
 
     /**
@@ -385,7 +383,7 @@ class RecordingGraph(
      */
     suspend fun finishDiscards(): List<String> =
         library.finishDiscards().map { walk ->
-            tripsCache.forgetTrip(walk.owner, walk.uuid)
+            owed.forgetTrip(walk.owner, walk.uuid)
             trackChoices.forgetTrip(walk.owner, walk.uuid)
             forgetStatistics(walk.owner)
             walk.uuid
@@ -393,14 +391,16 @@ class RecordingGraph(
 
     /**
      * Removes what the device holds for [owner] (a deleted account, R24): the recording in progress is stopped and thrown away first
-     * (a fix written after the removal would make the walk again), then the walks, originals, queues, discards and answers go.
+     * (a fix written after the removal would make the walk again), then the walks, originals, queues, discards and answers go. False
+     * when a full storage did not let the database delete them: they go when there is room ([Owed]).
      */
-    suspend fun removeOwner(owner: Owner) {
+    suspend fun removeOwner(owner: Owner): Boolean {
         withRecorder { it.dropFor(owner) }
-        walks.removeOwner(owner)
+        val gone = owed.removeOwner(owner)
         trackChoices.forget(owner)
         mapChoices.forget(owner)
         statsFiles.forget(owner)
+        return gone
     }
 
     /**
@@ -465,13 +465,13 @@ class RecordingGraph(
      * Brings the system's rounds in line with the settings and what is waiting: the safety net only when it has something to do
      * (not in "never" mode without a delete or a Stop to send), and one round now when either is waiting; a Stop of a live sharing
      * also gets one on any network. Call it when the upload mode or the network setting changes, after a walk ends and after a
-     * discard.
+     * discard. A database that cannot be read may hold something, so a round is asked for: never a failure of what was pressed.
      */
     suspend fun scheduleUpload(context: Context) {
         val current = settings.settings.value
         val stop = sharing.owesStop()
-        val owed = hasDiscards() || stop
-        val send = owed || (current.upload != UploadMode.NEVER && needsRounds())
+        val owed = runCatching { hasDiscards() }.getOrDefault(true) || stop
+        val send = owed || (current.upload != UploadMode.NEVER && runCatching { needsRounds() }.getOrDefault(true))
         // Looked at after the reads above, which suspend: an erase may have taken the graph meanwhile.
         if (retired) return
         UploadScheduler.apply(context, current, owed)
@@ -495,9 +495,10 @@ class RecordingGraph(
         zones = { walks.zones() },
         // Read on the login source's own dispatcher (the Keystore blocks), whichever thread the recorder's scope is on.
         owner = { login.current()?.owner ?: Owners.GUEST },
-        ended = { login.ended() },
         utcOffsetS = { TimeZone.getDefault().getOffset(clock.now()) / MILLIS_PER_SECOND },
         lang = lang,
+        running = ::runningWalk,
+        oweEnd = owed::endWalk,
     )
 
     /** A recorder over this graph's stores, which the upload then follows ([Uploader]'s rekey and account-deleted stop). */
@@ -596,6 +597,7 @@ class RecordingGraph(
                 stopOwed = { UploadScheduler.kickStop(app) },
                 warningsApi = HttpWarningsApi(BuildConfig.API_BASE_URL, BuildConfig.VERSION_NAME),
                 warningStore = deviceWarningStore(app),
+                owedStore = PreferencesOwed(app.getSharedPreferences(PreferencesOwed.PREFS_NAME, Context.MODE_PRIVATE)),
                 statsDirectory = { File(app.noBackupFilesDir, "statistics") },
                 radarApi = HttpRadarApi(BuildConfig.API_BASE_URL, BuildConfig.VERSION_NAME),
             )

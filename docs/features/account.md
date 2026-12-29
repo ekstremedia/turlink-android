@@ -5,7 +5,7 @@
 ## Account and sign-in
 
 - **What a person sees and can do** — Register or sign in, manage profile, devices and passkeys, export before deleting or log out.
-- **Rules it obeys** — R9, R10, R23, R24. On logout, allow up to 10 s for sync, then lock local trips to their owner. An account-deleted response erases that owner’s data.
+- **Rules it obeys** — R9, R10, R23, R24. On logout, allow up to 10 s for sync, then lock local trips to their owner. An account-deleted response erases that owner’s data. With the storage full it says that not everything was removed and tries again when there is room ([D109](../decisions/guidance.md#d109)).
 - **Decisions behind it** — [D9](../decisions/foundations.md#d9) · [D10](../decisions/foundations.md#d10) · [D11](../decisions/foundations.md#d11) · [D12](../decisions/foundations.md#d12) · [D14](../decisions/foundations.md#d14) · [D15](../decisions/foundations.md#d15) · [D37](../decisions/maps.md#d37) · [D39](../decisions/maps.md#d39) · [D40](../decisions/maps.md#d40) · [D41](../decisions/maps.md#d41) · [D43](../decisions/maps.md#d43) · [D56](../decisions/controls.md#d56) · [D62](../decisions/controls.md#d62) · [D64](../decisions/controls.md#d64) · [D74](../decisions/weather.md#d74) · [D105](../decisions/guidance.md#d105) · [D106](../decisions/guidance.md#d106)
 - **Shared across platforms** — Autofill only at sign-in. Confirm sensitive changes with a password. Show errors by their fields. Ignore replies for a previous session.
 - **Android's own mechanism** — Credential Manager handles passkeys. Keystore protects the saved session and sensitive screens block capture.

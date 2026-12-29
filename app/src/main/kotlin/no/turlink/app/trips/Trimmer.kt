@@ -171,7 +171,8 @@ class Trimmer(
                 say(TrimSaid.NOT_OPENED)
                 return@launch
             }
-            val walk = deps.walk(uuid)?.takeIf { it.owner == login.owner }
+            // One that cannot be read (the storage is full) is not in the way of looking: a cut reads it again, and is refused then.
+            val walk = quietly { deps.walk(uuid) }?.takeIf { it.owner == login.owner }
             // A cut made elsewhere reaches this device's copy before another is made on top of it.
             val followed = walk != null && quietly { deps.follow(walk, subject.summary) } == true
             if (session != epoch) return@launch
@@ -302,7 +303,9 @@ class Trimmer(
                 if (mine == opening) mutable.update { it?.copy(busy = false) }
                 return@launch
             }
-            deps.walk(now.uuid)?.takeIf { it.owner == login.owner }?.let { walk -> quietly { deps.follow(walk, subject.summary) } }
+            quietly { deps.walk(now.uuid) }?.takeIf { it.owner == login.owner }?.let { walk ->
+                quietly { deps.follow(walk, subject.summary) }
+            }
             if (session != epoch) return@launch
             if (isCut(asked, subject.seq)) return@launch done(now.uuid, mine)
             // Not cut: the person may save again.

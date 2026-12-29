@@ -6,7 +6,21 @@ import no.turlink.app.recording.Owner
  * [TripsCache] in memory, with the rules of the Room store, for the model's tests. `TripsCacheContractTest` runs the same cases
  * against this and against the Room store so that the two cannot drift apart.
  */
-class MemoryTripsCache : TripsCache {
+class MemoryTripsCache(
+    private val clock: () -> Long = { 0 },
+) : TripsCache {
+    /** When each copy was kept, by its key in [ghosts] or [routes], or the heat view itself. */
+    private val savedAt = mutableMapOf<Any, Long>()
+
+    private fun saved(copy: Any) {
+        savedAt[copy] = clock()
+    }
+
+    private fun keptUntil(
+        copy: Any,
+        until: Long,
+    ) = savedAt.getValue(copy) <= until
+
     private val ghosts = mutableMapOf<Pair<Owner, String>, Ghost>()
     private val routes = LinkedHashMap<Pair<Owner, String>, Pair<CachedRoute, Boolean>>()
     private val heat = mutableListOf<Pair<Owner, CachedHeat>>()
@@ -18,7 +32,10 @@ class MemoryTripsCache : TripsCache {
         owner: Owner,
         ghosts: List<Ghost>,
     ) {
-        ghosts.forEach { this.ghosts[owner to it.uuid] = it }
+        ghosts.forEach {
+            this.ghosts[owner to it.uuid] = it
+            saved("ghost" to (owner to it.uuid))
+        }
         val keep = ghosts(owner).take(TripsCache.GHOSTS_KEPT).map { it.uuid }.toSet()
         this.ghosts.keys.removeAll { it.first == owner && it.second !in keep }
     }
@@ -48,9 +65,11 @@ class MemoryTripsCache : TripsCache {
     override suspend fun forgetTrip(
         owner: Owner,
         uuid: String,
+        keptUntilMs: Long,
     ) {
-        ghosts.remove(owner to uuid)
-        routes.remove(owner to uuid)
+        val key = owner to uuid
+        if (key in ghosts && keptUntil("ghost" to key, keptUntilMs)) ghosts.remove(key)
+        if (key in routes && keptUntil("route" to key, keptUntilMs)) routes.remove(key)
     }
 
     override suspend fun route(
@@ -65,6 +84,7 @@ class MemoryTripsCache : TripsCache {
         val followed = routes[owner to route.uuid]?.takeIf { it.second }?.first
         routes.remove(owner to route.uuid)
         routes[owner to route.uuid] = route.copy(aim = followed?.aim ?: FollowAim.NONE) to (followed != null)
+        saved("route" to (owner to route.uuid))
         val others = routes.filter { it.key.first == owner && !it.value.second }.keys.toList()
         others.dropLast(TripsCache.ROUTES_KEPT).forEach { routes.remove(it) }
     }
@@ -76,6 +96,7 @@ class MemoryTripsCache : TripsCache {
         stopFollowing(owner)
         routes.remove(owner to route.uuid)
         routes[owner to route.uuid] = route to true
+        saved("route" to (owner to route.uuid))
     }
 
     override suspend fun followed(owner: Owner): CachedRoute? {
@@ -103,6 +124,7 @@ class MemoryTripsCache : TripsCache {
     ) {
         this.heat.removeAll { it.first == owner && it.second.z == heat.z && it.second.friends == heat.friends && it.second.box == heat.box }
         this.heat.add(0, owner to heat)
+        saved(owner to heat)
         val mine = this.heat.filter { it.first == owner }
         mine.drop(TripsCache.HEAT_KEPT).forEach { drop -> this.heat.removeAll { it === drop } }
     }
@@ -120,9 +142,14 @@ class MemoryTripsCache : TripsCache {
         return found?.second
     }
 
-    override suspend fun forgetFriends(owner: Owner) {
-        routes.entries.removeAll { (key, kept) -> key.first == owner && kept.first.access == "friend" }
-        heat.removeAll { it.first == owner && it.second.friends }
+    override suspend fun forgetFriends(
+        owner: Owner,
+        keptUntilMs: Long,
+    ) {
+        routes.entries.removeAll { (key, kept) ->
+            key.first == owner && kept.first.access == "friend" && keptUntil("route" to key, keptUntilMs)
+        }
+        heat.removeAll { it.first == owner && it.second.friends && keptUntil(it, keptUntilMs) }
     }
 
     override suspend fun removeOwner(owner: Owner) {

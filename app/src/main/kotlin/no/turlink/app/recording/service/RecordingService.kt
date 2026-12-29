@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import no.turlink.app.data.db.storageNet
 import no.turlink.app.follow.FollowHost
 import no.turlink.app.follow.FollowText
 import no.turlink.app.i18n.AppLocale
@@ -32,7 +33,6 @@ import no.turlink.app.recording.Phase
 import no.turlink.app.recording.Recorder
 import no.turlink.app.recording.RecorderState
 import no.turlink.app.recording.RecordingGraph
-import no.turlink.app.recording.runningWalk
 import no.turlink.app.sync.SharePhase
 
 /**
@@ -58,7 +58,7 @@ import no.turlink.app.sync.SharePhase
  *    and the service ends.
  */
 class RecordingService : Service() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + storageNet())
     private val graph by lazy { RecordingGraph.get(this) }
     private val sensors by lazy { SensorCollector(this, graph.clock) }
     private val awake by lazy { SharingAwake(this) }
@@ -79,8 +79,11 @@ class RecordingService : Service() {
             // R15: a start the system refuses (from the background, or without the location permission) leaves one notification to
             // tap, and no service. Stopping at once is what the system expects of a service that cannot go to the foreground.
             scope.launch {
-                RecordingResume.postIfWalkRunning(this@RecordingService)
-                stopSelf()
+                try {
+                    RecordingResume.postIfWalkRunning(this@RecordingService)
+                } finally {
+                    stopSelf()
+                }
             }
             return START_NOT_STICKY
         }
@@ -150,6 +153,8 @@ class RecordingService : Service() {
             override suspend fun stopWhereStill() {
                 graph.stopWhereStill()
             }
+
+            override fun couldNotStart() = RecordingHost.tellNoRoom()
 
             override fun showPrompt(kind: NotificationKind) = postPrompt(kind)
 
@@ -322,11 +327,11 @@ class RecordingService : Service() {
 
 /** The one notification a killed walk leaves (R15): nothing is posted for a walk that was paused, finished or never was. */
 object RecordingResume {
-    /** Posts the "Resume recording" notification if this device holds a walk to take up ([runningWalk]) that was running, not paused. */
+    /** Posts the "Resume recording" notification if this device holds a walk to take up ([RecordingGraph.runningWalk]) that was running, not paused. */
     suspend fun postIfWalkRunning(context: Context) {
         val graph = RecordingGraph.get(context)
         val owner = graph.login.current()?.owner ?: Owners.GUEST
-        val waiting = graph.walks.runningWalk(owner, graph.login.ended())
+        val waiting = graph.runningWalk(owner)
         if (waiting == null || waiting.paused) return
         RecordingNotifications.ensureChannels(context)
         val plan = RecordingNotifications.plan(NotificationKind.RESUME, time = "", distance = "")

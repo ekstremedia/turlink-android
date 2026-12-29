@@ -6,6 +6,7 @@ import android.content.Intent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import no.turlink.app.data.db.storageNet
 
 /**
  * After a restart of the phone: posts the one "Resume recording" notification if a walk was running (R15), and nothing else. It never
@@ -19,7 +20,7 @@ class BootReceiver : BroadcastReceiver() {
     ) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
         val pending = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
+        CoroutineScope(Dispatchers.IO + storageNet()).launch {
             try {
                 RecordingResume.postIfWalkRunning(context.applicationContext)
             } finally {

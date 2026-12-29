@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import no.turlink.app.R
+import no.turlink.app.data.db.storageNet
 import no.turlink.app.i18n.AppLocale
 import no.turlink.app.recording.NumbersFormat
 import no.turlink.app.recording.Owner
@@ -61,7 +62,7 @@ import no.turlink.app.trips.TripsCache
  * `startForegroundService`, and a service that skipped it would be killed with a "did not start in time" error.
  */
 class FollowService : Service() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + storageNet())
     private var watching: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -176,12 +177,17 @@ class FollowService : Service() {
         val owner = owner()
         following = owner
         FollowHost.owner = owner
-        val session = FollowSession.resume(graph.tripsCache, owner, graph.io)
-        if (session == null) {
-            // A flagged route that cannot be followed is a failure the person is told of; no flag at all is a Stop that came first.
-            if (graph.tripsCache.followed(owner) != null) fail(startId) else finish(startId)
-            return
-        }
+        // A flagged route that cannot be followed is a failure the person is told of, and so is one that cannot be read (the storage is
+        // full, and the database does not open). No flag at all is a Stop that came first.
+        val session =
+            try {
+                FollowSession.resume(graph.tripsCache, owner, graph.io)
+                    ?: if (graph.tripsCache.followed(owner) == null) return finish(startId) else null
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                null
+            } ?: return fail(startId)
         // Another route may have been followed until now: nothing is known of this one before its first position.
         show(session.state)
         coroutineScope {

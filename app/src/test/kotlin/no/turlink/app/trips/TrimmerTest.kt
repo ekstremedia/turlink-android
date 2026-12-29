@@ -18,6 +18,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.IOException
 
 /** "Trim turen" (R44): what is asked of the server, and what is said when it cuts, refuses or does not answer. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -51,7 +52,10 @@ class TrimmerTest {
             return trim.invoke()
         }
 
-        override suspend fun walk(uuid: String) = walk
+        /** When set, the device's database cannot be opened. */
+        var unreadable = false
+
+        override suspend fun walk(uuid: String) = if (unreadable) throw IOException("unable to open the database file") else walk
 
         override suspend fun follow(
             walk: Walk,
@@ -231,6 +235,25 @@ class TrimmerTest {
             deps.track = { Reply(0) }
             it.open("u1")
             assertEquals(List(5) { TrimSaid.NOT_OPENED }, said)
+        }
+
+    @Test
+    fun `with a storage that cannot be read nothing is cut, and nothing goes on waiting`() =
+        trimmer {
+            deps.walk = sent
+            deps.unreadable = true
+            it.open("u1")
+            assertNotNull("the server's track is there to look at", it.state.value!!.subject)
+            it.cutEnd(12)
+            assertEquals(TrimProblem.REFUSED, it.state.value!!.problem)
+            assertEquals("nothing was asked of the server", emptyList<Any>(), deps.asked)
+
+            deps.unreadable = false
+            deps.trim = { Reply(0) }
+            it.cutEnd(13)
+            deps.unreadable = true
+            it.retry()
+            assertFalse(it.state.value!!.busy)
         }
 
     @Test

@@ -68,10 +68,14 @@ interface TripsCache {
         name: String,
     )
 
-    /** A trip the person deleted: nothing of it stays, the route being followed included. */
+    /**
+     * A trip the person deleted: nothing of it stays, the route being followed included. A delete that is made again later leaves
+     * what was kept after [keptUntilMs], when it was asked for.
+     */
     suspend fun forgetTrip(
         owner: Owner,
         uuid: String,
+        keptUntilMs: Long = Long.MAX_VALUE,
     )
 
     suspend fun route(
@@ -121,9 +125,13 @@ interface TripsCache {
      * A friendship of the owner ended by the owner's own press (removed, or blocked): every route kept as a friend's (`access`
      * `friend`, the one being followed too) and every heat view that held the friends' trips are gone. Not per friend: a kept route
      * does not say whose it is, and what is dropped is read again at the next online look. The ghosts are the owner's own (no friend's
-     * line is a ghost, D36), and a route read through a link is nobody's friend's: they stay.
+     * line is a ghost, D36), and a route read through a link is nobody's friend's: they stay. So does what was kept after
+     * [keptUntilMs]: a delete that is made again later must not take the route of another friend that is followed by then.
      */
-    suspend fun forgetFriends(owner: Owner)
+    suspend fun forgetFriends(
+        owner: Owner,
+        keptUntilMs: Long = Long.MAX_VALUE,
+    )
 
     /** An account was deleted: its ghosts, routes and heat go. */
     suspend fun removeOwner(owner: Owner)
@@ -160,6 +168,7 @@ object NoTripsCache : TripsCache {
     override suspend fun forgetTrip(
         owner: Owner,
         uuid: String,
+        keptUntilMs: Long,
     ) = Unit
 
     override suspend fun route(
@@ -199,7 +208,10 @@ object NoTripsCache : TripsCache {
         view: Box,
     ): CachedHeat? = null
 
-    override suspend fun forgetFriends(owner: Owner) = Unit
+    override suspend fun forgetFriends(
+        owner: Owner,
+        keptUntilMs: Long,
+    ) = Unit
 
     override suspend fun removeOwner(owner: Owner) = Unit
 }

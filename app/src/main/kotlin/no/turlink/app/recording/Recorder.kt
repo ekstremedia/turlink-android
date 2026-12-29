@@ -72,10 +72,12 @@ class RecorderDeps(
     val zones: suspend () -> List<Zone>,
     /** Whose walk this is: read when a walk starts or is looked for. */
     val owner: suspend () -> Owner,
-    /** The account whose login ended by itself, whose walk a guest takes up again ([runningWalk]). */
-    val ended: suspend () -> Owner? = { null },
     val utcOffsetS: () -> Int,
     val lang: () -> String,
+    /** The walk an owner left running, to be taken up again ([RecordingGraph.runningWalk]). */
+    val running: suspend (Owner) -> Walk? = { walks.runningWalk(it, ended = null) },
+    /** Told that a walk is over since a moment, and that this could not be written ([Owed.endWalk]). */
+    val oweEnd: suspend (uuid: String, endedAtMs: Long) -> Unit = { _, _ -> },
 )
 
 /** A command reached a [Recorder] whose scope has ended: it can record nothing more, and a new one has to be made. */
@@ -190,6 +192,20 @@ class Recorder(
             pending -= answer
         }
     }
+
+    /** Whether [write] was carried out: false when the store refused it (the storage is full). */
+    private suspend fun written(write: suspend () -> Unit): Boolean =
+        try {
+            write()
+            true
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            false
+        }
+
+    /** What the person asked for could not be written, and the walk goes on: the screen says why (the next fix kept takes it away). */
+    fun couldNotWrite() = change { if (it.phase == Phase.IDLE) it else it.copy(error = RecorderError.STORAGE) }
 
     /** Resolves when everything that has arrived is written. */
     suspend fun idle() = serial {}
@@ -395,14 +411,15 @@ class Recorder(
         if (current.phase != Phase.RECORDING) return
         if (code == LocationError.DENIED) {
             val walk = current.walk
-            if (walk == null || walk.nextN == 0) {
+            // One that cannot be dropped (the storage is full) is paused too: nothing records any more, and it must not look as if.
+            val dropped = walk == null || (walk.nextN == 0 && written { deps.walks.deleteWalk(walk.uuid) })
+            if (dropped) {
                 quiet()
-                walk?.let { deps.walks.deleteWalk(it.uuid) }
                 reset()
                 change { it.copy(error = RecorderError.DENIED) }
-                return
+            } else {
+                enterPause(now, RecorderError.DENIED)
             }
-            enterPause(now, RecorderError.DENIED)
             return
         }
         change { it.copy(error = RecorderError.UNAVAILABLE) }
@@ -441,7 +458,8 @@ class Recorder(
 
     /**
      * Pauses the walk at [at]: the feed goes, the running time up to [at] is stored with the moment of the pause, and the 30-minute
-     * reminder starts counting.
+     * reminder starts counting. A pause that cannot be written is one all the same, in memory: the feed is off, and a walk that said
+     * it was recorded would lose its track unseen. What is written next (Continue, Save) reads the pause from there.
      */
     private suspend fun enterPause(
         at: Long,
@@ -449,12 +467,13 @@ class Recorder(
     ) {
         quiet()
         val held = state.value.walk!!
-        val updated =
-            deps.walks.updateWalk(held.uuid) {
-                it.copy(runMs = it.runningMs(at), clockFromMs = null, pausedAtMs = at, pauseReminded = false)
-            }
+
+        fun paused(walk: Walk) = walk.copy(runMs = walk.runningMs(at), clockFromMs = null, pausedAtMs = at, pauseReminded = false)
+        var updated: Walk? = null
+        val kept = written { updated = deps.walks.updateWalk(held.uuid, ::paused) ?: held }
+        val why = error ?: if (kept) state.value.error else RecorderError.STORAGE
         // The "Still recording?" question and the reminder belong to a recording: a pause takes them away.
-        change { it.copy(phase = Phase.PAUSED, walk = updated ?: held, still = false, reminder = false, error = error ?: it.error) }
+        change { it.copy(phase = Phase.PAUSED, walk = updated ?: paused(held), still = false, reminder = false, error = why) }
     }
 
     /**
@@ -473,13 +492,20 @@ class Recorder(
         }
     }
 
-    /** Goes on after a pause: the position is asked for again, and the first fix kept starts a new segment. */
+    /**
+     * Goes on after a pause: the position is asked for again, and the first fix kept starts a new segment. Throws, the walk still
+     * paused, when it cannot be written.
+     */
     suspend fun continueAfterPause() =
         serial {
             val held = state.value.walk
             if (state.value.phase != Phase.PAUSED || held == null) return@serial
             val clock = if (held.nextN > 0) now else null
-            val updated = deps.walks.updateWalk(held.uuid) { it.copy(pausedAtMs = null, pauseReminded = false, clockFromMs = clock) }
+            val updated =
+                deps.walks.updateWalk(held.uuid) {
+                    // The running time is the state's: the pause itself may not have been written ([enterPause]).
+                    it.copy(runMs = held.runMs, pausedAtMs = null, pauseReminded = false, clockFromMs = clock)
+                }
             // A walk that is gone from the store (its account was deleted) is not taken up again.
             if (updated == null) return@serial
             // The first fix after a pause starts a new segment, is not measured from the last one before it, and the "Still
@@ -526,28 +552,22 @@ class Recorder(
             finish(if (current.phase == Phase.PAUSED) walk.pausedAtMs ?: now else now, name?.let(NumbersFormat::tidyName))
         }
 
-    /** Throws the walk away; gives the record as the store held it (whether the server may hold the trip is in it). */
-    private suspend fun drop(discardFor: Owner? = null): Walk? {
+    /**
+     * Stops the walk and deletes it, for an account or a device whose data goes: the recording ends also when the delete cannot be
+     * written, since a fix after it would make the walk again.
+     */
+    private suspend fun drop() {
         val current = state.value
         val held = current.walk
-        if (current.phase == Phase.IDLE || held == null) return null
-        // No fix after this one; the one being written ends first (we are in the queue behind it), and then the walk goes.
+        if (current.phase == Phase.IDLE || held == null) return
         quiet()
-        var record = held
-        var failed = false
-        try {
-            record = deps.walks.walk(held.uuid) ?: held
-            // A Discard writes down the server's delete and deletes the walk in one step, read from the store as it is now (the upload
-            // may have sent the `PUT` since the state was drawn); an account's removal has nothing to tell the server.
-            if (discardFor != null) deps.walks.discardWalk(held.uuid, discardFor) else deps.walks.deleteWalk(held.uuid)
-        } catch (_: Exception) {
-            // The person threw the walk away: the feed goes all the same, and the screen says the device could not delete it.
-            failed = true
-        } finally {
-            reset()
-        }
-        if (failed) change { it.copy(error = RecorderError.STORAGE) }
-        return record
+        val gone =
+            try {
+                written { deps.walks.deleteWalk(held.uuid) }
+            } finally {
+                reset()
+            }
+        if (!gone) change { it.copy(error = RecorderError.STORAGE) }
     }
 
     /**
@@ -567,12 +587,33 @@ class Recorder(
 
     /**
      * Throws the walk away: the trip, its originals and its queue are deleted, and, when [signedInAs] is the walk's account and the
-     * server may hold the trip, the delete for the server is written down **in the same step**. Gives the walk's record, or null for a
-     * walk of which it was not asked ([askDiscard]) or no longer is. The screen calls [Library.discardRecording], which holds the
-     * upload off meanwhile; this alone does not.
+     * server may hold the trip, the delete for the server is written down **in the same step**. Gives the walk's record as the store
+     * held it (whether the server may hold the trip is in it), or null for a walk of which it was not asked ([askDiscard]) or no
+     * longer is. The screen calls [Library.discardRecording], which holds the upload off meanwhile; this alone does not.
+     *
+     * Throws, **the walk still there and as it was**, when the delete cannot be written: one that was only forgotten here would be
+     * found again as a running walk at the next start.
      */
     suspend fun discardWalk(signedInAs: Owner? = null): Walk? =
-        serial { if (state.value.asked == Asked.DISCARD) drop(signedInAs) else null }
+        serial {
+            val held = state.value.walk
+            if (state.value.asked != Asked.DISCARD || held == null) return@serial null
+            val record =
+                try {
+                    // The server's delete is written down and the walk deleted in one step, read from the store as it is now: the
+                    // upload may have sent the `PUT` since the state was drawn.
+                    val stored = deps.walks.walk(held.uuid)
+                    if (signedInAs != null) deps.walks.discardWalk(held.uuid, signedInAs) else deps.walks.deleteWalk(held.uuid)
+                    stored ?: held
+                } catch (error: Exception) {
+                    // It was not done, and the person is told: what they do next is asked anew.
+                    change { it.copy(asked = null) }
+                    throw error
+                }
+            quiet()
+            reset()
+            record
+        }
 
     /**
      * Stops the walk being recorded for [owner] and throws it away, the fix being written included: the account was deleted (R24),
@@ -597,27 +638,28 @@ class Recorder(
      * Stops the walk that does not belong to [owner] and keeps it, locked to its own owner (R23): the account changed under a
      * recording. A guest's walk is nobody's account's, so it is not stopped by a late answer that confirms an account. Says whether a
      * walk was kept.
+     *
+     * With no room to write the end the recording is let go all the same, for nobody is there to press again and nothing of the walk may
+     * be recorded for whoever comes next. The end is then written later ([RecorderDeps.oweEnd]).
      */
     suspend fun stopIfNotOf(owner: Owner): Boolean =
         serial {
             val current = state.value
             val walk = current.walk
             if (current.phase == Phase.IDLE || walk == null || walk.owner == Owners.GUEST || walk.owner == owner) return@serial false
-            val kept = if (current.phase == Phase.RESUME) stopFromResumeNow() else finishNow()
-            kept != null
-        }
-
-    private suspend fun finishNow(): Walk? {
-        val walk = state.value.walk ?: return null
-        if (walk.nextN == 0) {
-            deps.walks.deleteWalk(walk.uuid)
+            val endedAtMs =
+                when (current.phase) {
+                    // A paused walk ends at the moment of its pause, and one found after a long gap at its last fix.
+                    Phase.PAUSED -> walk.pausedAtMs ?: now
+                    Phase.RESUME -> walk.lastFixMs
+                    else -> now
+                }
+            val ended = written { if (walk.nextN == 0) deps.walks.deleteWalk(walk.uuid) else finish(endedAtMs, null) }
             quiet()
+            if (!ended) deps.oweEnd(walk.uuid, endedAtMs)
             reset()
-            return null
+            walk.nextN > 0
         }
-        val paused = state.value.phase == Phase.PAUSED
-        return finish(if (paused) walk.pausedAtMs ?: now else now, null)
-    }
 
     /** Moves a walk to another uuid. The upload does it when the server no longer has the trip (R24); the recorder follows between two fixes. */
     suspend fun rekey(
@@ -697,26 +739,39 @@ class Recorder(
      * Looks for a walk this owner left running or paused (decision 15: after a kill or a restart a running recording continues by
      * itself where Android allows it, with a break in the track) and picks it up. A paused walk comes back paused and asks nothing;
      * a gap of more than 30 minutes asks first ([Phase.RESUME]); another account's walk is never found (R23, [runningWalk]).
+     *
+     * Throws, with nothing taken up, when the clock cannot be written (the storage is full): the walk stays to be found.
      */
     suspend fun recover(): Recovered =
         serial {
             if (state.value.phase != Phase.IDLE) return@serial Recovered.NONE
-            val running = deps.walks.runningWalk(deps.owner(), deps.ended()) ?: return@serial Recovered.NONE
-            val walk = load(running)
-            afterGap = true
-            if (walk.paused) {
-                // Asks nothing and records nothing: only Continue records (R13).
-                change { it.copy(phase = Phase.PAUSED, error = null) }
-                return@serial Recovered.PAUSED
+            val running = deps.running(deps.owner()) ?: return@serial Recovered.NONE
+            try {
+                takeUp(running)
+            } catch (error: Exception) {
+                // What was read of it belongs to no walk now, and the next one would be drawn on from it.
+                quiet()
+                reset()
+                throw error
             }
-            val gap = now - walk.lastFixMs
-            if (gap > RESUME_ASK_AFTER_MS) {
-                change { it.copy(phase = Phase.RESUME, gapMinutes = (gap / 60_000).toInt()) }
-                return@serial Recovered.ASK
-            }
-            begin(startClock(walk))
-            Recovered.RESUMED
         }
+
+    private suspend fun takeUp(running: Walk): Recovered {
+        val walk = load(running)
+        afterGap = true
+        if (walk.paused) {
+            // Asks nothing and records nothing: only Continue records (R13).
+            change { it.copy(phase = Phase.PAUSED, error = null) }
+            return Recovered.PAUSED
+        }
+        val gap = now - walk.lastFixMs
+        if (gap > RESUME_ASK_AFTER_MS) {
+            change { it.copy(phase = Phase.RESUME, gapMinutes = (gap / 60_000).toInt()) }
+            return Recovered.ASK
+        }
+        begin(startClock(walk))
+        return Recovered.RESUMED
+    }
 
     /** Answer "continue" to the question after a long gap. */
     suspend fun resumeAfterGap() =
@@ -729,17 +784,16 @@ class Recorder(
         }
 
     /** Answer "stop" to the question after a long gap: the walk ends at its last fix. */
-    suspend fun stopFromResume(): Walk? = serial { stopFromResumeNow() }
-
-    private suspend fun stopFromResumeNow(): Walk? {
-        val walk = state.value.walk
-        if (state.value.phase != Phase.RESUME || walk == null) return null
-        if (walk.nextN > 0) return finish(walk.lastFixMs, null)
-        deps.walks.deleteWalk(walk.uuid)
-        quiet()
-        reset()
-        return null
-    }
+    suspend fun stopFromResume(): Walk? =
+        serial {
+            val walk = state.value.walk
+            if (state.value.phase != Phase.RESUME || walk == null) return@serial null
+            if (walk.nextN > 0) return@serial finish(walk.lastFixMs, null)
+            deps.walks.deleteWalk(walk.uuid)
+            quiet()
+            reset()
+            null
+        }
 
     // ------------------------------------------------------------------------------------------------------------------
     // The 30-minute reminder of a pause (R13)
@@ -776,7 +830,8 @@ class Recorder(
         val walk = state.value.walk
         if (state.value.phase != Phase.PAUSED || walk == null || walk.pauseReminded) return
         change { it.copy(walk = walk.copy(pauseReminded = true)) }
-        deps.walks.updateWalk(walk.uuid) { it.copy(pauseReminded = true) }
+        // One that cannot be written down is only given again after a kill.
+        written { deps.walks.updateWalk(walk.uuid) { it.copy(pauseReminded = true) } }
     }
 
     // ------------------------------------------------------------------------------------------------------------------

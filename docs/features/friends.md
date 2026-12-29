@@ -5,7 +5,7 @@
 ## Friends
 
 - **What a person sees and can do** — Search by exact username. Review incoming and outgoing requests, remove friends, block or unblock.
-- **Rules it obeys** — R7, R10, R26, R29. Use the same refusal for an unknown, blocked or own username. Remove cached shared data when a friendship ends.
+- **Rules it obeys** — R7, R10, R26, R29. Use the same refusal for an unknown, blocked or own username. Remove cached shared data when a friendship ends, or as soon as a full storage allows it ([D109](../decisions/guidance.md#d109)).
 - **Decisions behind it** — [D14](../decisions/foundations.md#d14) · [D15](../decisions/foundations.md#d15) · [D31](../decisions/maps.md#d31) · [D36](../decisions/maps.md#d36) · [D37](../decisions/maps.md#d37)
 - **Shared across platforms** — Explain that new friends can see existing all-friends shares. Cap badges at 9+. Include the name in each action label.
 - **Android's own mechanism** — TalkBack moves focus to status after an action.

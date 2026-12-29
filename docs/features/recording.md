@@ -29,13 +29,27 @@ to that walk alone, and Continue or Save takes it back. A deleted trip is writte
 only the account holds, and finished at the next round or start. “Stop” to “Still recording?” closes the question at
 the press and waits in the same way.
 
+With the phone's storage full, nothing pressed during a walk ends the app. Record says that it could not be saved and
+starts nothing. Pause stops the recording also when the pause itself cannot be written. After any other press the walk
+stays as it was, with `map-note-storage` or `map-finish-error`. Discard brings the finish dialog back with the reason, and
+the walk is still there. Copies of routes, tracks and the heatmap that find no room are read from the server again.
+
+The same holds when the storage is so full that the database cannot be opened. The map opens without what is on the
+phone, and Record, Delete, Rename and the GPX files say that it could not be done. Log out stops the live sharing and the
+recording even when the walk's end cannot be written. The end is written down outside the database, at the moment of the
+press, and moved into the walk when there is room: at the next start of the app, in an upload round or before a walk is
+taken up. A walk that the full storage kept from being taken up ends at Log out in the same way, where it stopped.
+Until then nobody is offered to continue that walk. A phone with no room for that small
+note either keeps it only while the app is running. If the app ends first, the walk is offered to its own account when
+that signs in again ([D109](../decisions/guidance.md#d109)).
+
 **Controls** — `map-record`, `map-numbers`, `map-status`, `map-time`, `map-distance`, `map-ascent`, `map-profile`,
 `map-finish-height`, `map-controller`, `map-pause`, `map-finish`, `map-finish-dialog`, `map-finish-name`,
 `map-finish-save`, `map-finish-gpx`, `map-finish-discard`, `map-finish-back`, `map-finish-note`, `map-finish-error`,
 `map-discard-dialog`, `map-discard-confirm`, `map-discard-back`, `map-still`, `map-still-stop`,
 `map-still-continue`, `map-resume`, `map-resume-continue`, `map-resume-stop`, `map-paused-reminder`,
 `map-paused-continue`, `map-paused-finish`, `map-leave`, `map-leave-go`, `map-leave-stay`, `map-note-saved`,
-`map-note-discarded`, `map-note-discard-waiting`, `map-note-no-position`, `map-note-account-changed`
+`map-note-discarded`, `map-note-discard-waiting`, `map-note-no-position`, `map-note-account-changed`, `map-note-storage`
 
 **Text** — `map.adopt.body`, `map.resume.body`, `map.zone.clean_done`
 

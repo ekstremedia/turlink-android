@@ -1,11 +1,13 @@
 package no.turlink.app.recording.service
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import no.turlink.app.recording.Asked
 import no.turlink.app.recording.Phase
 import no.turlink.app.recording.Recorder
 import no.turlink.app.recording.RecorderState
+import no.turlink.app.recording.RecorderStoppedException
 
 /** What [RecordingSession] needs from outside: the upload, the notification shade and the service itself. Faked on the JVM. */
 interface SessionPorts {
@@ -20,6 +22,9 @@ interface SessionPorts {
 
     /** "Stop" to "Still recording?": the walk ends where the movement ended ([no.turlink.app.recording.RecordingGraph.stopWhereStill]). */
     suspend fun stopWhereStill()
+
+    /** The walk could not be begun or taken up, since the device takes no writes (storage full): the screen says so. */
+    fun couldNotStart()
 
     fun showPrompt(kind: NotificationKind)
 
@@ -58,19 +63,42 @@ class RecordingSession(
     /**
      * Takes a walk up or starts one. A walk the device holds as running is recovered first, whatever the start: a Record pressed next
      * to a stranded walk keeps that one (R13: at most one running walk). With [restore] and no walk the service ends at once.
+     *
+     * With no room to write the walk there is none to keep: the service ends, and the screen says why ([SessionPorts.couldNotStart]).
      */
     suspend fun begin(restore: Boolean) =
         lock.withLock {
-            if (restoreOnce()) {
-                began = true
-            } else if (restore) {
-                end()
-            } else {
-                // BUSY means a walk is going already (the screen pressed Record twice): that walk is the one this service keeps.
-                recorder.start()
-                began = recorder.state.value.phase != Phase.IDLE
+            orNoRoom {
+                if (restoreOnce()) {
+                    began = true
+                } else if (restore) {
+                    end()
+                } else {
+                    // BUSY means a walk is going already (the screen pressed Record twice): that walk is the one this service keeps.
+                    recorder.start()
+                    began = recorder.state.value.phase != Phase.IDLE
+                }
             }
         }
+
+    /** Runs [work]; a write that fails before there is a walk ends the service, one that fails during a walk is said on the map. */
+    private suspend fun orNoRoom(work: suspend () -> Unit) {
+        try {
+            work()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: RecorderStoppedException) {
+            // The service is on its way down already.
+        } catch (_: Exception) {
+            if (recorder.state.value.phase != Phase.IDLE) {
+                recorder.couldNotWrite()
+                return
+            }
+            // Nothing was written, so nothing is sent: the walk that could not be taken up stays as it is on the device.
+            ports.couldNotStart()
+            ports.endService()
+        }
+    }
 
     /**
      * A button of a notification. After a process death the service is new and its recorder knows no walk: the walk is recovered
@@ -80,22 +108,28 @@ class RecordingSession(
         // The Stop that throws a short walk away keeps the lock while it waits for the upload, and Continue is there to take it back.
         if (action == NotifyAction.CONTINUE && recorder.state.value.asked == Asked.DISCARD) return recorder.continueAfterPause()
         lock.withLock {
-            if (!restoreOnce()) {
-                end()
-                return@withLock
-            }
-            began = true
-            when (action) {
-                NotifyAction.PAUSE -> recorder.pause()
-                NotifyAction.STOP -> stopFromNotification()
-                NotifyAction.CONTINUE -> recorder.continueAfterPause()
-                NotifyAction.STILL_STOP -> {
-                    ports.stopWhereStill()
-                    ports.scheduleUpload()
+            orNoRoom {
+                if (restoreOnce()) {
+                    began = true
+                    act(action)
+                } else {
+                    end()
                 }
-                NotifyAction.STILL_CONTINUE -> recorder.stillContinue()
-                NotifyAction.FINISH, NotifyAction.RESUME, NotifyAction.OPEN -> Unit
             }
+        }
+    }
+
+    private suspend fun act(action: NotifyAction) {
+        when (action) {
+            NotifyAction.PAUSE -> recorder.pause()
+            NotifyAction.STOP -> stopFromNotification()
+            NotifyAction.CONTINUE -> recorder.continueAfterPause()
+            NotifyAction.STILL_STOP -> {
+                ports.stopWhereStill()
+                ports.scheduleUpload()
+            }
+            NotifyAction.STILL_CONTINUE -> recorder.stillContinue()
+            NotifyAction.FINISH, NotifyAction.RESUME, NotifyAction.OPEN -> Unit
         }
     }
 
@@ -105,8 +139,9 @@ class RecordingSession(
      */
     private suspend fun restoreOnce(): Boolean {
         if (!restored) {
-            restored = true
             recorder.recover()
+            // Only one that could be written: the next start may find room, and the service of this one still there.
+            restored = true
         }
         return recorder.state.value.phase != Phase.IDLE
     }

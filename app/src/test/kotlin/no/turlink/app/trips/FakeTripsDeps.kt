@@ -1,7 +1,12 @@
 package no.turlink.app.trips
 
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import no.turlink.app.recording.LatLon
+import no.turlink.app.recording.MemoryOwed
+import no.turlink.app.recording.MemoryStores
+import no.turlink.app.recording.Owed
+import no.turlink.app.recording.OwedStore
 import no.turlink.app.recording.Owner
 import no.turlink.app.recording.Owners
 import no.turlink.app.recording.TrackVisibility
@@ -221,8 +226,11 @@ fun tripBody(
 class FakeTripsDeps(
     override val api: BrowseApi,
     override val cache: TripsCache = MemoryTripsCache(),
+    /** What is written down as owed: shared by two of these, it is what a restart finds. */
+    owedStore: OwedStore = MemoryOwed(),
 ) : TripsDeps {
     var login: Login? = Login("tok-a1", "a1")
+    override val owed = Owed(owedStore, MemoryStores().walks, cache, { login }, { now() }, Dispatchers.Unconfined)
     var isWalking = false
     var place: LatLon? = null
     var hiddenZones: List<Zone>? = emptyList()
@@ -238,6 +246,9 @@ class FakeTripsDeps(
     var followStarted = 0
     var followStopped = 0
     var followStarts = true
+
+    /** What happens just before the service is asked. */
+    var beforeStart: () -> Unit = {}
     val order = mutableListOf<String>()
 
     val statisticsCleared = mutableListOf<Owner>()
@@ -316,6 +327,7 @@ class FakeTripsDeps(
         // The service reads the route from the device alone: it must be there by the time the service is asked to start.
         order += if (cache.followed(owner) != null) "stored-then-service" else "service-without-route"
         followStarted++
+        beforeStart()
         return followStarts
     }
 

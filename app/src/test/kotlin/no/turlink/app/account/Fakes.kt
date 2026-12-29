@@ -483,9 +483,13 @@ class FakeLocalData : LocalData {
         statisticsCleared += userId
     }
 
-    override fun eraseAccountData(userId: Long) {
+    /** What the erase of an account's data does: true when it is gone, false on a full storage. */
+    var accountErase: () -> Boolean = { true }
+
+    override fun eraseAccountData(userId: Long): Boolean {
         accountDataErased++
         accountsErased += userId
+        return accountErase()
     }
 
     /** When set, "Remove everything" does not finish (the database could not be read): it throws, nothing is counted as erased. */

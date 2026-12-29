@@ -46,7 +46,7 @@ class RecorderTest {
                     sensors = { sensors },
                     zones = { zones },
                     owner = { owner },
-                    ended = { ended },
+                    running = { stores.walks.runningWalk(it, ended) },
                     utcOffsetS = { 3_600 },
                     lang = { "nb" },
                 ),
@@ -1075,6 +1075,193 @@ class RecorderTest {
             recorder.take(fixAt(20, metresNorth = 20.0))
             assertNull(recorder.state.value.error)
             assertEquals(listOf(0, 1), originals(uuid).map { it.n })
+        }
+
+    // ------------------------------------------------------------------------------------------------------------------
+    // The storage is full
+
+    /** What a command that cannot be written leaves is asked after it: the failure is the caller's to say. */
+    private suspend fun refused(command: suspend () -> Unit) {
+        assertTrue("a write that failed was not told", runCatching { command() }.isFailure)
+    }
+
+    @Test
+    fun `a pause that cannot be written still stops the recording, and Continue loses no walking time`() =
+        rig { _ ->
+            val recorder = recorder(backgroundScope)
+            recorder.start()
+            recorder.take(fixAt(0), fixAt(60, metresNorth = 60.0))
+            stores.failing = true
+
+            recorder.pause()
+
+            val paused = recorder.state.value
+            assertEquals(Phase.PAUSED, paused.phase)
+            assertEquals(RecorderError.STORAGE, paused.error)
+            assertFalse("the position is still read", feed.running)
+            assertEquals(clock.ms, paused.walk!!.pausedAtMs)
+            assertEquals(60_000L, paused.walk!!.runningMs(clock.ms + 99_000))
+
+            stores.failing = false
+            clock.advance(10 * 60_000L)
+            recorder.continueAfterPause()
+
+            assertNull(recorder.state.value.error)
+            assertTrue(feed.running)
+            val going =
+                stores.walks.walk(
+                    recorder.state.value.walk!!
+                        .uuid,
+                )!!
+            assertEquals("the minute before the pause, and none of the pause", 60_000L, going.runningMs(clock.ms))
+        }
+
+    @Test
+    fun `a walk whose pause was not written ends where it was paused`() =
+        rig { _ ->
+            val recorder = recorder(backgroundScope)
+            recorder.start()
+            recorder.take(fixAt(0), fixAt(60, metresNorth = 60.0))
+            val at = clock.ms
+            stores.failing = true
+            recorder.pause()
+            stores.failing = false
+            clock.advance(10 * 60_000L)
+
+            val saved = recorder.stop()!!
+
+            assertEquals(at, saved.endedAtMs)
+            assertEquals(60_000L, saved.runMs)
+        }
+
+    @Test
+    fun `a Discard that cannot be written keeps the walk for Continue, and the next one throws it away`() =
+        rig { _ ->
+            val recorder = recorder(backgroundScope)
+            recorder.start()
+            recorder.take(fixAt(0))
+            val uuid =
+                recorder.state.value.walk!!
+                    .uuid
+            recorder.askDiscard()
+            stores.failing = true
+
+            refused { recorder.discardWalk("a1") }
+
+            assertEquals(Phase.PAUSED, recorder.state.value.phase)
+            assertNull("what is pressed next is asked anew", recorder.state.value.asked)
+            assertEquals(
+                uuid,
+                recorder.state.value.walk
+                    ?.uuid,
+            )
+            stores.failing = false
+            assertNull("nobody asked for it now", recorder.discardWalk("a1"))
+            recorder.continueAfterPause()
+            recorder.take(fixAt(10, metresNorth = 10.0))
+            assertEquals(listOf(0, 1), originals(uuid).map { it.n })
+
+            recorder.askDiscard()
+            assertEquals(uuid, recorder.discardWalk("a1")?.uuid)
+            assertNull(stores.walks.walk(uuid))
+            assertEquals(Phase.IDLE, recorder.state.value.phase)
+            assertFalse(feed.running)
+        }
+
+    @Test
+    fun `a removed account's walk stops also when its delete cannot be written`() =
+        rig { _ ->
+            owner = "a1"
+            val recorder = recorder(backgroundScope)
+            recorder.start()
+            recorder.take(fixAt(0))
+            stores.failing = true
+
+            recorder.dropFor("a1")
+
+            assertEquals(Phase.IDLE, recorder.state.value.phase)
+            assertEquals(RecorderError.STORAGE, recorder.state.value.error)
+            assertFalse(feed.running)
+        }
+
+    @Test
+    fun `a walk that cannot be taken up leaves nothing behind, and is taken up when there is room`() =
+        rig { _ ->
+            recorder(backgroundScope).also {
+                it.start()
+                it.take(fixAt(0), fixAt(10, metresNorth = 10.0))
+            }
+            stores.failing = true
+            val recorder = recorder(backgroundScope)
+
+            refused { recorder.recover() }
+
+            assertEquals(Phase.IDLE, recorder.state.value.phase)
+            assertNull(recorder.state.value.walk)
+            assertTrue(
+                "the walk that was not taken up is drawn",
+                recorder.state.value.line
+                    .isEmpty(),
+            )
+            stores.failing = false
+            assertEquals(Recovered.RESUMED, recorder.recover())
+            assertEquals(
+                2,
+                recorder.state.value.walk
+                    ?.nextN,
+            )
+        }
+
+    @Test
+    fun `a walk whose clock cannot be started again is not half taken up`() =
+        rig { _ ->
+            recorder(backgroundScope).also {
+                it.start()
+                it.take(fixAt(0), fixAt(10, metresNorth = 10.0))
+            }
+            // What a kill between the two writes of a recovery leaves: the clock is folded, and not started.
+            stores.walks.allWalks().forEach { walk -> stores.walks.updateWalk(walk.uuid) { it.copy(runMs = 10_000, clockFromMs = null) } }
+            stores.failing = true
+            val recorder = recorder(backgroundScope)
+
+            refused { recorder.recover() }
+
+            assertEquals(RecorderState(), recorder.state.value)
+        }
+
+    @Test
+    fun `the reminder of a pause is given and closed though it cannot be written down`() =
+        rig { _ ->
+            val recorder = recorder(backgroundScope)
+            recorder.start()
+            recorder.take(fixAt(0))
+            recorder.pause()
+            clock.advance(31 * 60_000L)
+            recorder.tick()
+            assertTrue(recorder.state.value.reminder)
+            stores.failing = true
+
+            recorder.reminded()
+            recorder.dismissReminder()
+            recorder.tick()
+
+            assertFalse(recorder.state.value.reminder)
+            assertEquals(Phase.PAUSED, recorder.state.value.phase)
+        }
+
+    @Test
+    fun `a waiting walk whose permission went is paused when it cannot be dropped`() =
+        rig { _ ->
+            val recorder = recorder(backgroundScope)
+            recorder.start()
+            stores.failing = true
+
+            feed.fail(LocationError.DENIED)
+            recorder.idle()
+
+            assertEquals(Phase.PAUSED, recorder.state.value.phase)
+            assertEquals(RecorderError.DENIED, recorder.state.value.error)
+            assertFalse(feed.running)
         }
 
     @Test

@@ -1,5 +1,6 @@
 package no.turlink.app.trips
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +20,7 @@ import no.turlink.app.recording.Geodesy
 import no.turlink.app.recording.LatLon
 import no.turlink.app.recording.Numbers
 import no.turlink.app.recording.NumbersFormat
+import no.turlink.app.recording.Owed
 import no.turlink.app.recording.Owner
 import no.turlink.app.recording.Owners
 import no.turlink.app.recording.TrackVisibility
@@ -76,6 +78,9 @@ data class DevicePoint(
 interface TripsDeps {
     val api: BrowseApi
     val cache: TripsCache
+
+    /** Deletes the copies that are to go, later where the storage is full: a trip leaves the screen all the same. */
+    val owed: Owed
 
     /** Retire the old calendar after an exclusion, removal or cut. */
     suspend fun forgetStatistics(owner: Owner) = Unit
@@ -563,6 +568,7 @@ class TripsModel(
     }
 
     private suspend fun ask(fresh: Boolean) {
+        deps.owed.settle()
         val view = lastView ?: return
         coroutineScope {
             launch { refreshGhosts(view, fresh) }
@@ -991,7 +997,7 @@ class TripsModel(
             }
             reply.status == 404 -> {
                 // Not readable any more: nothing of it stays on the device either.
-                deps.cache.forgetTrip(session.owner, uuid)
+                deps.owed.forgetTrip(session.owner, uuid)
                 if (mine == epoch) dropFromScreen(uuid)
                 return null
             }
@@ -1194,7 +1200,8 @@ class TripsModel(
      * Follows a trip (R27). The route is **written to the device first** (`cache.follow`), and only then is the service asked to start:
      * the service reads the route from the device alone, so a hike that loses its signal at the first tunnel goes on. A trip that cannot
      * be read, or has no length, cannot be followed and **leaves the route being followed alone** (answers false, which the screen says
-     * with `map_follow_failed`); a service the system refused to start ends the route that was being started.
+     * with `map_follow_failed`), and so does one that the device has no room for; a service the system refused to start ends the route
+     * that was being started.
      */
     suspend fun startFollow(uuid: String): Boolean {
         val mine = epoch
@@ -1205,9 +1212,8 @@ class TripsModel(
         if (trip == null || trip.running || route == null) return false
         // No STOP here: a switch to another route is a second FOLLOW to the service that runs, which takes the new route from the
         // device; a STOP in between would end the service with the new route flagged and nobody following it (D35).
-        val owner = owner()
-        deps.cache.follow(
-            owner,
+        return follow(
+            owner(),
             CachedRoute(
                 trip.uuid,
                 trip.name,
@@ -1220,11 +1226,27 @@ class TripsModel(
                 trip.access,
             ),
         )
-        if (!deps.startFollowing()) {
-            deps.cache.stopFollowing(owner)
+    }
+
+    /** Writes [route] to the device as the one that is followed and starts the service on it. False when either could not be done. */
+    private suspend fun follow(
+        owner: Owner,
+        route: CachedRoute,
+    ): Boolean {
+        try {
+            deps.cache.follow(owner, route)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            // No room for it: the service would find the route followed before, or none, so it is not asked.
             return false
         }
-        followingUuid = uuid
+        if (!deps.startFollowing()) {
+            // Tried once, as in [stopFollow]: made again later it could end a route that is followed by then.
+            runCatching { deps.cache.stopFollowing(owner) }
+            return false
+        }
+        followingUuid = route.uuid
         followingOwner = owner
         closeReview()
         return true
@@ -1268,18 +1290,7 @@ class TripsModel(
         if (!stillWanted() || mine != epoch) return false
         currentCoroutineContext().ensureActive()
         // A route left flagged with nobody following it would be taken up by a service the system starts again (D35).
-        return withContext(NonCancellable) {
-            deps.cache.follow(owner, route)
-            if (!deps.startFollowing()) {
-                deps.cache.stopFollowing(owner)
-                false
-            } else {
-                followingUuid = route.uuid
-                followingOwner = owner
-                closeReview()
-                true
-            }
-        }
+        return withContext(NonCancellable) { follow(owner, route) }
     }
 
     /**
@@ -1289,16 +1300,7 @@ class TripsModel(
     suspend fun startFollowRoute(route: CachedRoute): Boolean {
         val mine = epoch
         val owner = owner()
-        if (mine != epoch) return false
-        deps.cache.follow(owner, route)
-        if (!deps.startFollowing()) {
-            deps.cache.stopFollowing(owner)
-            return false
-        }
-        followingUuid = route.uuid
-        followingOwner = owner
-        closeReview()
-        return true
+        return mine == epoch && follow(owner, route)
     }
 
     /** What a followed code's route is called on the device: a hash that says nothing of the code, the same for the same code. */
@@ -1359,7 +1361,7 @@ class TripsModel(
     /** The trip was deleted on another device, and its walk is gone from this one: nothing shows or keeps it any more. */
     suspend fun goneElsewhere(uuid: String) {
         deps.forgetStatistics(owner())
-        deps.cache.forgetTrip(owner(), uuid)
+        deps.owed.forgetTrip(owner(), uuid)
         synchronized(loaded) { loaded.remove(uuid) }
         deviceLines.remove(uuid)
         dropFromScreen(uuid)
@@ -1372,7 +1374,7 @@ class TripsModel(
         val owner = owner()
         deps.deleteSaved(uuid)
         deps.forgetStatistics(owner)
-        deps.cache.forgetTrip(owner, uuid)
+        deps.owed.forgetTrip(owner, uuid)
         synchronized(loaded) { loaded.remove(uuid) }
         deviceLines.remove(uuid)
         dropFromScreen(uuid)
@@ -1384,8 +1386,17 @@ class TripsModel(
     suspend fun forgetFriends() {
         val owner = owner()
         // Read before the copies go: it is the kept copy that says whose the followed route is.
-        if (deps.cache.followed(owner)?.access == FRIEND) stopFollow()
-        deps.cache.forgetFriends(owner)
+        val access =
+            try {
+                deps.cache.followed(owner)?.access
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                // The database cannot be read: as the route was when it was loaded to be followed.
+                synchronized(loaded) { loaded[followingUuid]?.access }
+            }
+        if (access == FRIEND) stopFollow()
+        deps.owed.forgetFriends(owner)
         synchronized(loaded) { loaded.values.removeAll { it.access == FRIEND } }
         val reviewed = mutable.value.review?.trip
         if (reviewed?.access == FRIEND) closeReview()

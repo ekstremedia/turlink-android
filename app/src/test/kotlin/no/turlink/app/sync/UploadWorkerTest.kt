@@ -25,6 +25,7 @@ import no.turlink.app.recording.Walk
 import no.turlink.app.recording.fixAt
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -124,6 +125,22 @@ class UploadWorkerTest {
 
         assertEquals(null, runBlocking { stores.walks.walk("w1") })
         assertEquals(listOf("deleteTrip"), server.calls.map { it.op })
+    }
+
+    @Test
+    fun `a round is made and is asked for though the storage is full or cannot be read`() {
+        seed("w1")
+        val graph = RecordingGraph.current()!!
+        runBlocking { graph.library.markDiscarded("w1") }
+        // A round that throws is a failure to the system, which then never makes it again.
+        stores.failing = true
+        assertNotEquals(ListenableWorker.Result.failure(), work())
+        stores.closed = true
+        assertNotEquals(ListenableWorker.Result.failure(), work())
+
+        // Whoever changes a setting or ends a walk asks this: what may wait is asked for.
+        runBlocking { graph.scheduleUpload(context) }
+        assertEquals(WorkInfo.State.ENQUEUED, infos("turlink-upload-any").single().state)
     }
 
     // The scheduler -----------------------------------------------------------------------------------------------------

@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +39,7 @@ import no.turlink.app.recording.fixAt
 import no.turlink.app.sync.FakeServer
 import no.turlink.app.sync.Login
 import no.turlink.app.sync.UploadScheduler
+import no.turlink.app.sync.UploadWorker
 import no.turlink.app.weather.PreferencesWeatherStore
 import no.turlink.app.weather.WeatherMemory
 import org.junit.After
@@ -415,6 +417,39 @@ class ErasureTest {
                 assertEquals(0, queue().length(uuid))
             } finally {
                 scope.cancel()
+            }
+        }
+
+    @Test
+    fun `an account that is deleted on a full storage is not said to be gone, and goes when there is room`() =
+        runBlocking {
+            for (unreadable in listOf(false, true)) {
+                val stores = MemoryStores()
+                val graph = memoryGraph(stores)
+                stores.walks.putWalk(Walk("mine", Owners.account(7), 1_000, running = false, nextN = 1))
+                graph.trackChoices.choose(Owners.account(7), "mine", false)
+                stores.failing = true
+                stores.closed = unreadable
+
+                assertFalse(AndroidLocalData(context).eraseAccountData(7))
+
+                assertTrue(
+                    "what is outside the database went",
+                    graph.trackChoices.choices.value
+                        .isEmpty(),
+                )
+                assertNotNull(stores.held("mine"))
+                assertTrue(
+                    "a round is asked for, which tries again",
+                    infos("turlink-upload-any").any { it.state == WorkInfo.State.ENQUEUED },
+                )
+                login = null
+                stores.failing = false
+                stores.closed = false
+                TestListenableWorkerBuilder<UploadWorker>(context).build().doWork()
+
+                assertNull(stores.held("mine"))
+                login = Login("tok-7", Owners.account(7))
             }
         }
 

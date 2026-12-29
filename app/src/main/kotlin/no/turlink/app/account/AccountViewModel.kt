@@ -6,7 +6,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.createSavedStateHandle
-import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.CancellationException
@@ -27,6 +26,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import no.turlink.app.BuildConfig
+import no.turlink.app.data.db.nettedScope
 import no.turlink.app.follow.FollowHost
 import no.turlink.app.follow.FollowService
 import no.turlink.app.recording.Owner
@@ -157,6 +157,9 @@ class AccountViewModel(
     private val kept: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel(),
     UploadVerdicts {
+    /** The scope of every job here: a full storage ends the job and never the app. */
+    private val viewModelScope = nettedScope()
+
     private val mutableState = MutableStateFlow<AccountUiState>(AccountUiState.Starting)
 
     /** The state the screens draw. */
@@ -1000,13 +1003,21 @@ class AccountViewModel(
         dropPending()
         mutableState.value = signedOut(message)
         keepOffer()
-        storage.withLock {
-            withContext(io) {
-                store.clear()
-                deleted?.let(local::eraseAccountData)
+        val erased =
+            storage.withLock {
+                withContext(io) {
+                    store.clear()
+                    deleted?.let(local::eraseAccountData)
+                }
             }
-        }
+        if (erased == false) sayNotErased()
     }
+
+    /** The storage is full: what is left goes when there is room, and until then the person is told that it is there. */
+    private fun sayNotErased() =
+        mutableState.update {
+            if (it is AccountUiState.SignedOut && !erasing) it.copy(message = AccountMessage.DeviceEraseFailed, contactEmail = null) else it
+        }
 
     /**
      * The account [userId], which this device has already signed out of, no longer exists: what the device holds for it goes, and the
@@ -1022,7 +1033,7 @@ class AccountViewModel(
                 it
             }
         }
-        storage.withLock { withContext(io) { local.eraseAccountData(userId) } }
+        if (!storage.withLock { withContext(io) { local.eraseAccountData(userId) } }) sayNotErased()
     }
 
     private fun updateSignedIn(change: AccountUiState.SignedIn.() -> AccountUiState.SignedIn) {
