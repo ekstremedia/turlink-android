@@ -521,6 +521,60 @@ class MapLinkModelTest {
         assertEquals(framed, (last() as? MapCommand.Fit)?.target?.points)
     }
 
+    private val here = Position(LatLon(60.0, 10.0), 5.0, null)
+
+    private fun lost() {
+        api.previewReply = { Reply(0) }
+        open(mailed())
+        eventually {
+            model.routes.state.value.open
+                ?.problem
+        }
+        idle()
+    }
+
+    @Test
+    fun `a mail's route whose answer is lost gives the first position the map, and another try takes it back`() {
+        lost()
+        model.onPosition(here)
+        assertEquals("nothing else has the map", here.at, (last() as? MapCommand.Follow)?.at)
+
+        api.previewReply = { Reply(200, walkerPreviewBody(it)) }
+        model.routes.finder.retry()
+        eventually { shownRoute() }
+        idle()
+        assertEquals(framed, (last() as? MapCommand.Fit)?.target?.points)
+        model.onPosition(here)
+        assertNull(last())
+    }
+
+    @Test
+    fun `a mail's route that comes at another try, before any position, keeps the map`() {
+        lost()
+        api.previewReply = { Reply(200, walkerPreviewBody(it)) }
+        model.routes.finder.retry()
+        eventually { shownRoute() }
+        idle()
+        assertEquals(framed, (last() as? MapCommand.Fit)?.target?.points)
+        model.onPosition(here)
+        assertNull(last())
+    }
+
+    @Test
+    fun `a mail's route holds the first position back while it is on its way, and lets it go when it is closed`() {
+        api.previewHold = CompletableDeferred()
+        open(mailed())
+        assertEquals(1, api.previews.size)
+        model.onPosition(here)
+        assertNull("the route may be here any moment", last())
+
+        model.routes.finder.back()
+        idle()
+        assertNull(model.routes.state.value.open)
+        model.onPosition(here)
+        assertEquals(here.at, (last() as? MapCommand.Follow)?.at)
+    }
+
     @Test
     fun `what a mail opened goes with the account that opened it, and stays for a guest who signs in`() {
         open(mailed())

@@ -29,6 +29,9 @@ class FakeRoutesApi : RoutesApi {
     /** When set, the next answer to a search waits for it. */
     var hold: CompletableDeferred<Unit>? = null
 
+    /** The same for a preview. */
+    var previewHold: CompletableDeferred<Unit>? = null
+
     override suspend fun search(query: RouteQuery): Reply {
         searches += query
         hold?.await()
@@ -41,6 +44,7 @@ class FakeRoutesApi : RoutesApi {
         part: Int?,
     ): Reply {
         previews += Triple(id, revision, part)
+        previewHold?.await()
         return previewReply(id)
     }
 

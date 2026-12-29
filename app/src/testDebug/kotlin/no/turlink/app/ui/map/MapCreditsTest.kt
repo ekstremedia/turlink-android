@@ -368,6 +368,11 @@ class MapCreditsTest {
             node("map-credits-walker").assertTextEquals("Kari Eksempel, turgåer (CC BY 4.0)")
             assertFalse(says("Turrutebasen"))
         }
+        // So does one of the list once its panel is closed: the paths around it are off the map.
+        box(catalogueShown(list(routeBody("a")).looking(walkerPreviewBody("w")), null, finding = true, selectedOnly = true))
+        node("map-credits-walker").assertTextEquals("Kari Eksempel, turgåer (CC BY 4.0)")
+        assertFalse(says("Turrutebasen"))
+
         box(catalogueShown(RouteFinderState().looking(previewBody(routeBody("w"))), null, finding = true))
         node("map-credits-routes").assertTextEquals(kartverket)
         node("map-credits-day").assertTextEquals("Turrutebasen, 2026-12-15")

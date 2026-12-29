@@ -398,11 +398,17 @@ class Favourites(
             phone ?: run {
                 // Asked for here: what gives the store may make the app's graph, which is not for the reading thread.
                 val store = deps.store
-                val read = withContext(reading) { FavouritesJson.read(store.read()) }
-                read.takeIf { wiped == wipes }?.also { list ->
-                    phone = list
-                    mutable.update { it.copy(guest = list) }
-                }
+                val (read, list) =
+                    withContext(reading) {
+                        val read = FavouritesJson.read(store.read())
+                        // What an older app kept of a walker's route that was taken back goes too.
+                        read to read.map { if (it.gone && it.byWalker) goneOf(it) else it }
+                    }
+                if (wiped != wipes) return@run null
+                phone = list
+                mutable.update { it.copy(guest = list) }
+                if (list != read) keep(list)
+                list
             }
         }
     }

@@ -2447,6 +2447,7 @@ class MapScreenModel(
     /** An older link goes: what of it still waits is not applied, its walk is not followed and the first position is let go. */
     private fun cancelLink() {
         linkJob?.cancel()
+        mailed?.cancel()
         letPositionGo()
         dropLinkWalk()
     }
@@ -2513,11 +2514,28 @@ class MapScreenModel(
         if (mutableUi.value.linkAsk != null) askForWalk(explained = true)
     }
 
-    /** The map is the route's from here: where it goes is known once the preview has come. */
+    /** Follows the answer for a mail's route, until it is there or the route is closed. */
+    private var mailed: Job? = null
+
+    /**
+     * The map is the route's once the preview has come, which says where it goes. Until then the first position is held back, and let go
+     * where there is no answer: the map would else stand still over the whole of Norway.
+     */
     private fun showMailed(route: String) {
-        positionHeld = false
         mutableUi.update { it.copy(locate = Locate.gesture(it.locate)) }
         routes.previewFramed(route)
+        mailed =
+            viewModelScope.launch {
+                routes.state.map { it.open }.distinctUntilChanged().first { open ->
+                    if (open?.preview != null) {
+                        centredOnce = true
+                        positionHeld = false
+                    } else if (open?.loading != true) {
+                        letPositionGo()
+                    }
+                    open == null || open.preview != null
+                }
+            }
     }
 
     private fun showLinked(view: LinkedView) {

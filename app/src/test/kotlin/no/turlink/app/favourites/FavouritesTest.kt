@@ -333,6 +333,27 @@ class FavouritesTest {
             )
         }
 
+    /** An older app kept the row of every favourite that was lost, also a walker's. */
+    @Test
+    fun `a walker's route that an older app marked as gone is emptied when the list is read`() =
+        runTest {
+            guest(preview("a"), walkers("w"))
+            val rows = JSONArray(store.read())
+            for (at in 0 until rows.length()) {
+                val row = rows.getJSONObject(at)
+                row.put("gone", true).put("name", row.getJSONObject("result").getString("name"))
+            }
+            store.write(rows.toString())
+
+            val model = guest()
+            model.load()
+            val (walker, marked) = model.state.value.list!!
+            assertEquals(Favourite("w", walker.savedAtMs, gone = true), walker)
+            assertTrue("the catalogue's own may come back", marked.gone && marked.result != null)
+            val kept = store.read()!!
+            assertFalse(kept, kept.contains("Turen w") || kept.contains("Kari Eksempel"))
+        }
+
     /** A model whose reading and writing wait for the test's clock, with the guest's list read. */
     private suspend fun TestScope.slowPhone(): Favourites {
         val model = Favourites(deps, backgroundScope, StandardTestDispatcher(testScheduler))
