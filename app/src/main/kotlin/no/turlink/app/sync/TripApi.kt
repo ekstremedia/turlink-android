@@ -54,7 +54,7 @@ class NumberedPoint(
 interface TripApi {
     /**
      * `PUT trips/{uuid}`: makes the trip; repeatable (a repeat answers the current summary and its `next_seq`). With [live] it
-     * asks for the `revision` and `generation` too.
+     * asks for the `revision` and `generation` too. [fenceUpload] rejects delayed batches before a cut.
      */
     suspend fun put(
         token: String,
@@ -62,14 +62,16 @@ interface TripApi {
         startedAtMs: Long,
         utcOffsetS: Int,
         live: LivePut? = null,
+        fenceUpload: Boolean = false,
     ): Reply
 
-    /** `POST trips/{uuid}/points`: a numbered batch of up to 500 points; with [live] the answer brings the next `revision`. */
+    /** `POST trips/{uuid}/points`: up to 500 points with the last [uploadEpoch]. [live] requests the next `revision`. */
     suspend fun points(
         token: String,
         uuid: String,
         points: List<NumberedPoint>,
         live: LiveBatch? = null,
+        uploadEpoch: Long = 0,
     ): Reply
 
     /** `PATCH trips/{uuid}`: ends the trip; [name] is only a name the person typed (the server never replaces it). */

@@ -37,6 +37,16 @@ interface WalkStore {
         change: (Walk) -> Walk,
     ): Walk?
 
+    /**
+     * Recheck the zones and update the walk in the same transaction. Return null if the walk is gone or the
+     * zones changed while the fence request was away. [zonesMatch] must only read this store.
+     */
+    suspend fun updateAfterZoneCheck(
+        uuid: String,
+        zonesMatch: suspend () -> Boolean,
+        change: (Walk) -> Walk,
+    ): Walk?
+
     /** The walk, its originals and its queue. */
     suspend fun deleteWalk(uuid: String)
 

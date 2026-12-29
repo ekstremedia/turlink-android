@@ -302,10 +302,11 @@ class RecordingGraphTest {
                         startedAtMs: Long,
                         utcOffsetS: Int,
                         live: LivePut?,
+                        fenceUpload: Boolean,
                     ): Reply {
                         reached.complete(Unit)
                         release.await()
-                        return server.put(token, uuid, startedAtMs, utcOffsetS, live)
+                        return server.put(token, uuid, startedAtMs, utcOffsetS, live, fenceUpload)
                     }
                 }
             val rig = Rig(server, slow)

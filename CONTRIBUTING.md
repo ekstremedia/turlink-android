@@ -14,8 +14,8 @@ Start with [local setup](docs/dev-environment.md). Use a disposable emulator for
   Give interactive controls stable Compose test tags that match the web client.
 - Record design choices in [decisions](docs/decisions.md). Update the
   [mobile feature log](docs/mobile-features.md) when a change affects users.
-  Keep the [server project's](https://github.com/ekstremedia/turlink) API, map and feature
-  parity documents in sync when a shared contract changes.
+  Keep the [server project's](https://github.com/ekstremedia/turlink) API, map and design
+  documents in sync when a shared contract changes.
 
 ## Before opening a pull request
 

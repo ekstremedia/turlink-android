@@ -5,6 +5,8 @@ Record Google Play dates and versions only after public availability is confirme
 
 ## Unreleased
 
+- 2026-12-29 · R14, R19–R21 · Apply new hidden zones even when an upload reply was lost. Stopping after standing still keeps the visible part of the walk. A fully hidden walk stays on the phone without sending its end time.
+
 - 2026-12-29 · #60 · Keep late trip loads from reopening a closed review. Separate private tester notes from public build records and simplify contributor setup.
 - 2026-12-29 · #59 · Let anyone read public release notes in Settings. Load them on demand to keep map startup fast.
 - 2026-12-29 · #58 · Add a private walking calendar and saved-trip summaries so people can track progress and choose which walks count.

@@ -197,6 +197,18 @@ class HttpTripApiTest {
             assertNull(reply.body)
         }
 
+    @Test
+    fun `an upload fence and its epoch travel in JSON independently of live sharing`() =
+        runBlocking {
+            answer(200, "{}")
+            api.put("tok-1", uuid, 1_766_052_000_000, 3_600, fenceUpload = true)
+            assertTrue(JSONObject(sent().body).getBoolean("fence_upload"))
+            server.requests.clear()
+            val entry = QueueEntry(0, Fix(t = 1_766_052_001_000, lat = 60.5, lon = 10.25))
+            api.points("tok-1", uuid, listOf(NumberedPoint(0, entry)), uploadEpoch = 7)
+            assertEquals(7, JSONObject(sent().body).getInt("upload_epoch"))
+        }
+
     private val proof = ShareProof("s".repeat(43), "gen-1", "r4", nextSeq = 12, epoch = 3, version = "v2")
 
     private fun assertProof(body: JSONObject) {

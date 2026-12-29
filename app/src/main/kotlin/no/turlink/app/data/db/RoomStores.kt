@@ -36,8 +36,15 @@ class RoomWalkStore(
     override suspend fun updateWalk(
         uuid: String,
         change: (Walk) -> Walk,
+    ): Walk? = updateAfterZoneCheck(uuid, { true }, change)
+
+    override suspend fun updateAfterZoneCheck(
+        uuid: String,
+        zonesMatch: suspend () -> Boolean,
+        change: (Walk) -> Walk,
     ): Walk? =
         transaction.run {
+            if (!zonesMatch()) return@run null
             val found = dao.walk(uuid)?.toWalk() ?: return@run null
             // The uuid and the owner are the walk's identity: a change function cannot move a walk out from under its keys. The
             // zone mark is never taken back (D72).

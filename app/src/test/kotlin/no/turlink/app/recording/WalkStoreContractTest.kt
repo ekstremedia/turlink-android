@@ -101,6 +101,24 @@ abstract class WalkStoreContractTest {
         }
 
     @Test
+    fun `a fence settles only against the zone snapshot it checked`() =
+        run {
+            walks.putWalk(walk("w").copy(maybeSentTo = 4))
+            val before = walks.zones()
+            walks.putZone(zoneAt(0.0))
+            assertNull(walks.updateAfterZoneCheck("w", { walks.zones() == before }) { it.copy(nextSeq = 4) })
+            assertEquals(0, walks.walk("w")?.nextSeq)
+            val after = walks.zones()
+            val settled =
+                walks.updateAfterZoneCheck("w", { walks.zones() == after }) {
+                    it.copy(nextSeq = 4, maybeSentTo = null, uploadEpoch = 2, hiddenRanges = listOf(SeqRange(1, 2), SeqRange(3, 3)))
+                }
+            assertEquals(3, settled?.deletedTail)
+            assertEquals(settled, walks.walk("w"))
+            assertEquals(1, walks.updateWalk("w") { it.copy(nextSeq = 2) }?.deletedTail)
+        }
+
+    @Test
     fun `updating a walk changes it in one step and keeps its uuid and owner`() =
         run {
             walks.putWalk(walk("w"))

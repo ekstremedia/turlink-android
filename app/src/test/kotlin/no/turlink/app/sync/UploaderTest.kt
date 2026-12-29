@@ -9,7 +9,9 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import no.turlink.app.recording.DeviceSettings
+import no.turlink.app.recording.FakeFeed
 import no.turlink.app.recording.Fix
+import no.turlink.app.recording.Geodesy
 import no.turlink.app.recording.LiveEnd
 import no.turlink.app.recording.LiveShare
 import no.turlink.app.recording.LiveState
@@ -17,12 +19,16 @@ import no.turlink.app.recording.MemoryStores
 import no.turlink.app.recording.Owner
 import no.turlink.app.recording.Owners
 import no.turlink.app.recording.QueueEntry
+import no.turlink.app.recording.Recorder
 import no.turlink.app.recording.SeqRange
 import no.turlink.app.recording.TestClock
 import no.turlink.app.recording.UploadFailure
 import no.turlink.app.recording.UploadMode
 import no.turlink.app.recording.Walk
 import no.turlink.app.recording.Zone
+import no.turlink.app.recording.Zones
+import no.turlink.app.recording.fixAt
+import no.turlink.app.recording.testRecorder
 import no.turlink.app.recording.zoneAt
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -735,6 +741,32 @@ class UploaderTest {
         }
 
     @Test
+    fun `a rejected retry cannot renumber a batch still in flight without a fence`() =
+        rig { _ ->
+            seed("w1", 5)
+            server.fail("points", Reply(0))
+            uploader.flush()
+            server.fail("points", refusal(422, "api.error.invalid", "errors" to json("points.2.lat" to listOf("x"))))
+            restarted().flush()
+            val trip = server.trips.getValue("w1")
+            assertEquals(1L, trip.uploadEpoch)
+            assertEquals(listOf(0, 1, 3, 4).map { rigPoint(it).t }, trip.points.map { it.second.t })
+        }
+
+    @Test
+    fun `a rejection outside the uncertain batch does not clear its bound`() =
+        rig { _ ->
+            seed("w1", 6, build = { it.copy(created = true, putSent = true, maybeSentTo = 3) })
+            server.trips["w1"] = FakeServer.Trip("w1", TestClock.START)
+            server.fail("points", refusal(422, "api.error.invalid", "errors" to json("points.5.lat" to listOf("x"))))
+            server.onCall = { if (it.op == "points") zones = null }
+            uploader.flush()
+            assertEquals(3, walk("w1").maybeSentTo)
+            assertEquals(5, stores.queue.length("w1"))
+            assertTrue(server.callsOf("put").isEmpty())
+        }
+
+    @Test
     fun `a 422 that names a point drops it for good and numbers the rest again`() =
         rig { _ ->
             seed("w1", 5)
@@ -962,19 +994,245 @@ class UploaderTest {
         }
 
     @Test
+    fun `a second zone saved while a fence is in flight defers settlement until both can be checked`() =
+        rig { _ ->
+            seed("w1", 50)
+            server.loseReply("points")
+            uploader.flush()
+            clock.advance(90_000)
+            val end = rigPoint(49)
+            val both = listOf(zoneAt(0.0, radius = 100.0), Zone(2, end.lat, end.lon, 100.0, null, 0.0, 0.3))
+            zones = both.take(1)
+            server.onCall = { if (it.op == "put") zones = both }
+            restarted().flush()
+            assertEquals(clock.now(), server.fenceTime)
+            assertEquals(50, walk("w1").maybeSentTo)
+            assertEquals(0, walk("w1").nextSeq)
+            assertTrue(server.callsOf("deletePoints").isEmpty())
+            server.onCall = { if (it.op == "put") zones = null }
+            restarted().flush()
+            assertEquals(50, walk("w1").maybeSentTo)
+            assertTrue(server.callsOf("end").isEmpty())
+            server.onCall = {}
+            zones = both
+            restarted().flush()
+            val trip = server.trips.getValue("w1")
+            assertTrue(trip.points.isNotEmpty())
+            assertTrue(trip.points.none { Zones.insideAny(both, it.second.place, Geodesy) })
+            assertEquals(
+                trip.points
+                    .last()
+                    .second.t,
+                trip.endedAtMs,
+            )
+        }
+
+    /** Three moving fixes followed by three still fixes. The first three may already be confirmed. */
+    private suspend fun Rig.standing(
+        scope: TestScope,
+        confirm: Boolean,
+    ): Recorder {
+        val feed = FakeFeed()
+        val recorder = testRecorder(stores, scope.backgroundScope, clock, feed)
+        recorder.start()
+
+        suspend fun take(
+            seconds: Long,
+            metres: Double,
+        ) {
+            val fix = fixAt(seconds, metres)
+            clock.ms = fix.t
+            feed.deliver(fix)
+            recorder.idle()
+        }
+        take(0, 0.0)
+        take(10, 100.0)
+        take(20, 200.0)
+        if (confirm) uploader.flush()
+        take(620, 205.0)
+        take(1220, 200.0)
+        take(1820, 203.0)
+        assertTrue(recorder.state.value.still)
+        return recorder
+    }
+
+    @Test
+    fun `stopping where movement ended keeps confirmed points before a deleted tail`() =
+        rig { scope ->
+            val recorder = standing(scope, confirm = true)
+            server.loseReply("points")
+            uploader.flush()
+            zones = listOf(zoneAt(203.0, radius = 100.0))
+            restarted().flush()
+            val uuid = recorder.stillStop()!!.uuid
+            restarted().flush()
+            val trip = server.trips.getValue(uuid)
+            assertEquals(listOf(0, 1, 2), trip.points.map { it.first })
+            assertEquals(fixAt(20).t, trip.endedAtMs)
+        }
+
+    @Test
+    fun `a still stop settles a longer committed batch and cuts the newly hidden end of the retained queue`() =
+        rig { scope ->
+            val recorder = standing(scope, confirm = false)
+            server.loseReply("points")
+            uploader.flush()
+            zones = listOf(zoneAt(203.0, radius = 100.0))
+            val uuid = recorder.stillStop()!!.uuid
+            restarted().flush()
+            val trip = server.trips.getValue(uuid)
+            assertEquals(6, trip.nextSeq)
+            assertEquals(listOf(0, 1), trip.points.map { it.first })
+            assertEquals(fixAt(10).t, trip.endedAtMs)
+        }
+
+    @Test
+    fun `a still stop fences the delayed batch before deleting the discarded stretch`() =
+        rig { scope ->
+            val recorder = standing(scope, confirm = false)
+            val uuid =
+                recorder.state.value.walk!!
+                    .uuid
+            val delayed = stores.queue.range(uuid, 0, 6).mapIndexed { i, entry -> NumberedPoint(i, entry) }
+            server.fail("points", Reply(0))
+            uploader.flush()
+            recorder.stillStop()
+            server.calls.clear()
+            server.loseReply("put")
+            restarted().flush()
+            assertEquals(listOf("put"), server.calls.map { it.op })
+            assertEquals(6, walk(uuid).maybeSentTo)
+            restarted().flush()
+            assertEquals(409, server.points("tok-a1", uuid, delayed).status)
+            val trip = server.trips.getValue(uuid)
+            assertEquals(listOf(0, 1, 2), trip.points.map { it.first })
+            assertEquals(fixAt(20).t, trip.endedAtMs)
+        }
+
+    @Test
+    fun `a delayed batch cannot claim the recut positions even across a restart`() =
+        rig { _ ->
+            seed("w1", 30)
+            val old = stores.queue.range("w1", 0, 30).mapIndexed { i, entry -> NumberedPoint(i, entry) }
+            server.fail("points", Reply(0))
+            uploader.flush()
+            zones = listOf(zoneAt(0.0, radius = 100.0))
+            server.fail("points", Reply(0))
+            restarted().flush()
+            assertEquals(1L, walk("w1").uploadEpoch)
+            assertEquals(409, server.points("tok-a1", "w1", old).status)
+            restarted().flush()
+            val trip = server.trips.getValue("w1")
+            assertTrue(trip.points.size in 1..29)
+            assertEquals(trip.points.size, trip.nextSeq)
+            assertEquals(rigPoint(29).t, trip.endedAtMs)
+            assertTrue(trip.points.none { Zones.insideAny(zones!!, it.second.place, Geodesy) })
+        }
+
+    @Test
+    fun `an uncertain hidden tail is deleted before the visible end is sent even after a lost delete reply`() =
+        rig { _ ->
+            seed("w1", 30)
+            server.loseReply("points")
+            uploader.flush()
+            val end = rigPoint(29)
+            zones = listOf(Zone(1, end.lat, end.lon, 100.0, null, 0.0, 0.3))
+            server.loseReply("deletePoints")
+            restarted().flush()
+            assertTrue(walk("w1").pendingDeletes.isNotEmpty())
+            assertTrue(server.callsOf("end").isEmpty())
+            restarted().flush()
+            val trip = server.trips.getValue("w1")
+            assertEquals(30, trip.nextSeq)
+            assertTrue(trip.points.size in 1..29)
+            assertEquals(
+                trip.points
+                    .last()
+                    .second.t,
+                trip.endedAtMs,
+            )
+            assertEquals(2, server.callsOf("deletePoints").size)
+        }
+
+    @Test
+    fun `a new zone reaches only the batch in doubt and the next upload starts a new segment`() =
+        rig { _ ->
+            seed("w1", 6, running = true, build = { it.copy(created = true, putSent = true, nextSeq = 3) })
+            val trip = FakeServer.Trip("w1", TestClock.START, nextSeq = 3, points = (0..2).map { it to rigPoint(it) }.toMutableList())
+            server.trips["w1"] = trip
+            server.loseReply("points")
+            uploader.flush()
+            zones = listOf(zoneAt(0.0, radius = 100.0))
+            restarted().flush()
+            assertEquals(listOf(0, 1, 2), trip.points.map { it.first })
+            assertEquals(6, walk("w1").nextSeq)
+            stores.queue.append("w1", QueueEntry(6, rigPoint(40)))
+            restarted().flush()
+            assertEquals(listOf(0, 1, 2, 6), trip.points.map { it.first })
+            assertEquals(listOf(6), trip.breaks)
+        }
+
+    @Test
+    fun `an epoch conflict is not an acknowledgement of the submitted batch`() =
+        rig { _ ->
+            seed("w1", 5, build = { it.copy(putSent = true, created = true) })
+            server.trips["w1"] = FakeServer.Trip("w1", TestClock.START, uploadEpoch = 7)
+            uploader.flush()
+            assertEquals(listOf("points", "put", "points", "end"), server.calls.map { it.op })
+            assertEquals(8L, walk("w1").uploadEpoch)
+            assertEquals(
+                5,
+                server.trips
+                    .getValue("w1")
+                    .points.size,
+            )
+        }
+
+    @Test
+    fun `a checkpoint without an upload fence leaves the uncertain prefix untouched`() =
+        rig { _ ->
+            seed("w1", 5, build = { it.copy(putSent = true, created = true, maybeSentTo = 5) })
+            server.trips["w1"] = FakeServer.Trip("w1", TestClock.START)
+            server.fail("put", Reply(200, json("trip" to json("next_seq" to 0))))
+            zones = listOf(zoneAt(0.0, radius = 100.0))
+            uploader.flush()
+            assertEquals(listOf("put"), server.calls.map { it.op })
+            assertEquals(5, stores.queue.length("w1"))
+            assertEquals(5, walk("w1").maybeSentTo)
+            assertFalse(walk("w1").endSent)
+        }
+
+    @Test
+    fun `a newly empty upload drops only its server reservation even if the first delete answer is lost`() =
+        rig { _ ->
+            seed("w1", 3, build = { it.copy(putSent = true, created = true) })
+            server.trips["w1"] = FakeServer.Trip("w1", TestClock.START)
+            server.loseReply("deleteTrip")
+            zones = listOf(zoneAt(0.0, radius = 100.0))
+            uploader.flush()
+            assertFalse(walk("w1").created)
+            assertFalse(walk("w1").endSent)
+            restarted().flush()
+            assertEquals(listOf("deleteTrip", "deleteTrip"), server.calls.map { it.op })
+            assertTrue(walk("w1").endSent)
+            assertFalse(walk("w1").putSent)
+            assertNull(walk("w1").failed)
+        }
+
+    @Test
     fun `when a reply may have been lost the server is asked where it stands before the queue is cut`() =
         rig { _ ->
             seed("w1", 4, build = { it.copy(created = true, putSent = true, nextSeq = 0, maybeSentTo = 4) })
-            // The server already holds all four (the earlier reply was lost). A zone now covers point 3.
+            // The server already holds all four (the earlier reply was lost). A zone now covers all four.
             server.trips["w1"] =
                 FakeServer.Trip("w1", TestClock.START, nextSeq = 4, points = (0 until 4).map { it to rigPoint(it) }.toMutableList())
             val covered = rigPoint(3)
             zones = listOf(Zone(1, covered.lat, covered.lon, 100.0, null, 0.0, 0.3))
             uploader.tick()
-            // The first call is a PUT, which answers next_seq 4: the cut then reaches only what was not sent.
-            assertEquals("put", server.calls.first().op)
+            assertEquals(listOf("put", "deletePoints", "deleteTrip"), server.calls.map { it.op })
             assertEquals(4, walk("w1").nextSeq)
-            assertTrue(server.callsOf("points").isEmpty())
+            assertNull(server.trips["w1"])
+            assertTrue(walk("w1").endSent)
         }
 
     @Test
@@ -1161,10 +1419,11 @@ class UploaderTest {
                         startedAtMs: Long,
                         utcOffsetS: Int,
                         live: LivePut?,
+                        fenceUpload: Boolean,
                     ): Reply {
                         reached.complete(Unit)
                         release.await()
-                        return server.put(token, uuid, startedAtMs, utcOffsetS, live)
+                        return server.put(token, uuid, startedAtMs, utcOffsetS, live, fenceUpload)
                     }
                 }
             val lock = Mutex()

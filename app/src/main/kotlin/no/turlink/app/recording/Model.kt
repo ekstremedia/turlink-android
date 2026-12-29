@@ -159,9 +159,9 @@ data class Walk(
     val nextSeq: Int = 0,
     /** The end of the batch that was sent and not answered: the server may hold those points, so [nextSeq] may be behind. */
     val maybeSentTo: Int? = null,
-    /** The `PATCH` that ends the trip was answered. */
+    /** The server has the end or the walk was kept entirely on this device. */
     val endSent: Boolean = false,
-    /** Stretches of `seq` to delete on the server before anything else (R14). */
+    /** Stretches of `seq` to delete on the server before anything else (R14, R21). */
     val pendingDeletes: List<SeqRange> = emptyList(),
     val failed: UploadFailure? = null,
     /** What was cut off it since it was sent (R44). */
@@ -173,7 +173,22 @@ data class Walk(
      * zones"). Set in the same step as the zone change ([WalkStore.putZone], [WalkStore.deleteZone]) and never taken back.
      */
     val zonesChanged: Boolean = false,
+    /** After a cut, delayed batches bearing an older epoch must not reuse the new numbering. */
+    val uploadEpoch: Long = 0,
+    /** Removed positions keep their numbers. Still-stop can move the end back into any earlier gap. */
+    val hiddenRanges: List<SeqRange> = emptyList(),
 ) {
+    /** How many of the currently confirmed positions at the end were removed by a hidden zone. */
+    val deletedTail: Int
+        get() {
+            var visible = nextSeq
+            for (range in hiddenRanges.asReversed()) {
+                if (range.to < visible - 1) break
+                visible = minOf(visible, range.from)
+            }
+            return nextSeq - visible
+        }
+
     /** The walk is paused (R13): the one fact that says so. */
     val paused: Boolean get() = pausedAtMs != null
 

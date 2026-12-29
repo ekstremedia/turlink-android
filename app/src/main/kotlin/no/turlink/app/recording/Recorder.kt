@@ -803,7 +803,7 @@ class Recorder(
                         lastFixMs = anchorT,
                         distanceM = distanceM,
                         nextSeq = minOf(walk.nextSeq, dropped.first),
-                        maybeSentTo = null,
+                        // Leave the original upper bound in place until a fence rules out a delayed batch.
                         pendingDeletes =
                             if (dropped.removed > 0 && walk.created && dropped.first < sentTo) {
                                 walk.pendingDeletes + SeqRange(dropped.first, sentTo - 1)

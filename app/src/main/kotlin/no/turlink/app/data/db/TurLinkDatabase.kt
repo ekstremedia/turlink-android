@@ -26,7 +26,7 @@ import kotlinx.coroutines.runBlocking
         RouteEntity::class,
         HeatEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true,
 )
 abstract class TurLinkDatabase : RoomDatabase() {
@@ -54,8 +54,16 @@ abstract class TurLinkDatabase : RoomDatabase() {
         private fun build(context: Context): TurLinkDatabase =
             Room
                 .databaseBuilder(context, TurLinkDatabase::class.java, DB_NAME)
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
-                .build()
+                .addMigrations(
+                    MIGRATION_1_2,
+                    MIGRATION_2_3,
+                    MIGRATION_3_4,
+                    MIGRATION_4_5,
+                    MIGRATION_5_6,
+                    MIGRATION_6_7,
+                    MIGRATION_7_8,
+                    MIGRATION_8_9,
+                ).build()
 
         /**
          * Closes the database and deletes its files, with their journals ("Remove everything from this device", R23). The next

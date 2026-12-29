@@ -47,6 +47,12 @@ class MemoryStores {
                     .also { walkRows[uuid] = it }
             }
 
+            override suspend fun updateAfterZoneCheck(
+                uuid: String,
+                zonesMatch: suspend () -> Boolean,
+                change: (Walk) -> Walk,
+            ): Walk? = if (zonesMatch()) updateWalk(uuid, change) else null
+
             override suspend fun deleteWalk(uuid: String) {
                 mayWrite()
                 walkRows.remove(uuid)
