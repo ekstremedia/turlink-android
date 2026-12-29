@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | <a id="d68"></a>D68 | **Local forecast**<br>2026-12-25 | Use the map centre and bundled symbols for a compact forecast. D97 distinguishes TurLink requests from external weather links. |
 | <a id="d69"></a>D69 | **Map links**<br>2026-12-25 | Share the view as a site URL and validate incoming fragments. Leave unsupported site tools in the browser. |
-| <a id="d70"></a>D70 | **Live friends**<br>2026-12-25 | Refresh shared positions only while the map or Friends screen is visible. Avoid idle background polling. |
+| <a id="d70"></a>D70 | **Live friends**<br>2026-12-25 | Refresh shared positions only while the map or Friends screen is visible. Avoid idle background polling. Since 2026-12-29 every client tries a lost answer again after 1 s and 2 s. The Android team keeps what is shown during those two tries, because clearing at once emptied the map and closed the card at each weak moment. The lease still ends it: when the tries are slow to fail, somebody who has stopped sharing can stay for up to 30 s after the last good answer was asked for. |
 | <a id="d71"></a>D71 | **Explicit follow**<br>2026-12-25 | Ask before following a walk from a link. Opening a URL must never start location tracking by itself. |
 | <a id="d72"></a>D72 | **Live sharing**<br>2026-12-25 | Start sharing only with explicit consent for each walk. Hold a wake lock while sharing or while a stop request awaits confirmation. |
 | <a id="d73"></a>D73 | **Recent activity**<br>2026-12-25 | Fetch activity only on the Friends screen so background work follows actual demand. |

@@ -595,6 +595,7 @@
     <string name="map_finder_own_none_nearby">Ingen av turane dine er i nærleiken.</string>
     <string name="map_finder_none_shared">Ingen har delt ei rute med deg enno.</string>
     <string name="map_finder_shared_failed">Rutene som er delte med deg, kunne ikkje hentast.</string>
+    <string name="map_finder_unavailable">Ruta er ikkje tilgjengeleg</string>
     <string name="map_finder_guest">Logg inn for å sjå ruter vener deler med deg.</string>
     <string name="map_finder_to_mine">Sjå alle spora dine</string>
     <string name="map_review_play">Spel av tur</string>
@@ -676,6 +677,7 @@
     <string name="friends_done_blocked">%1$s er blokkert.</string>
     <string name="friends_done_unblocked">Blokkeringa av %1$s er oppheva.</string>
     <string name="friends_failed">Det gjekk ikkje. Prøv igjen.</string>
+    <string name="friends_uncertain">Vi fekk ikkje stadfesta endringa. Sjekk den oppdaterte lista.</string>
     <string name="friends_activity">Siste aktivitet</string>
     <string name="friends_activity_request">%1$s sende deg ein veneførespurnad.</string>
     <string name="friends_activity_accepted">%1$s godtok veneførespurnaden din.</string>
@@ -727,6 +729,7 @@
     <string name="share_sheet_friend_all">Alle venene dine</string>
     <string name="share_sheet_friend_one">%1$s (@%2$s)</string>
     <string name="share_sheet_failed">Lenka kunne ikkje lagast. Prøv igjen.</string>
+    <string name="share_sheet_uncertain">Vi fekk ikkje stadfesta endringa. Sjekk lista før du prøver igjen.</string>
     <string name="share_sheet_friend_not_made">Turen vart ikkje delt. Prøv igjen.</string>
     <string name="share_sheet_friend_not_changed">Delinga vart ikkje endra. Prøv igjen.</string>
     <string name="share_sheet_friend_not_withdrawn">Delinga vart ikkje trekt tilbake. Prøv igjen.</string>

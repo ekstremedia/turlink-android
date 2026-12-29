@@ -3,6 +3,7 @@ package no.turlink.app.social
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import no.turlink.app.sync.Reply
@@ -30,6 +31,7 @@ class FriendsModelTest {
 
     private val ola = Friendship(12, FriendshipState.ACCEPTED, Direction.INCOMING, "Ola", "ola")
     private val pending = Friendship(13, FriendshipState.PENDING, Direction.INCOMING, "Kari", "kari")
+    private val kari = pending.copy(state = FriendshipState.ACCEPTED)
     private val sent = Friendship(14, FriendshipState.PENDING, Direction.OUTGOING, "Per", "per")
 
     private fun listed(vararg items: Friendship) {
@@ -176,7 +178,7 @@ class FriendsModelTest {
     }
 
     @Test
-    fun `accepting makes the row a friend, and a request that is gone leaves the list and says it failed`() =
+    fun `accepting makes the row a friend, and a request that is gone leaves the list`() =
         runTest {
             listed(pending)
             model.load()
@@ -186,12 +188,117 @@ class FriendsModelTest {
             assertEquals(FriendsNotice.Done(FriendsNoticeKind.NOW_FRIENDS, "Kari"), model.state.value.notice)
             assertEquals(0, model.state.value.requestsWaiting)
 
+            listed(pending, ola)
+            model.load()
+            // Withdrawn meanwhile.
+            api.acceptReply = {
+                listed(ola)
+                Reply(404)
+            }
+            assertEquals(Outcome.FAILED, model.accept(pending))
+            assertEquals(listOf(ola), model.state.value.friendships)
+            assertEquals(FriendsNotice.Uncertain, model.state.value.notice)
+        }
+
+    @Test
+    fun `a request that was accepted though no clear answer came is a friend in the list, and the notice says to look there`() =
+        runTest {
+            // None, a proxy that broke, an answer that cannot be read, and the 404 of a server that takes no request twice.
+            for (answer in listOf(Reply(0), Reply(502), Reply(200), Reply(404))) {
+                listed(pending)
+                model.load()
+                api.acceptReply = {
+                    listed(kari)
+                    answer
+                }
+                val statuses = mutableListOf<FriendsStatus>()
+                val watching = launch(UnconfinedTestDispatcher(testScheduler)) { model.state.collect { statuses += it.status } }
+                assertEquals(Outcome.FAILED, model.accept(pending))
+                assertEquals("${answer.status}", listOf(kari), model.state.value.friendships)
+                assertEquals("${answer.status}", FriendsNotice.Uncertain, model.state.value.notice)
+                assertEquals("the page never says that it loads", setOf(FriendsStatus.READY), statuses.toSet())
+                watching.cancel()
+            }
+        }
+
+    @Test
+    fun `with the list lost too the row stays, and a second Accept is answered with the friendship`() =
+        runTest {
             listed(pending)
             model.load()
-            api.acceptReply = { Reply(404) }
+            api.acceptReply = { Reply(0) }
+            api.friendsReply = { Reply(0) }
             assertEquals(Outcome.FAILED, model.accept(pending))
-            assertEquals(emptyList<Friendship>(), model.state.value.friendships)
+            assertEquals(listOf(pending), model.state.value.friendships)
+            assertEquals("no list was read, so none is pointed at", FriendsNotice.Failed, model.state.value.notice)
+            assertEquals(FriendsStatus.READY, model.state.value.status)
+
+            api.acceptReply = { Reply(200, JSONObject().put("friendship", Wire.friendship(13, "kari", "Kari", "accepted", "incoming"))) }
+            assertEquals(Outcome.DONE, model.accept(pending))
+            assertEquals(listOf(kari), model.state.value.friendships)
+            assertEquals(FriendsNotice.Done(FriendsNoticeKind.NOW_FRIENDS, "Kari"), model.state.value.notice)
+        }
+
+    @Test
+    fun `a request that is gone leaves the list also when that cannot be read again`() =
+        runTest {
+            listed(pending, ola)
+            model.load()
+            api.acceptReply = { Reply(404) }
+            api.friendsReply = { Reply(0) }
+            model.accept(pending)
+            assertEquals(listOf(ola), model.state.value.friendships)
             assertEquals(FriendsNotice.Failed, model.state.value.notice)
+        }
+
+    @Test
+    fun `no other press is sent until the list has been read again`() =
+        runTest {
+            listed(pending)
+            model.load()
+            api.acceptReply = { Reply(0) }
+            val hold = CompletableDeferred<Unit>()
+            api.holdFriends = hold
+            val first = launch { model.accept(pending) }
+            advanceUntilIdle()
+            assertTrue(model.state.value.working)
+            assertEquals(Outcome.BUSY, model.accept(pending))
+            hold.complete(Unit)
+            first.join()
+            assertTrue(!model.state.value.working)
+            assertEquals(1, api.calls.count { it == "accept 13" })
+        }
+
+    @Test
+    fun `a clear refusal of Accept reads nothing again`() =
+        runTest {
+            listed(pending)
+            model.load()
+            api.acceptReply = { Reply(429, JSONObject().put("message", "account.error.throttled")) }
+            assertEquals(Outcome.FAILED, model.accept(pending))
+            assertEquals(FriendsNotice.Refused("account.error.throttled"), model.state.value.notice)
+            assertEquals(1, api.calls.count { it == "friends" })
+        }
+
+    @Test
+    fun `a list read again for an account that has gone is not shown, and a 401 to it signs out`() =
+        runTest {
+            listed(pending)
+            model.load()
+            api.acceptReply = {
+                listed(ola)
+                login = "tok-b2"
+                Reply(0)
+            }
+            model.accept(pending)
+            assertEquals(listOf(pending), model.state.value.friendships)
+
+            login = "tok-a1"
+            api.acceptReply = {
+                api.friendsReply = { Reply(401) }
+                Reply(0)
+            }
+            assertEquals(Outcome.SIGNED_OUT, model.accept(pending))
         }
 
     @Test

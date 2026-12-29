@@ -601,6 +601,7 @@
     <string name="map_finder_own_none_nearby">Ninguna de tus rutas está cerca.</string>
     <string name="map_finder_none_shared">Nadie ha compartido una ruta contigo todavía.</string>
     <string name="map_finder_shared_failed">No se pudieron cargar las rutas compartidas contigo.</string>
+    <string name="map_finder_unavailable">Ruta no disponible</string>
     <string name="map_finder_guest">Inicia sesión para ver las rutas que tus amigos comparten contigo.</string>
     <string name="map_finder_to_mine">Ver todas tus rutas</string>
     <string name="map_review_play">Reproducir ruta</string>
@@ -682,6 +683,7 @@
     <string name="friends_done_blocked">%1$s está bloqueado.</string>
     <string name="friends_done_unblocked">%1$s ya no está bloqueado.</string>
     <string name="friends_failed">No ha funcionado. Inténtalo de nuevo.</string>
+    <string name="friends_uncertain">No se ha podido confirmar el cambio. Revisa la lista actualizada.</string>
     <string name="friends_activity">Actividad reciente</string>
     <string name="friends_activity_request">%1$s te envió una solicitud de amistad.</string>
     <string name="friends_activity_accepted">%1$s aceptó tu solicitud de amistad.</string>
@@ -733,6 +735,7 @@
     <string name="share_sheet_friend_all">Todos tus amigos</string>
     <string name="share_sheet_friend_one">%1$s (@%2$s)</string>
     <string name="share_sheet_failed">No se pudo crear el enlace. Inténtalo de nuevo.</string>
+    <string name="share_sheet_uncertain">No pudimos confirmar el cambio. Revisa la lista antes de volver a intentarlo.</string>
     <string name="share_sheet_friend_not_made">No se pudo compartir la ruta. Inténtalo de nuevo.</string>
     <string name="share_sheet_friend_not_changed">No se pudo cambiar lo compartido. Inténtalo de nuevo.</string>
     <string name="share_sheet_friend_not_withdrawn">No se pudo retirar lo compartido. Inténtalo de nuevo.</string>

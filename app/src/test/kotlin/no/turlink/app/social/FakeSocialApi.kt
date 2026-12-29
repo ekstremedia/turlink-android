@@ -147,7 +147,11 @@ class FakeSocialApi : SocialApi {
 
     /** When set, [end] waits for it: a request that is still on its way. */
     var holdEnd: CompletableDeferred<Unit>? = null
+    var holdAccept: CompletableDeferred<Unit>? = null
     var holdMake: CompletableDeferred<Unit>? = null
+
+    /** When set, a trip's shares wait for it: a list that is still on its way. */
+    var holdShares: CompletableDeferred<Unit>? = null
 
     val made: MutableList<ShareRequest> = CopyOnWriteArrayList()
 
@@ -178,7 +182,9 @@ class FakeSocialApi : SocialApi {
         id: Int,
     ): Reply {
         note("accept $id", token)
-        return acceptReply(id)
+        val reply = acceptReply(id)
+        holdAccept?.await()
+        return reply
     }
 
     override suspend fun endFriendship(
@@ -221,6 +227,7 @@ class FakeSocialApi : SocialApi {
         uuid: String,
     ): Reply {
         note("shares $uuid", token)
+        holdShares?.await()
         return sharesReply()
     }
 

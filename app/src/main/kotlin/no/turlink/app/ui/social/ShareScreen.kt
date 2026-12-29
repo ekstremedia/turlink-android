@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import no.turlink.app.R
 import no.turlink.app.social.FriendsForm
@@ -101,6 +102,8 @@ import java.util.Locale
 @Composable
 fun ShareScreen(
     model: SharesModel,
+    /** Where a press runs: it outlives the screen, so that a turned phone does not lose the answer. */
+    presses: CoroutineScope,
     title: String,
     onBack: () -> Unit,
     onOpenFriends: () -> Unit,
@@ -109,7 +112,8 @@ fun ShareScreen(
     // Leaving drops the model's state at once: what is on its way out keeps what it showed.
     val state = keptWhile(live, !LocalInFront.current)
     val scope = rememberCoroutineScope()
-    LaunchedEffect(model) { if (model.state.value.status == SharesStatus.IDLE) model.load() }
+    // A turned phone stops a load on its way and keeps the model: one that is not read to its end is begun anew.
+    LaunchedEffect(model) { if (model.state.value.status != SharesStatus.READY) model.load() }
     LaunchedEffect(model) { model.loadWalk() }
     BackHandler(onBack = onBack)
     SecureWindow()
@@ -136,8 +140,10 @@ fun ShareScreen(
                 is ShareFocus.Change -> "change-${f.id}"
                 is ShareFocus.EditSave -> "save-${f.id}"
                 is ShareFocus.Withdraw -> "withdraw-${f.id}"
+                ShareFocus.Retry -> "retry"
             }
-        if (target.startsWith("change-")) editing = null
+        // Saved: the row's form closes.
+        if (state.focus is ShareFocus.Change) editing = null
         requester(target).requestFocusIfAttached()
         model.focusHandled()
     }
@@ -172,7 +178,7 @@ fun ShareScreen(
                                 )
                                 FramedButton(
                                     onClick = { scope.launch { model.load() } },
-                                    modifier = Modifier.accountButton().testTag("share-retry"),
+                                    modifier = Modifier.accountButton().focusRequester(requester("retry")).testTag("share-retry"),
                                 ) { Text(stringResource(R.string.account_retry)) }
                             }
                             SharesStatus.READY -> {
@@ -185,8 +191,8 @@ fun ShareScreen(
                                                     state = state,
                                                     choice = linkChoice,
                                                     requester = ::requester,
-                                                    onMake = { form -> scope.launch { model.make(form) } },
-                                                    onWithdraw = { id -> scope.launch { model.withdraw(id) } },
+                                                    onMake = { form -> presses.launch { model.make(form) } },
+                                                    onWithdraw = { id -> presses.launch { model.withdraw(id) } },
                                                 )
                                             ShareWay.FRIENDS ->
                                                 FriendsPart(
@@ -195,7 +201,7 @@ fun ShareScreen(
                                                     editing = editing,
                                                     requester = ::requester,
                                                     onOpenFriends = onOpenFriends,
-                                                    onMake = { form -> scope.launch { model.makeForFriends(form) } },
+                                                    onMake = { form -> presses.launch { model.makeForFriends(form) } },
                                                     onEdit = { id ->
                                                         val closed = editing
                                                         editing = id
@@ -207,15 +213,8 @@ fun ShareScreen(
                                                             }
                                                         }
                                                     },
-                                                    onSave = { id, hide, gpx ->
-                                                        scope.launch {
-                                                            if (model.change(id, hide, gpx)) {
-                                                                editing =
-                                                                    null
-                                                            }
-                                                        }
-                                                    },
-                                                    onWithdraw = { id -> scope.launch { model.withdraw(id) } },
+                                                    onSave = { id, hide, gpx -> presses.launch { model.change(id, hide, gpx) } },
+                                                    onWithdraw = { id -> presses.launch { model.withdraw(id) } },
                                                 )
                                         }
                                     }

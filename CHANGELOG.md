@@ -9,6 +9,7 @@ Record Google Play dates and versions only after public availability is confirme
 - 2026-12-29 · [Routes](docs/features/routes.md#marked-routes) · Find the routes that walkers publish. They stand first in the list and are drawn on the map with their own line. The button in the mail about your route opens it in the app. Every such route names the walker and the licence, and Kartverket is no longer credited for it.
 
 - 2026-12-29 · #9 · Registration suggests a username from your full name to save typing. TurLink can add four digits if it’s taken. Change or clear the suggestion at any time.
+- 2026-12-29 · R7, R29, R39, R43 · Keep friends on the live map through a lost answer. After an unclear answer to Accept or in the share sheet, read the list again and say that the outcome is uncertain, so that nobody makes a second link without knowing. Turning the phone no longer stops the share sheet or loses an answer. A friend's trip that is too short to show is listed, and its “new” count goes away.
 
 - 2026-12-29 · [Account](docs/features/account.md#account-and-sign-in) · Keep signup in the app. Read and accept the latest terms when published. The phone performs TurLink’s security check to discourage automated signups.
 - 2026-12-29 · R13–R15, R23, R27 · Keep the route you follow when you open the app again, and keep recording when your login ends elsewhere, so nothing of a walk is lost on the way. Log out still ends both, and nobody who uses the phone after you finds them.

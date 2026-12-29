@@ -595,6 +595,7 @@
     <string name="map_finder_own_none_nearby">Ingen av turene dine er i nærheten.</string>
     <string name="map_finder_none_shared">Ingen har delt en rute med deg ennå.</string>
     <string name="map_finder_shared_failed">Rutene som er delt med deg, kunne ikke hentes.</string>
+    <string name="map_finder_unavailable">Ruten er ikke tilgjengelig</string>
     <string name="map_finder_guest">Logg inn for å se ruter venner deler med deg.</string>
     <string name="map_finder_to_mine">Se alle sporene dine</string>
     <string name="map_review_play">Spill av tur</string>
@@ -676,6 +677,7 @@
     <string name="friends_done_blocked">%1$s er blokkert.</string>
     <string name="friends_done_unblocked">Blokkeringen av %1$s er opphevet.</string>
     <string name="friends_failed">Det gikk ikke. Prøv igjen.</string>
+    <string name="friends_uncertain">Vi fikk ikke bekreftet endringen. Sjekk den oppdaterte listen.</string>
     <string name="friends_activity">Siste aktivitet</string>
     <string name="friends_activity_request">%1$s sendte deg en venneforespørsel.</string>
     <string name="friends_activity_accepted">%1$s godtok venneforespørselen din.</string>
@@ -727,6 +729,7 @@
     <string name="share_sheet_friend_all">Alle vennene dine</string>
     <string name="share_sheet_friend_one">%1$s (@%2$s)</string>
     <string name="share_sheet_failed">Lenken kunne ikke lages. Prøv igjen.</string>
+    <string name="share_sheet_uncertain">Vi fikk ikke bekreftet endringen. Sjekk listen før du prøver igjen.</string>
     <string name="share_sheet_friend_not_made">Turen ble ikke delt. Prøv igjen.</string>
     <string name="share_sheet_friend_not_changed">Delingen ble ikke endret. Prøv igjen.</string>
     <string name="share_sheet_friend_not_withdrawn">Delingen ble ikke trukket tilbake. Prøv igjen.</string>

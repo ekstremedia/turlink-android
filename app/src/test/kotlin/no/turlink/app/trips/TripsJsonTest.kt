@@ -175,6 +175,27 @@ class TripsJsonTest {
     }
 
     @Test
+    fun `a shared trip with nothing left between its hidden ends is listed without a start or a length`() {
+        val listed = TripsJson.sharedListed(sharedBody(emptySharedItem("e1", "Ola Nordmann"), sharedItem("s1"))).associateBy { it.uuid }
+        assertEquals(setOf("e1", "s1"), listed.keys)
+        val empty = listed.getValue("e1")
+        assertEquals("Ola Nordmann", empty.owner)
+        assertTrue(empty.isNew)
+        assertEquals(null, empty.startedAtMs)
+        assertNull("not 0 km", empty.distanceM)
+    }
+
+    @Test
+    fun `a new trip is told of also where its row cannot be read`() {
+        val unreadable = JSONObject("""{"uuid":"s4","owner":{"name":"Per"},"new":true}""")
+        assertTrue(TripsJson.anyNew(sharedBody(sharedItem("s1", isNew = false), unreadable)))
+        assertFalse(TripsJson.anyNew(sharedBody(sharedItem("s1", isNew = false))))
+        assertFalse("only a true boolean", TripsJson.anyNew(sharedBody(JSONObject("""{"uuid":"s4","new":"yes"}"""))))
+        assertFalse(TripsJson.anyNew(JSONObject("""{"trips":"none"}""")))
+        assertFalse(TripsJson.anyNew(null))
+    }
+
+    @Test
     fun `an answer that is not a list is an empty one`() {
         assertEquals(emptyList<SharedListed>(), TripsJson.sharedListed(null))
         assertEquals(emptyList<SharedListed>(), TripsJson.sharedListed(JSONObject("""{"trips":"none"}""")))

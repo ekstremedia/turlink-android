@@ -38,12 +38,12 @@ A 22-character base64url code goes only in the fragment of the site's `/w` page.
 ## Sharing a finished trip
 
 - **What a person sees and can do** — Choose a link or friends, set expiry and trimming, allow GPX or revoke access. Guests can open a link. Dead links show one message and a contour heart.
-- **Rules it obeys** — R9, R22, R26, R28, R29, R44. Hide 200 m at both ends by default. Check the origin and 22 alphanumeric characters. Never persist or log the code.
+- **Rules it obeys** — R9, R22, R26, R28, R29, R44. Hide 200 m at both ends by default. Check the origin and 22 alphanumeric characters. Never persist or log the code. After an answer that was lost, a `5xx` or one that cannot be read, read the shares again before the buttons are free and say that the change could not be confirmed. If that read is lost too, offer only to read again: a second press could make a second link.
 - **Decisions behind it** — [D2](../decisions/foundations.md#d2) · [D12](../decisions/foundations.md#d12) · [D36](../decisions/maps.md#d36) · [D47](../decisions/controls.md#d47) · [D98](../decisions/guidance.md#d98)
 - **Shared across platforms** — Before creating a link, explain that anyone with it can see the owner's name and trip and forward it. Copy only on request. Clear after 60 s. Read shared trips without credentials. Discard the code on leaving.
-- **Android's own mechanism** — Verified App Links accept only the site’s localized paths. Mark clipboard content sensitive.
+- **Android's own mechanism** — Verified App Links accept only the site’s localized paths. Mark clipboard content sensitive. A press runs in `SocialViewModel`'s scope and outlives a turned phone. A sheet that was turned while it loaded loads again.
 - **Where the code is** — `Screen.Share` `Screen.SharedLink` `social/SharesModel.kt` `links/LinkIntake.kt` `ui/social/`
-- **How it was checked** — `SettingsAndShareTest` `SharesModelTest` `AppLinksTest` `SharedTripUnavailableTest`. Verify signed links and clipboard expiry.
+- **How it was checked** — `SettingsAndShareTest` `SharesModelTest` `TurnedPhoneTest` `AppLinksTest` `SharedTripUnavailableTest`. Verify signed links and clipboard expiry.
 
 <details>
 <summary>IDs and keys · API routes · behavior</summary>

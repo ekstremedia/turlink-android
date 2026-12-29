@@ -243,7 +243,8 @@ data class FinderRow(
     val uuid: String,
     /** The trip's own name; null when it has none: the screen names it by its day. */
     val name: String?,
-    val startedAtMs: Long,
+    /** Null for a friend's trip that is too short to show ([SharedListed.startedAtMs]): it has no day, and is not [openable]. */
+    val startedAtMs: Long?,
     val utcOffsetS: Int,
     val distanceM: Double?,
     val lines: List<List<LonLatPoint>>?,
@@ -699,7 +700,7 @@ class TripsModel(
         if (mine != epoch || reply.status != 200) return
         val shared = TripsJson.sharedListed(reply.body)
         mutable.update { it.copy(shared = shared, sharedKnown = true) }
-        if (shared.none { it.isNew }) return
+        if (!TripsJson.anyNew(reply.body)) return
         val seen = heard(session, deps.api.markSharedSeen(session.token))
         if (mine == epoch && seen.status == 204) deps.sharedSeen()
     }
@@ -790,7 +791,18 @@ class TripsModel(
         // A friend's trip is never in Nearby or My tracks: its line is the owner's data, and the friend reads only the cut one in a review.
         val shared =
             state.shared.map {
-                FinderRow(it.uuid, it.name, it.startedAtMs, it.utcOffsetS, it.distanceM, null, false, true, null, owner = it.owner)
+                FinderRow(
+                    it.uuid,
+                    it.name,
+                    it.startedAtMs,
+                    it.utcOffsetS,
+                    it.distanceM,
+                    lines = null,
+                    recording = false,
+                    openable = it.startedAtMs != null,
+                    awayM = null,
+                    owner = it.owner,
+                )
             }
         return FinderGroups(nearby, own, shared, deps.position() != null)
     }

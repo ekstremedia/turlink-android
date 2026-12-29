@@ -6,6 +6,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -55,6 +56,7 @@ import no.turlink.app.ui.settings.Release
 import no.turlink.app.ui.settings.SettingsOverview
 import no.turlink.app.ui.settings.SettingsPage
 import no.turlink.app.ui.social.ShareScreen
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -242,7 +244,7 @@ class SettingsAndShareTest {
 
     private fun sheet() {
         val model = SharesModel(api, { "token" }, "trip-1")
-        compose.setContent { ShareScreen(model, title = "Kveldstur", onBack = {}, onOpenFriends = {}) }
+        compose.setContent { ShareScreen(model, rememberCoroutineScope(), title = "Kveldstur", onBack = {}, onOpenFriends = {}) }
         coming("share-way")
     }
 
@@ -294,6 +296,43 @@ class SettingsAndShareTest {
 
         node("share-friends-every").performScrollTo().assertIsSelected()
         node("share-withdraw-F1").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `Save closes the row's form when the share was changed, and leaves it open when it was not`() {
+        val friend = Wire.share("F1", "friend", friend = Triple(12, "Ola", "ola"))
+        api.sharesReply = { Reply(200, Wire.sharesBody(friend)) }
+        api.friendsReply = { Reply(200, Wire.friendsBody(Wire.friendship(12, "ola"))) }
+        sheet()
+        node("share-way-friends").performClick()
+        node("share-change-F1").performScrollTo().performClick()
+
+        api.changeReply = { Reply(429) }
+        coming("share-edit-save-F1").performScrollTo().performClick()
+        coming("share-error")
+        node("share-edit-F1").assertExists()
+
+        api.changeReply = { Reply(200, JSONObject().put("share", friend)) }
+        node("share-edit-save-F1").performScrollTo().performClick()
+        coming("share-change-F1")
+        node("share-edit-F1").assertDoesNotExist()
+    }
+
+    @Test
+    fun `with the answer and the list both lost the sheet says that it is uncertain and offers to read it again`() {
+        sheet()
+        api.makeReply = {
+            api.sharesReply = { Reply(0) }
+            Reply(0)
+        }
+        node("share-make").performClick()
+        coming("share-retry")
+        node("share-error").assertTextEquals("Vi fikk ikke bekreftet endringen. Sjekk listen før du prøver igjen.")
+
+        api.sharesReply = { Reply(200, Wire.sharesBody(Wire.share("L1", "link", code = "ExampleCode0000000000x"))) }
+        node("share-retry").performClick()
+        coming("share-row-L1")
+        node("share-error").assertDoesNotExist()
     }
 
     @Test

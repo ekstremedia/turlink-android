@@ -595,6 +595,7 @@
     <string name="map_finder_own_none_nearby">None of your trips are nearby.</string>
     <string name="map_finder_none_shared">Nobody has shared a route with you yet.</string>
     <string name="map_finder_shared_failed">The routes shared with you could not be loaded.</string>
+    <string name="map_finder_unavailable">Route unavailable</string>
     <string name="map_finder_guest">Log in to see routes friends share with you.</string>
     <string name="map_finder_to_mine">See all your tracks</string>
     <string name="map_review_play">Play trip</string>
@@ -676,6 +677,7 @@
     <string name="friends_done_blocked">%1$s is blocked.</string>
     <string name="friends_done_unblocked">%1$s is no longer blocked.</string>
     <string name="friends_failed">That did not work. Try again.</string>
+    <string name="friends_uncertain">We could not confirm the change. Check the updated list.</string>
     <string name="friends_activity">Recent activity</string>
     <string name="friends_activity_request">%1$s sent you a friend request.</string>
     <string name="friends_activity_accepted">%1$s accepted your friend request.</string>
@@ -727,6 +729,7 @@
     <string name="share_sheet_friend_all">All your friends</string>
     <string name="share_sheet_friend_one">%1$s (@%2$s)</string>
     <string name="share_sheet_failed">The link could not be made. Try again.</string>
+    <string name="share_sheet_uncertain">We could not confirm the change. Check the list before trying again.</string>
     <string name="share_sheet_friend_not_made">The trip was not shared. Try again.</string>
     <string name="share_sheet_friend_not_changed">The sharing was not changed. Try again.</string>
     <string name="share_sheet_friend_not_withdrawn">The sharing was not withdrawn. Try again.</string>
