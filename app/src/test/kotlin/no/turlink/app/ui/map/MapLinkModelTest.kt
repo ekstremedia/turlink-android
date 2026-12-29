@@ -575,6 +575,102 @@ class MapLinkModelTest {
         assertEquals(here.at, (last() as? MapCommand.Follow)?.at)
     }
 
+    /** A cold start by the mail: nobody chose the whole of Norway, which Back returns to. */
+    @Test
+    fun `Back from a mail's route gives the first position the map it would have had`() {
+        camera()
+        open(mailed())
+        eventually { shownRoute() }
+        idle()
+        model.onPosition(here)
+        assertEquals("the route has the map", framed, (last() as? MapCommand.Fit)?.target?.points)
+
+        model.routes.finder.back()
+        idle()
+        assertTrue(last() is MapCommand.Show)
+        model.onPosition(here)
+        assertEquals(here.at, (last() as? MapCommand.Follow)?.at)
+        model.onPosition(here)
+        assertNull("once", last())
+    }
+
+    @Test
+    fun `Back from a mail's route leaves a map alone that the person has moved, or that a position had before`() {
+        camera()
+        open(mailed())
+        eventually { shownRoute() }
+        idle()
+        last()
+        model.gesture()
+        model.routes.finder.back()
+        idle()
+        model.onPosition(here)
+        assertNull("moved by hand", last())
+
+        open(mailed())
+        eventually { shownRoute() }
+        idle()
+        last()
+        model.routes.finder.back()
+        idle()
+        assertTrue("back to where the person was", last() is MapCommand.Show)
+        model.onPosition(here)
+        assertNull(last())
+    }
+
+    /** A link without a view or a route opens beside the mail's route, which goes on loading. */
+    @Test
+    fun `a link that names neither a view nor a route leaves the map to the mail's route`() {
+        listOf(ViewLink(), ViewLink(find = true)).forEach { newer ->
+            val fresh = MapScreenModel(app).also { models += it }
+            val held = CompletableDeferred<Unit>()
+            api.previewHold = held
+            fresh.openLink(mailed())
+            idle()
+            fresh.openLink(newer)
+            idle()
+            held.complete(Unit)
+            eventually {
+                fresh.routes.state.value.open
+                    ?.preview
+            }
+            idle()
+            assertEquals(framed, (last(fresh) as? MapCommand.Fit)?.target?.points)
+            fresh.onPosition(here)
+            assertNull("$newer", last(fresh))
+        }
+    }
+
+    @Test
+    fun `a mail's route that does not come leaves the map with the person who has it already`() {
+        val ways =
+            mapOf<String, (MapScreenModel) -> Unit>(
+                "My position" to MapScreenModel::locate,
+                "a pan" to MapScreenModel::gesture,
+                "zoom" to { it.zoom(inwards = true) },
+            )
+        ways.forEach { (way, take) ->
+            val fresh = MapScreenModel(app).also { models += it }
+            val held = CompletableDeferred<Unit>()
+            api.previewHold = held
+            api.previewReply = { Reply(0) }
+            fresh.openLink(mailed())
+            idle()
+            fresh.onPosition(here)
+            take(fresh)
+            fresh.gesture()
+            last(fresh)
+            held.complete(Unit)
+            eventually {
+                fresh.routes.state.value.open
+                    ?.problem
+            }
+            idle()
+            fresh.onPosition(here)
+            assertNull(way, last(fresh))
+        }
+    }
+
     @Test
     fun `what a mail opened goes with the account that opened it, and stays for a guest who signs in`() {
         open(mailed())

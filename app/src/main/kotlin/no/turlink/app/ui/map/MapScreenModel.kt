@@ -686,8 +686,14 @@ class MapScreenModel(
     }
 
     private fun command(next: MapCommand) {
-        routes.movedElsewhere()
+        mapTaken()
         send(next)
+    }
+
+    /** The map goes elsewhere than to a route. Where the person is known, it is not kept back for them any longer (R46). */
+    private fun mapTaken() {
+        routes.movedElsewhere()
+        if (mutablePosition.value != null) positionHeld = false
     }
 
     private fun send(next: MapCommand) {
@@ -718,6 +724,8 @@ class MapScreenModel(
                 mutableUi.update { ui -> ui.copy(locate = Locate.fit(ui.locate)) }
                 send(it)
             },
+            holds = ::routeTakesMap,
+            letsGo = { centredOnce = false },
             clock = SystemClock::elapsedRealtime,
         )
 
@@ -1403,6 +1411,8 @@ class MapScreenModel(
         lateJob?.cancel()
         // A link that still waits for the storage is not applied to the device that is made new.
         cancelLink()
+        mailed?.cancel()
+        letPositionGo()
         holds = Owners.GUEST
         // Nobody's from here: what a later link shows is not ended by being told so again.
         sessionOwner = Owners.GUEST
@@ -1812,7 +1822,7 @@ class MapScreenModel(
     fun gesture() {
         live.cancelShow()
         landing = null
-        routes.movedElsewhere()
+        mapTaken()
         mutableUi.update { if (Locate.following(it.locate)) it.copy(locate = Locate.gesture(it.locate)) else it }
     }
 
@@ -2444,11 +2454,13 @@ class MapScreenModel(
     /** The link's view holds the first position back and is not on the map yet. */
     private var positionHeld = false
 
-    /** An older link goes: what of it still waits is not applied, its walk is not followed and the first position is let go. */
+    /**
+     * An older link goes: what of it still waits is not applied, its walk is not followed and the first position is let go. A mail's
+     * route that is open already stays, and what it holds with it.
+     */
     private fun cancelLink() {
         linkJob?.cancel()
-        mailed?.cancel()
-        letPositionGo()
+        if (mailed?.isActive != true) letPositionGo()
         dropLinkWalk()
     }
 
@@ -2514,31 +2526,37 @@ class MapScreenModel(
         if (mutableUi.value.linkAsk != null) askForWalk(explained = true)
     }
 
-    /** Follows the answer for a mail's route, until it is there or the route is closed. */
+    /** Follows a mail's route for as long as it is open. */
     private var mailed: Job? = null
 
     /**
-     * The map is the route's once the preview has come, which says where it goes. Until then the first position is held back, and let go
-     * where there is no answer: the map would else stand still over the whole of Norway.
+     * The map is the route's once the preview has come, which says where it goes ([routeTakesMap]). Until then the first position is
+     * held back, and let go where there is no answer: the map would else stand still over the whole of Norway.
      */
     private fun showMailed(route: String) {
         mutableUi.update { it.copy(locate = Locate.gesture(it.locate)) }
+        mailed?.cancel()
         routes.previewFramed(route)
         mailed =
             viewModelScope.launch {
                 routes.state.map { it.open }.distinctUntilChanged().first { open ->
-                    if (open?.preview != null) {
-                        centredOnce = true
-                        positionHeld = false
-                    } else if (open?.loading != true) {
-                        letPositionGo()
-                    }
-                    open == null || open.preview != null
+                    if (open?.loading != true && open?.bounds == null) letPositionGo()
+                    open == null
                 }
             }
     }
 
+    /** The map goes to a route. The one a mail names has it before the first position: true where that has not had it yet. */
+    private fun routeTakesMap(): Boolean {
+        if (mailed?.isActive != true) return false
+        val first = positionHeld || !centredOnce
+        centredOnce = true
+        positionHeld = false
+        return first
+    }
+
     private fun showLinked(view: LinkedView) {
+        mailed?.cancel()
         positionHeld = false
         linkLayers = LinkLayers.of(view)
         showSettings()
