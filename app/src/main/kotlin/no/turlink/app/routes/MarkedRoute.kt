@@ -21,6 +21,8 @@ data class MarkedRoute(
     val sourceDay: String? = null,
     /** It branches or lies in loose parts, and is followed as the lines it is made of: it has no ends and no way through it. */
     val ways: Boolean = false,
+    /** Whose it is where a walker has made it, for the credit. Null of the catalogue's. */
+    val walker: RouteNotice? = null,
 ) {
     /** What following it is told apart by. Never the uuid of a trip. */
     val key: String get() = keyOf(id, part)
@@ -46,9 +48,13 @@ data class MarkedRoute(
             .put("closed", closed)
             .putOpt("day", sourceDay)
             .put("ways", ways)
+            .put(WALKER, walker?.let(RoutesJson::write) ?: JSONObject.NULL)
             .toString()
 
     companion object {
+        /** Always written, so that a text without it is known to be of a build that did not keep whose a route is. */
+        private const val WALKER = "walker"
+
         fun keyOf(
             id: String,
             part: Int?,
@@ -62,15 +68,20 @@ data class MarkedRoute(
             val json = JSONObject(text)
 
             fun number(key: String) = if (json.has(key)) json.getInt(key) else null
+            val finish = if (json.has("finish")) RouteFinish.entries.first { it.code == json.getString("finish") } else null
+            val day = if (json.has("day")) json.getString("day") else null
+            // The catalogue's outings have the day of its data. One without it, kept before whose it is was, can only be a walker's.
+            val untold = !json.has(WALKER) && finish != null && day == null
             return MarkedRoute(
                 id = json.getString("id"),
                 part = number("part"),
-                finish = if (json.has("finish")) RouteFinish.entries.first { it.code == json.getString("finish") } else null,
+                finish = finish,
                 turnsAt = number("turns_at"),
                 closed = json.getBoolean("closed"),
-                sourceDay = if (json.has("day")) json.getString("day") else null,
+                sourceDay = day,
                 // Not in what a build before D94 wrote, which followed no such route.
                 ways = json.optBoolean("ways", false),
+                walker = if (untold) RouteNotice.WALKERS else RoutesJson.noticeOf(json.optJSONObject(WALKER)),
             )
         }
     }

@@ -835,9 +835,11 @@
     <string name="routes_activity_climbing">Klatring</string>
     <string name="routes_activity_other">Anna</string>
     <string name="routes_zoom_in">Zoom inn for å sjå rutene</string>
+    <string name="routes_area_view">I dette området</string>
     <string name="routes_area_view_count">%1$s ruter i dette området</string>
     <string name="routes_area_view_one">1 rute i dette området</string>
     <string name="routes_coming">hentar fleire …</string>
+    <string name="routes_area_middle">Midt på kartet</string>
     <string name="routes_area_middle_count">%1$s ruter midt på kartet</string>
     <string name="routes_area_middle_one">1 rute midt på kartet</string>
     <string name="routes_elsewhere">Andre stader</string>
@@ -928,6 +930,7 @@
     <string name="routes_details_all">Lengda gjeld alle strekningane til saman.</string>
     <string name="routes_details_source">Kjelde</string>
     <string name="routes_details_updated">Kartdata frå</string>
+    <string name="routes_preview_walker">turgåar</string>
     <string name="routes_preview_loading">Hentar ruta …</string>
     <string name="routes_preview_sections">Ruta har %1$s delar som ikkje heng saman.</string>
     <string name="routes_preview_network">Eit nett av stiar, utan éin bestemt veg.</string>
@@ -938,6 +941,10 @@
     <string name="routes_parts_back">Tilbake til heile ruta</string>
     <string name="routes_community_all">Alle ruter</string>
     <string name="routes_preview_no_messages">Ingen meldingar frå turgåarar</string>
+    <string name="routes_community_walkers">Frå turgåarar</string>
+    <string name="routes_community_anonymous">Anonym</string>
+    <string name="routes_community_original">Basert på «%1$s»</string>
+    <string name="routes_community_access">Tilkomst</string>
     <string name="routes_community_updates">Meldingar frå turgåarar</string>
     <string name="routes_community_note">Dette er observasjonar frå turgåarar. Tilhøva kan ha endra seg.</string>
     <string name="routes_community_load_error">Fekk ikkje henta meldingar frå turgåarar.</string>

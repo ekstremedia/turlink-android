@@ -109,7 +109,13 @@ internal fun LazyListScope.favouritesGroup(group: FavouritesGroup) {
     items(group.rows, key = { "favourite-${it.id}" }) { row ->
         Column(Modifier.moving(this)) {
             if (row.favourite.opens != null) {
-                RouteRowView(row.title, row.facts, row.favourite.drawing, "route-kept-${row.id}") { group.onOpen(row) }
+                RouteRowView(
+                    row.title,
+                    row.facts,
+                    row.favourite.drawing,
+                    "route-kept-${row.id}",
+                    walkers = row.id.takeIf { row.favourite.byWalker },
+                ) { group.onOpen(row) }
             } else {
                 Lost(row, group.onRemove)
             }

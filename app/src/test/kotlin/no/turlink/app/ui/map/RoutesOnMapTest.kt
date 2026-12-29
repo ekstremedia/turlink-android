@@ -306,6 +306,35 @@ class RoutesOnMapTest {
         }
 
     @Test
+    fun `zooming in to walkers' lines needs no tiles`() {
+        api.mapReply = { Reply(404) }
+        test { routes ->
+            routes.groundSeen(HERE)
+            runCurrent()
+            assertEquals(null, routes.state.value.tiles)
+            camera = at(6.5)
+            routes.zoomIn()
+            assertTrue(RoutesOnMap.near(camera.copy(zoom = (moves.last() as MapCommand.ZoomTo).zoom)))
+        }
+    }
+
+    @Test
+    fun `a route a link names without a view is framed, though it is the one another link's view has just looked at`() =
+        test { routes ->
+            val before = started
+            routes.preview("a")
+            runCurrent()
+            assertTrue("a view's own camera stays", moves.isEmpty())
+            routes.finder.back()
+            routes.previewFramed("a")
+            runCurrent()
+            assertEquals(listOf(LatLon(60.1, 10.1), LatLon(60.2, 10.2)), (moves.single() as MapCommand.Fit).target.points)
+            routes.finder.back()
+            runCurrent()
+            assertEquals(MapCommand.Show(before), moves.last())
+        }
+
+    @Test
     fun `the paths stay until the scale bar says 20 km`() {
         val far = RouteAreas.farZoom(60.0)
         for ((zoom, metres) in listOf(far + 0.01 to 10_000, far - 0.01 to 20_000)) {

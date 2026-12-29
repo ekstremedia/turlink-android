@@ -8,8 +8,8 @@ import java.net.URI
  * intent that **anyone can send**: the activity is exported. Only the data address is read, never an extra, and it is believed only when
  * every part of it is the site's own: the scheme, the host exactly (no user info, no port the origin has not), a path that is exactly
  * `/t/{code}` with a code of the right shape, or exactly `/map`, each with an optional `/nn`, `/en`, `/es` before it. A query is ignored,
- * and so is the fragment of a share link. The address is parsed here by hand, not with a URI class, so that nothing a lenient parser
- * would forgive (a backslash, a space, an encoded dot) gets through.
+ * save for the route that a mail names on the map ([viewOf]), and so is the fragment of a share link. The address is parsed here by hand,
+ * not with a URI class, so that nothing a lenient parser would forgive (a backslash, a space, an encoded dot) gets through.
  */
 class AppLinks(
     private val origins: Set<Origin>,
@@ -28,12 +28,27 @@ class AppLinks(
         return PATH.matchEntire(address.path)?.groupValues?.get(1)
     }
 
-    /** What the fragment of a [data] address says, or null for anything that is not the site's own `/map`. */
+    /**
+     * What the fragment of a [data] address says, or null for anything that is not the site's own `/map`. Where it names no view, no walk
+     * and not the finder, the query may name one public route as `r=` and its UUID: that is the address in the mails about a walker's route.
+     */
     fun viewOf(data: String?): ViewLink? {
         val address = split(data) ?: return null
         if (address.origin !in origins || !MAP_PATH.matches(address.path)) return null
-        return ViewLink.read(data.orEmpty().substringAfter('#', ""))
+        val link = ViewLink.read(data.orEmpty().substringAfter('#', ""))
+        return if (link == ViewLink()) ViewLink(route = routeOf(data.orEmpty())) else link
     }
+
+    /** The route of a query's one `r=`; null for none, for two, and for what is no UUID. */
+    private fun routeOf(data: String): String? =
+        data
+            .substringBefore('#')
+            .substringAfter('?', "")
+            .split('&')
+            .singleOrNull { it.startsWith("r=") }
+            ?.removePrefix("r=")
+            ?.takeIf(ViewLink.UUID_SHAPE::matches)
+            ?.lowercase()
 
     /** An address cut into the origin it is from and its path; the query and the fragment are dropped. */
     data class Address(

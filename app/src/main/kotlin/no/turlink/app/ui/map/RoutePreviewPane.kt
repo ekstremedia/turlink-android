@@ -48,9 +48,12 @@ import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import no.turlink.app.R
@@ -64,6 +67,7 @@ import no.turlink.app.routes.RoutePress
 import no.turlink.app.routes.RoutePreview
 import no.turlink.app.routes.RouteProblem
 import no.turlink.app.routes.RouteWords
+import no.turlink.app.routes.WalkerNotes
 import no.turlink.app.trips.LonLatPoint
 import no.turlink.app.ui.theme.FramedButton
 import no.turlink.app.ui.theme.Leaving
@@ -129,6 +133,7 @@ internal fun RoutePreviewPane(
                             else -> emptyList()
                         }
                     if (facts.isNotEmpty()) Facts(facts, Modifier.padding(top = 3.dp), MaterialTheme.typography.bodyMedium)
+                    preview?.notice?.takeIf { it.byWalker }?.let { Muted(madeBy(it), "route-author", Modifier.padding(top = 3.dp)) }
                 }
             }
             if (preview == null) {
@@ -139,6 +144,7 @@ internal fun RoutePreviewPane(
                 if (figures.isNotEmpty()) RouteDetails(figures, (part?.shape ?: preview.summary.shape).combined, eased().padding(top = GAP))
             }
             item(key = "about") { About(preview, part, words, eased()) }
+            preview.notes?.let { item(key = "told") { Told(it, eased()) } }
             item(key = "warned") {
                 Eased(
                     said?.first?.let { said to it },
@@ -332,6 +338,26 @@ private fun About(
     }
 }
 
+/** What the walker who has made the route tells of it, and of how to get to it. */
+@Composable
+private fun Told(
+    notes: WalkerNotes,
+    modifier: Modifier,
+) {
+    if (notes.description == null && notes.access == null) return
+    Column(modifier.padding(top = GAP), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        notes.description?.let { Text(it, Modifier.testTag("route-description"), style = plain()) }
+        notes.access?.let {
+            val said =
+                buildAnnotatedString {
+                    withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(stringResource(R.string.routes_community_access)) }
+                    append(" $it")
+                }
+            Text(said, Modifier.testTag("route-access"), style = plain())
+        }
+    }
+}
+
 /** A route's parts, longest first; the first eight, and [every] one after a press. */
 private fun LazyListScope.parts(
     preview: RoutePreview,
@@ -473,7 +499,35 @@ private fun Foot(
                 modifier = Modifier.padding(top = 12.dp).testTag("route-follow-note"),
             )
         }
-        Credit(preview.notice, dated = true, addedOn = preview.addedOn)
+        if (preview.notice.byWalker) {
+            WalkerCredit(preview.notice, preview.notes)
+        } else {
+            Credit(preview.notice, dated = true, addedOn = preview.addedOn)
+        }
+    }
+}
+
+/** Who has made a walker's route, or that walkers have where not even that is known. Never the catalogue. */
+@Composable
+internal fun madeBy(notice: RouteNotice): String {
+    if (notice.author == null && notice.licence == null) return stringResource(R.string.routes_community_walkers)
+    return "${notice.author ?: stringResource(R.string.routes_community_anonymous)}, ${stringResource(R.string.routes_preview_walker)}"
+}
+
+/** What the licence of a walker's route asks for beside their name: what it was made from, what was changed, and the licence itself. */
+@Composable
+private fun WalkerCredit(
+    notice: RouteNotice,
+    notes: WalkerNotes?,
+) {
+    val browser = LocalUriHandler.current
+    Column(Modifier.padding(vertical = 12.dp).testTag("route-credit"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        notes?.original?.let {
+            val whose = listOfNotNull(it.author, it.licence.replace('-', ' ')).joinToString(", ")
+            Small("${stringResource(R.string.routes_community_original, it.title)} · $whose", "route-original")
+        }
+        notes?.changes?.let { Small(it, "route-changes") }
+        notice.licence?.let { CreditLink(it.label, "route-licence") { browser.openUri(it.url) } }
     }
 }
 
@@ -507,7 +561,7 @@ internal fun Credit(
             modifier = if (dated) Modifier.testTag("route-details-source") else Modifier,
         )
         FlowRow(horizontalArrangement = Arrangement.spacedBy(0.dp)) {
-            if (notice.licenceUrl == LICENCE_URL) CreditLink("CC BY 4.0", "route-licence") { browser.openUri(LICENCE_URL) }
+            notice.licence?.let { CreditLink(it.label, "route-licence") { browser.openUri(it.url) } }
             if (notice.sourceUrl == DATASET_URL) CreditLink("Turrutebasen", "route-data") { browser.openUri(DATASET_URL) }
         }
     }
@@ -529,8 +583,14 @@ private fun Dated(
     label: Int,
     day: String,
     tag: String,
+) = Small("${stringResource(label)} $day", tag)
+
+@Composable
+private fun Small(
+    text: String,
+    tag: String,
 ) = Text(
-    "${stringResource(label)} $day",
+    text,
     style = MaterialTheme.typography.bodySmall,
     color = MaterialTheme.colorScheme.onSurfaceVariant,
     modifier = Modifier.testTag(tag),
@@ -546,5 +606,4 @@ private fun CreditLink(
     modifier = Modifier.wordsAtStart().heightIn(min = 48.dp).testTag(tag),
 ) { Text(text) }
 
-private const val LICENCE_URL = "https://creativecommons.org/licenses/by/4.0/"
 private const val DATASET_URL = "https://data.norge.no/nb/datasets/7872ef3d-f9b7-3743-9efe-42fff216133d/turrutebasen"

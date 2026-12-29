@@ -6,6 +6,7 @@ Record Google Play dates and versions only after public availability is confirme
 ## Unreleased
 
 - 2026-12-29 · [D107](docs/decisions/guidance.md#d107) · Share a recording by link, with an optional password, or with the friends online when you confirm. The map shows when others can follow you so you can stop sharing without ending your walk.
+- 2026-12-29 · [Routes](docs/features/routes.md#marked-routes) · Find the routes that walkers publish. They stand first in the list and are drawn on the map with their own line. The button in the mail about your route opens it in the app. Every such route names the walker and the licence, and Kartverket is no longer credited for it.
 
 - 2026-12-29 · #9 · Registration suggests a username from your full name to save typing. TurLink can add four digits if it’s taken. Change or clear the suggestion at any time.
 

@@ -19,6 +19,8 @@ import no.turlink.app.routes.linesBody
 import no.turlink.app.routes.previewBody
 import no.turlink.app.routes.routeBody
 import no.turlink.app.routes.searchBody
+import no.turlink.app.routes.walkerBody
+import no.turlink.app.routes.walkerPreviewBody
 import no.turlink.app.sync.Reply
 import no.turlink.app.trips.Box
 import no.turlink.app.trips.LonLatPoint
@@ -115,6 +117,20 @@ class RouteSelectionTest : WarningPanesHarness() {
         gone("route-selected-open", "route-selected-clear", "map-finder")
         assertNull(model.routes.state.value.open)
         assertNull(move())
+    }
+
+    @Test
+    fun `a walker's route that stands alone is credited to the walker, and not to the catalogue its list was of`() {
+        api.searchReply = { Reply(200, searchBody(listOf(walkerBody("w"), routeBody("a")))) }
+        api.previewReply = { Reply(200, walkerPreviewBody(it)) }
+        find()
+        press("route-row-w")
+        settle()
+        press("map-finder-close")
+        here("route-selected-open")
+        press("map-credits-button")
+        here("map-credits-walker")
+        gone("map-credits-routes")
     }
 
     @Test

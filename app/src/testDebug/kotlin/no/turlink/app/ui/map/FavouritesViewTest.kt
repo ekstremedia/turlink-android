@@ -15,11 +15,14 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.unit.dp
+import no.turlink.app.favourites.AccountFavourites
 import no.turlink.app.favourites.Favourite
 import no.turlink.app.favourites.FavouriteTrouble
 import no.turlink.app.favourites.FavouritesState
@@ -27,7 +30,10 @@ import no.turlink.app.recording.NumbersFormat
 import no.turlink.app.recording.Owners
 import no.turlink.app.routes.RouteWords
 import no.turlink.app.routes.RoutesJson
+import no.turlink.app.routes.previewBody
 import no.turlink.app.routes.routeBody
+import no.turlink.app.routes.walkerBody
+import no.turlink.app.routes.walkerNotice
 import no.turlink.app.trips.FinderStatus
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -95,6 +101,31 @@ class FavouritesViewTest {
         node("route-remove-b").performClick()
         compose.onNodeWithTag("route-kept-a").performClick()
         assertEquals(listOf("remove b", "open a"), done)
+    }
+
+    @Test
+    fun `a favourite that a walker has made says so, and is not under the catalogue's credit`() {
+        val national = RoutesJson.preview(previewBody(routeBody("a")))!!.notice
+        val walkers = Favourite("w", 3, RoutesJson.summaryOf(walkerBody("w")), notice = RoutesJson.noticeOf(walkerNotice()))
+        val owner = Owners.account(1)
+
+        // A guest's own notice on each, an account's one for all.
+        view(FavouritesState(owner = Owners.GUEST, guest = listOf(walkers, kept.copy(notice = national))))
+        node("route-source-w").assertTextEquals("Fra turgåere")
+        node("route-source-a").assertDoesNotExist()
+        compose.onNodeWithText("Turrutebasen © Kartverket, bearbeidet av TurLink.").assertExists()
+
+        state = FavouritesState(owner = owner, account = AccountFavourites(owner, listOf(walkers.copy(notice = null)), national))
+        compose.waitForIdle()
+        node("route-source-w").assertTextEquals("Fra turgåere")
+        compose.onNodeWithText("Turrutebasen", substring = true).assertDoesNotExist()
+
+        // As a build before this one kept it: only its notice says whose it is.
+        val before = walkerBody("w") { remove("community_revision") }
+        state = FavouritesState(owner = Owners.GUEST, guest = listOf(walkers.copy(result = RoutesJson.summaryOf(before))))
+        compose.waitForIdle()
+        node("route-source-w").assertTextEquals("Fra turgåere")
+        compose.onNodeWithText("Turrutebasen", substring = true).assertDoesNotExist()
     }
 
     @Test

@@ -835,9 +835,11 @@
     <string name="routes_activity_climbing">Climbing</string>
     <string name="routes_activity_other">Other</string>
     <string name="routes_zoom_in">Zoom in to see the routes</string>
+    <string name="routes_area_view">In this area</string>
     <string name="routes_area_view_count">%1$s routes in this area</string>
     <string name="routes_area_view_one">1 route in this area</string>
     <string name="routes_coming">loading more …</string>
+    <string name="routes_area_middle">In the middle of the map</string>
     <string name="routes_area_middle_count">%1$s routes in the middle of the map</string>
     <string name="routes_area_middle_one">1 route in the middle of the map</string>
     <string name="routes_elsewhere">Elsewhere</string>
@@ -928,6 +930,7 @@
     <string name="routes_details_all">This is the combined length of all the mapped segments.</string>
     <string name="routes_details_source">Source</string>
     <string name="routes_details_updated">Map data from</string>
+    <string name="routes_preview_walker">walker</string>
     <string name="routes_preview_loading">Fetching the route …</string>
     <string name="routes_preview_sections">The route has %1$s parts that do not connect.</string>
     <string name="routes_preview_network">A network of paths, with no one way through.</string>
@@ -938,6 +941,10 @@
     <string name="routes_parts_back">Back to the whole route</string>
     <string name="routes_community_all">All routes</string>
     <string name="routes_preview_no_messages">No messages from walkers</string>
+    <string name="routes_community_walkers">From walkers</string>
+    <string name="routes_community_anonymous">Anonymous</string>
+    <string name="routes_community_original">Based on “%1$s”</string>
+    <string name="routes_community_access">Getting there</string>
     <string name="routes_community_updates">Walker reports</string>
     <string name="routes_community_note">These are observations from walkers. Conditions may have changed.</string>
     <string name="routes_community_load_error">Could not load walker reports.</string>

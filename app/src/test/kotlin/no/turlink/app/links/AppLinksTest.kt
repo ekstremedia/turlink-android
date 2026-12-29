@@ -103,6 +103,66 @@ class AppLinksTest {
         assertEquals("a query is no fragment", null, release.viewOf("https://turlink.no/map?14.2/61.5/8.8")?.view)
     }
 
+    /** A made-up route, as the button of the mail "Your route is live" names it. */
+    private val route = "0192e0a0-1111-7222-8333-0123456789ab"
+
+    private fun mailed(address: String) = release.viewOf("https://turlink.no$address")
+
+    @Test
+    fun `the button of a mail names its route in the query, in any language`() {
+        listOf(
+            "/map?r=$route",
+            "/nn/map?r=$route",
+            "/es/map?r=${route.uppercase()}",
+            "/map?utm_source=mail&r=$route&utm_medium=x",
+            "/map?r=$route#",
+            "/map?r=$route#satellite",
+        ).forEach { assertEquals(it, ViewLink(route = route), mailed(it)) }
+        assertEquals(ViewLink(route = route), debug.viewOf("http://10.0.2.2:8140/map?r=$route"))
+    }
+
+    /** The addresses of the newer mails, with the view that shows the whole route: the website's `tests/fixtures/map-links.json`. */
+    @Test
+    fun `the button of a newer mail names its route and the view that shows it`() {
+        fun shows(
+            address: String,
+            route: String,
+            zoom: Double,
+            lat: Double,
+            lon: Double,
+        ) = assertEquals(address, ViewLink(view = LinkedView(zoom, lat, lon, route = route)), mailed(address))
+        shows("/map#13.2/60.005/10.005&r=2tLnj8yF2WwfWvQ8pw8Go4", "5f0c1a52-3f0e-4c57-9d0a-1b2c3d4e5f60", 13.2, 60.005, 10.005)
+        shows("/map#7/61.05/9.75&r=000000001VgEh72lXvTXkQ", "00000000-0000-4000-8000-00000000000a", 7.0, 61.05, 9.75)
+        shows("/nn/map#5.9/70.05/18.95&r=7n42DGM5PW9UTFKxP3NWYh", "ffffffff-ffff-4fff-bfff-ffffffffffff", 5.9, 70.05, 18.95)
+        shows("/map#15/59.00001/5.00001&r=0LZpp2lwbfJj8nmbrdTynR", "0b6f6c2e-6a3b-4a43-9a53-6f3b2a1c9d11", 15.0, 59.00001, 5.00001)
+    }
+
+    @Test
+    fun `a query that does not name exactly one route names none, and the map opens`() {
+        listOf(
+            "/map",
+            "/map?r=",
+            "/map?r=$route&r=$route",
+            "/map?r=${route.drop(1)}",
+            "/map?r=${route}0",
+            "/map?r=$route/line",
+            "/map?r=${route.replace('0', 'g')}",
+            "/map?r=${route.replace("-", "%2D")}",
+            "/map?R=$route",
+            "/map?for=$route",
+            "/map#?r=$route",
+        ).forEach { assertEquals(it, ViewLink(), mailed(it)) }
+    }
+
+    @Test
+    fun `a view, a walk or the finder in the fragment goes before a route in the query`() {
+        val walk = "ExampleCode0000000000x"
+        assertEquals(ViewLink.read("14.2/61.5/8.8"), mailed("/map?r=$route#14.2/61.5/8.8"))
+        assertEquals(ViewLink(walk = walk), mailed("/map?r=$route#walk=$walk"))
+        assertEquals(ViewLink(find = true), mailed("/map?r=$route#find"))
+        assertNull("a route on the site's other pages opens nothing", mailed("/ruter?r=$route"))
+    }
+
     @Test
     fun `what only looks like the site's map is refused`() {
         val fragment = "#14.2/61.5/8.8"
