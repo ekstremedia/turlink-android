@@ -55,6 +55,10 @@ can require uninstalling the previous app, which deletes its local walks.
 
 ## Releases for testers
 
+When a maintainer asks to “build the app”, run `./MakeBuild.sh --notes "…"` with
+short Norwegian notes. The request includes distribution to the configured Firebase
+tester group. Verify that Firebase reports successful distribution before handing off.
+
 Maintainers keep signing and distribution settings outside Git. Point
 `TURLINK_KEYSTORE_PROPERTIES` at a file with `storeFile` (absolute path),
 `storePassword`, `keyAlias` and `keyPassword`. The default is
@@ -66,7 +70,7 @@ For uploads, authenticate the Firebase CLI and set `FIREBASE_PROJECT` and
 Supply them in the environment or as plain, unquoted `NAME=value` lines in
 `~/.turlink-keys/firebase-distribution.env`. Environment variables take precedence.
 
-**A confirmed `make tester NOTES="…"` publishes a build.** It raises the version above
+The interactive `make tester NOTES="…"` wrapper runs the same script. It raises the version above
 the Firebase and Git values, commits and pushes the version, signs and checks the APK,
 then distributes it. Production uploads also create a GitHub release with the build number.
 Tester instructions stay in Firebase. See the [public changelog](../CHANGELOG.md).

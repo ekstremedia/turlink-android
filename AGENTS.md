@@ -14,7 +14,19 @@ Read [Contributing](CONTRIBUTING.md), [Handoff](HANDOFF.md) and
   the [mobile feature log](docs/mobile-features.md) before changing shared features.
   Update the contract first for a new test tag or API change. Pair PRs by branch name.
 - Commit each finished step and open a PR with local results. CI needs both an explicit
-  request and the `ci` label. Get permission before merging or distributing builds.
+  request and the `ci` label. Get permission before merging. A maintainer request to
+  “build app” or “build the app” authorizes the [Firebase tester release](#android-builds).
+
+## Android builds
+
+- For a maintainer's app build request, run `./MakeBuild.sh --notes "…"` with short
+  Norwegian tester notes. The request includes pushing the version bump, signing the APK,
+  distributing it to the configured Firebase tester group and recording the production
+  build on GitHub. Do not ask for a second confirmation. Verify distribution and report
+  the version and build number. Never edit the version code manually.
+- For an explicitly local signed APK, use `./MakeBuild.sh --no-upload`. For emulator
+  or USB requests use [the specified target](docs/dev-environment.md). Publishing to
+  Google Play requires a separate request.
 
 ## Release notes
 
@@ -56,6 +68,3 @@ when available. Skip tooling and refactors that leave behavior unchanged.
 - Use `make dev` or `scripts/emu.sh` to launch the emulator silently (`-no-audio`).
   Restart a hung dedicated emulator only after two unanswered boot checks five minutes
   apart. Leave a slow but responsive device running.
-- A maintainer request to “build the app” means a signed tester release with Norwegian
-  notes via `./MakeBuild.sh --notes "…"`. Never edit the version code manually.
-  For local or USB requests use [the specified target](docs/dev-environment.md).
