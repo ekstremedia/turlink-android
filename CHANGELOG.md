@@ -5,7 +5,7 @@ Record Google Play dates and versions only after public availability is confirme
 
 ## Unreleased
 
-- 2026-12-29 · [Emulator checks](scripts/__tests__/emulator.test.mjs) · Read the simulated boot state once so busy machines can finish the test without a five-second deadline.
+- 2026-12-29 · [Emulator checks](scripts/__tests__/emulator.test.mjs) · Check the simulated boot state once, allow a busy runner more time, and explain how to find the small test map.
 
 - 2026-12-29 · [Local setup](docs/dev-environment.md) · Check build prerequisites without Firebase, use the selected local port, and check DEX register limits in CI. Emulator commands check the device name to protect other working copies.
 

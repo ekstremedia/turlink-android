@@ -30,13 +30,16 @@ esac
 `, { mode: 0o755 });
   return (args, avd) => {
     const result = spawnSync('bash', ['scripts/emu.sh', ...args], {
-      cwd: REPO_ROOT, encoding: 'utf8',
+      cwd: REPO_ROOT, encoding: 'utf8', timeout: 30_000,
       // The fake device never changes state. Check once, even on a busy runner.
       env: {
         HOME: home, PATH: process.env.PATH, ADB: adb, AVD: avd, DEVICES: devices,
         BOOTED: booted, BOOT_TIMEOUT: '0', QUIT_TIMEOUT: '0',
       },
     });
+    if (result.error?.code === 'ETIMEDOUT') {
+      assert.fail(`emu.sh ${args.join(' ')} hung for 30 seconds. ${result.stderr}`);
+    }
     assert.ifError(result.error);
     assert.equal(fs.existsSync(path.join(home, 'changed')), false);
     return result;
