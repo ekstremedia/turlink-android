@@ -4,28 +4,30 @@
 
 ## Sharing a walk live
 
-- **What a person sees and can do** — Choose friends for this recording, replace the audience or stop sharing independently. Show uncertain and pending states until confirmed.
-- **Rules it obeys** — R38. Renew every 20 s within a 60 s lease. Stop after eight hours or a zone change. Never resume automatically.
-- **Decisions behind it** — [D72](../decisions/weather.md#d72)
-- **Shared across platforms** — Start with no selection. Explain that hidden zones apply but both ends can be visible. Retry Stop without sending location.
-- **Android's own mechanism** — The recording service holds a partial wake lock only while necessary for sharing.
-- **Where the code is** — `sync/LiveSharing.kt` `recording/service/SharingAwake.kt`
-- **How it was checked** — `LiveSharingTest` `SharingAwakeTest` `RecordingNotificationsTest`. Measure battery and test server expiry.
+- **What a person sees and can do** — Sign in, enable uploads while recording and tap **Share live** on the map. While following a route, use the recording sheet. Pick individual friends, all friends, friends online now, or a link with an optional password. The map says **Sharing live** once confirmed. **Stop sharing** ends access while recording continues.
+- **Rules it obeys** — R19–R21, R28, R38. Nothing is shared until confirmation. Explain that the trail from the start and latest position can show both ends, outside hidden zones. Changing a zone ends sharing for that walk. Renew within the 60-second lease even in a pause. Stop after eight hours, or on sign-out. Keep the warning visible when a Stop needs a connection.
+- **Decisions behind it** — [D72](../decisions/weather.md#d72) and [D107](../decisions/guidance.md#d107).
+- **Shared across platforms** — The server takes a snapshot of accepted friends who checked for live walks within 30 seconds of confirmation. Later arrivals get no access. Closing the map leaves existing grants alone. If nobody qualifies, the old audience stays. Recheck the server before each renewal. Replace friend selections directly, but stop before switching between friends and a link.
+- **Android's own mechanism** — A confirmed link shows only the trail and latest position. Share the link on request or copy it as sensitive text. Send a password separately. Only the access mode survives process death. Stop and create a fresh link if the code is lost. A live walk can start before GPS. Its first visible upload establishes its start. Ordinary empty walks stay local. The recording service holds a partial wake lock only while necessary.
+- **Where the code is** — `sync/LiveSharing.kt`, `sync/HttpTripApi.kt`, `ui/social/LiveSharingViews.kt`, `ui/social/LiveLinkViews.kt`, `recording/service/SharingAwake.kt`.
+- **How it was checked** — `LiveSharingTest`, `HttpTripApiTest`, `WalkStoreContractTest`, `LiveSharingViewsTest`, `LinkActionsTest` and `.maestro/live-sharing.yaml`. Check screen-off lease renewal and battery use on hardware.
 
 <details>
 <summary>IDs and keys · API routes</summary>
 
-**Controls** — `map-live-share`, `map-live-stop`, `live-audience`, `live-all`, `live-friend-{id}`, `live-confirm`,
-`live-stop`, `map-live-note`, `map-live-note-close`, `map-live-earlier`, `map-fullscreen-live`
+**Controls** — `map-live-share`, `map-live-stop`, `live-audience`, `live-way`, `live-way-link`, `live-way-friends`,
+`live-all`, `live-online`, `live-friend-{id}`, `live-confirm`, `live-stop`, `map-live-note`, `map-live-note-close`,
+`map-live-earlier`, `map-fullscreen-live`, `live-public`, `live-public-protected`, `live-public-password`,
+`live-public-confirm`, `live-public-copy`, `live-public-share`, `live-public-notice`
 
-**Text** — `map.live.stopping_earlier`, `map.trips.rename_shared`, `map.live.share`, `map.live.sharing`,
-`map.live.unverified`, `map.live.stop`, `map.live.stopping`, `friends.live_consent`, `friends.live_hide_ends`,
-`friends.live_until`, `friends.live_pending`, `friends.live_unavailable`, `friends.live_all`,
-`friends.live_replace`, `friends.live_confirm`, `friends.changed`, `friends.live_never`, `friends.live_zones`,
-`friends.live_upload`, `map.live.close`, `map.live.ended_*`, `map.notify.share_ended.*`
+**Text** — `map.live.*`, `map.trips.rename_shared`, `friends.live_*`, `friends.public_*`, `friends.changed`,
+`map.notify.share_ended.*`, `share.sheet.*`
 
-**API** — `GET /api/trips/{uuid}/live`, `PUT /api/trips/{uuid}/live`, `POST /api/trips/{uuid}/live/lease`,
-`DELETE /api/trips/{uuid}/live`
+**API** — `GET /api/trips/{uuid}/live`, `PUT /api/trips/{uuid}/live` (selected, all or online),
+`PUT /api/trips/{uuid}/live/public` or `PUT /api/trips/{uuid}/live/public/protected` (mask 3),
+`POST /api/trips/{uuid}/live/lease`, `DELETE /api/trips/{uuid}/live`.
+A separate protected route prevents an older server ignoring a password. Never fall back to an open link.
+A 22-character base64url code goes only in the fragment of the site's `/w` page.
 
 </details>
 

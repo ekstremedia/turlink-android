@@ -1,5 +1,10 @@
 package no.turlink.app.ui.social
 
+import android.app.Application
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -11,16 +16,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.MutableStateFlow
+import no.turlink.app.BuildConfig
+import no.turlink.app.network.ApiEndpoint
 import no.turlink.app.recording.LiveEnd
 import no.turlink.app.social.Direction
 import no.turlink.app.social.Friendship
 import no.turlink.app.social.FriendshipState
+import no.turlink.app.sync.LiveLink
 import no.turlink.app.sync.ShareBlock
 import no.turlink.app.sync.SharePhase
 import no.turlink.app.sync.ShareResult
@@ -28,10 +40,13 @@ import no.turlink.app.sync.SharedWith
 import no.turlink.app.sync.SharingState
 import no.turlink.app.ui.theme.TurLinkForestTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -49,7 +64,7 @@ class LiveSharingViewsTest {
 
     private fun friend(n: Int) = Friendship(n, FriendshipState.ACCEPTED, Direction.OUTGOING, "Ola Eksempel $n", "ola$n")
 
-    private var friends by mutableStateOf(listOf(friend(1), friend(2)))
+    private var friends by mutableStateOf<List<Friendship>?>(listOf(friend(1), friend(2)))
     private val state = MutableStateFlow(SharingState(uuid = "w1", running = true))
 
     private val sharing =
@@ -60,12 +75,21 @@ class LiveSharingViewsTest {
                 pressed += "share $walk ${ids.sorted()} all=$all"
                 answer
             },
+            shareOnline = { walk, ids ->
+                pressed += "online $walk ${ids.sorted()}"
+                answer
+            },
+            shareLink = { walk, password ->
+                pressed += "link $walk protected=${password != null}"
+                answer
+            },
             stop = { pressed += "stop" },
             dismiss = { pressed += "dismiss" },
         )
 
-    private fun section() {
-        compose.setContent {
+    private fun section(): StateRestorationTester {
+        val restore = StateRestorationTester(compose)
+        restore.setContent {
             TurLinkForestTheme {
                 Column(Modifier.verticalScroll(rememberScrollState())) {
                     val now by state.collectAsState()
@@ -73,6 +97,7 @@ class LiveSharingViewsTest {
                 }
             }
         }
+        return restore
     }
 
     private fun bar() {
@@ -104,6 +129,109 @@ class LiveSharingViewsTest {
         press("live-all")
         press("live-confirm")
         assertEquals(listOf("share w1 [2] all=false", "share w1 [1, 2] all=true"), pressed)
+    }
+
+    @Test
+    fun `online replaces a previous selection and asks for a snapshot of all accepted friends`() {
+        answer = ShareResult.NOBODY_ONLINE
+        section()
+        press("live-friend-1")
+        press("live-online")
+        compose.onNodeWithTag("live-friend-1").assertDoesNotExist()
+        compose.onNodeWithText("30 sekundene", substring = true).assertExists()
+        press("live-confirm")
+        compose.onNodeWithText("Ingen venner er på nett nå.", substring = true).assertExists()
+        assertEquals(listOf("online w1 [1, 2]"), pressed)
+        press("live-online")
+        compose.onNodeWithTag("live-confirm").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `a plain link needs explicit confirmation even if the list of friends could not load`() {
+        friends = null
+        section()
+        press("live-way-link")
+        compose.onNodeWithText("Alle med lenken kan følge deg", substring = true).assertExists()
+        compose.onNodeWithTag("live-public-password").assertDoesNotExist()
+        compose.onNodeWithTag("live-confirm").assertDoesNotExist()
+        assertTrue(pressed.isEmpty())
+        press("live-public-confirm")
+        assertEquals(listOf("link w1 protected=false"), pressed)
+    }
+
+    @Test
+    fun `rotation and a failed request retain the protected choice but forget the password`() {
+        answer = ShareResult.FAILED
+        val restore = section()
+        press("live-way-link")
+        press("live-public-protected")
+        val field = compose.onNodeWithTag("live-public-password")
+        val create = compose.onNodeWithTag("live-public-confirm")
+        field.performTextReplacement("short")
+        create.assertIsNotEnabled()
+        field.performTextReplacement("sample phrase")
+        create.assertIsEnabled()
+        restore.emulateSavedInstanceStateRestore()
+        compose.onNodeWithTag("live-public-protected").assertIsOn()
+        create.assertIsNotEnabled()
+        field.performTextReplacement("sample phrase")
+        press("live-public-confirm")
+        compose.onNodeWithTag("live-public-protected").assertIsOn()
+        create.assertIsNotEnabled()
+        assertEquals(listOf("link w1 protected=true"), pressed)
+    }
+
+    @Test
+    fun `a protected link is handed off without the password and is removed as soon as Stop is pending`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val clipboard = app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.clearPrimaryClip()
+        val link = LiveLink("x".repeat(22))
+        val expected = ApiEndpoint.siteRoot(BuildConfig.API_BASE_URL) + "/w#" + link.code
+        state.value = state.value.copy(phase = SharePhase.SHARING, publicLink = true, protectedLink = true, link = link)
+        section()
+        compose.onNodeWithText("Lenken krever passord.", substring = true).assertExists()
+        compose.onNodeWithText(link.code, substring = true).assertDoesNotExist()
+        compose.onNodeWithTag("live-way-friends").assertDoesNotExist()
+        press("live-public-share")
+        val chooser = shadowOf(app).nextStartedActivity
+        val send = chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)
+        assertEquals(expected, send?.getStringExtra(Intent.EXTRA_TEXT))
+        assertFalse(clipboard.hasPrimaryClip())
+        press("live-public-copy")
+        assertEquals(expected, clipboard.primaryClip?.getItemAt(0)?.text)
+        assertTrue(clipboard.primaryClipDescription?.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true)
+        press("live-stop")
+        assertEquals(listOf("stop"), pressed)
+        state.value = state.value.copy(phase = SharePhase.STOPPING)
+        compose.onNodeWithTag("live-public-copy").assertDoesNotExist()
+        compose.onNodeWithTag("live-public-share").assertDoesNotExist()
+        compose.onNodeWithTag("live-way-friends").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a last tap on a stale frame cannot copy a blocked or replaced link`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val clipboard = app.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.clearPrimaryClip()
+        val seen = state.value.copy(phase = SharePhase.SHARING, publicLink = true, link = LiveLink("x".repeat(22)))
+        compose.setContent { TurLinkForestTheme { LiveLinkActions(seen, sharing) } }
+        for (now in listOf(seen.copy(block = ShareBlock.ZONES), seen.copy(link = LiveLink("y".repeat(22))))) {
+            state.value = now
+            compose.onNodeWithTag("live-public-copy").performClick()
+            assertFalse(clipboard.hasPrimaryClip())
+        }
+    }
+
+    @Test
+    fun `a restored live link with no code available can still be stopped`() {
+        state.value = state.value.copy(phase = SharePhase.SHARING, publicLink = true)
+        section()
+        compose.onNodeWithText("Lenken virker fortsatt.", substring = true).assertExists()
+        compose.onNodeWithTag("live-public-copy").assertDoesNotExist()
+        compose.onNodeWithTag("live-public-share").assertDoesNotExist()
+        press("live-stop")
+        assertEquals(listOf("stop"), pressed)
     }
 
     @Test
@@ -179,7 +307,7 @@ class LiveSharingViewsTest {
                 untilMs = 1_766_100_000_000,
             )
         section()
-        compose.onNodeWithText("Deler turen").assertExists()
+        compose.onNodeWithText("Deler direkte").assertExists()
         compose.onNodeWithText("Ola Eksempel 2 (@ola2) · Venter på svar", substring = true).assertExists()
         compose.onNodeWithText("Deles senest til", substring = true).assertExists()
         press("live-stop")
@@ -196,7 +324,7 @@ class LiveSharingViewsTest {
     @Test
     fun `on the map the button opens the friends screen and there is no Stop while nothing is shared`() {
         bar()
-        compose.onNodeWithText("Del denne turen").assertExists()
+        compose.onNodeWithText("Del turen direkte").assertExists()
         compose.onNodeWithTag("map-live-share").performClick()
         compose.onNodeWithTag("map-live-stop").assertDoesNotExist()
         assertEquals(listOf("open"), pressed)
@@ -206,7 +334,7 @@ class LiveSharingViewsTest {
     fun `the button says shared only while it is verified, and Stop stands until it is confirmed`() {
         state.value = SharingState(uuid = "w1", running = true, phase = SharePhase.SHARING)
         bar()
-        compose.onNodeWithText("Deler turen").assertExists()
+        compose.onNodeWithText("Deler direkte").assertExists()
         state.value = state.value.copy(phase = SharePhase.UNVERIFIED)
         compose.onNodeWithText("Turen kan fortsatt være delt").assertExists()
         state.value = state.value.copy(phase = SharePhase.STOPPING)

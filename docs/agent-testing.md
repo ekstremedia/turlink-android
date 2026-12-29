@@ -69,6 +69,15 @@ On a signed phone build, check saved password suggestions only appear at sign-in
 register a passkey and sign back in with it. Verify App Links separately with
 `adb shell pm get-app-links no.turlink.app`. Avoid real accounts and recordings.
 
+## Live sharing
+
+On the disposable emulator, run `maestro test .maestro/live-sharing.yaml` after the signed-in
+`record-start.yaml` step in the recording flow. Check that a blank password disables creation,
+then create a link, return to the map and stop sharing. Recording must continue. Run the flow
+before sending the first visible fix to test the waiting state. Do not capture the system share
+sheet, the clipboard or any password. Repeat with the network offline for Stop and check that
+the warning stays until a reply or expiry. Use a local site with the matching live API.
+
 ## Private walking statistics
 
 Run `make e2e-stats` with the local statistics API. It creates twelve synthetic walking

@@ -18,6 +18,9 @@ data class Reply(
     val etag: String? = null,
     val maxAgeS: Long? = null,
 ) {
+    /** Confirmation bodies can contain a live link's bearer code. */
+    override fun toString(): String = "Reply(status=$status)"
+
     /** The text key a refusal carries (`message`), or null. */
     val message: String? get() = (body?.opt("message") as? String)?.takeIf { it.isNotEmpty() }
 }
