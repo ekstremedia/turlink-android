@@ -13,7 +13,14 @@ test('Dependabot groups small security fixes separately from monthly Gradle and 
     const update = updates.find((entry) => entry.startsWith(`"${ecosystem}"`));
     assert.ok(update, `Missing ${ecosystem} updates`);
     assert.match(update, /interval: "monthly"/);
+    assert.match(update, /open-pull-requests-limit: [1-3]\s*$/m);
+    assert.doesNotMatch(update, /\bci\b/);
     assert.match(update, /applies-to: "security-updates"\s+update-types: \["minor", "patch"\]/);
+    if (ecosystem === 'gradle') {
+      const [routine, security] = update.split('gradle-security:');
+      assert.match(routine, /exclude-patterns: \["com\.squareup\.okhttp3:okhttp"\]/);
+      assert.doesNotMatch(security, /exclude-patterns:/);
+    }
   }
 });
 
