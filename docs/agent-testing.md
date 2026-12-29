@@ -4,6 +4,17 @@ Use a disposable ARM64 emulator and a local [development server](dev-environment
 The Maestro flows reset app data and create test accounts. Keep test output in
 `.emu/` and use only the [synthetic route](../scripts/routes/walk-jotunheimen-synthetic.txt).
 
+## Check the sample map
+
+The [server setup guide](https://github.com/ekstremedia/turlink/blob/main/docs/getting-started.md#the-map)
+explains how to enable the small test map. Its link ends in `#zoom/latitude/longitude`.
+After `make dev`, grant precise location and pass the last two numbers to
+`make location LAT=… LON=…`. Tap **Show my position**. If the screen is mostly water,
+zoom out until you see the shaded mountains and the Besseggen label.
+
+The simulated hike below is outside this small map. You can still record and review
+its line on a plain background.
+
 ## Record a simulated hike
 
 1. Run `make dev`. Allow precise location, then run `make location LAT=61.6215 LON=8.2810`.
