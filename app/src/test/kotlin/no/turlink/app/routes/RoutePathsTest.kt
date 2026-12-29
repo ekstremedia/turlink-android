@@ -100,6 +100,56 @@ class RoutePathsTest {
         assertEquals("the path in front is the route's", setOf("r1", "r2"), paths.front)
     }
 
+    private val trail = listOf(LonLatPoint(10.0, 60.0), further, LonLatPoint(10.2, 60.1))
+
+    private fun walkers(
+        id: String,
+        activity: RouteActivity = RouteActivity.WALKING,
+        bounds: Box = Box(10.0, 60.0, 10.2, 60.1),
+    ) = row(id, bounds) { it.copy(outing = true, routeId = id, activity = activity, communityRevision = "41") }.copy(walkerPath = trail)
+
+    private fun lines(paths: RoutePaths) = paths.walkers.map { it.id }
+
+    @Test
+    fun `a walker's route is drawn from its row, as no tile has it, and needs no dot`() {
+        val paths = RoutePaths.of(found(named = false, walkers("w"), row("a")), near = true, metresPerDp = 10.0)
+        assertEquals(listOf(WalkerPath("w", "w", RouteActivity.WALKING, trail)), paths.walkers)
+        assertEquals(emptyList<String>(), dots(paths))
+        val small = walkers("small", bounds = Box(10.0, 60.0, 10.0001, 60.0001))
+        assertEquals("one too small to see", listOf("small"), dots(RoutePaths.of(found(named = false, small), true, 10.0)))
+        assertEquals("too far out for a line", listOf("w"), dots(RoutePaths.of(found(named = true, walkers("w")), false, 200.0)))
+    }
+
+    @Test
+    fun `of the walkers' lines only the chosen activities' are drawn, and not the one whose own line is there`() {
+        val state = found(named = false, walkers("w"), walkers("ski", RouteActivity.SKIING), walkers("open"))
+        assertEquals(listOf("w", "open"), lines(RoutePaths.of(state, near = true, metresPerDp = 10.0)))
+        assertEquals(listOf("ski"), lines(RoutePaths.of(state.copy(activities = listOf(RouteActivity.SKIING)), true, 10.0)))
+
+        val coming = state.copy(open = OpenRoute(RoutePick.Listed(walkers("open"))))
+        assertEquals("until its own line has come", listOf("w", "open"), lines(RoutePaths.of(coming, true, 10.0)))
+        val come = state.copy(open = coming.open!!.copy(preview = RoutesJson.preview(walkerPreviewBody("open"))))
+        assertEquals(listOf("w"), lines(RoutePaths.of(come, true, 10.0)))
+    }
+
+    @Test
+    fun `a favourite and a route that is left on the map stand without the walkers' lines`() {
+        val state = found(named = false, walkers("w"))
+        val preview = RoutesJson.preview(walkerPreviewBody("kept"))
+        val favourite = state.copy(open = OpenRoute(RoutePick.Unlisted("kept", itself = true, favourite = true), preview = preview))
+        assertEquals(emptyList<String>(), lines(RoutePaths.of(favourite, true, 10.0)))
+        val left = state.copy(open = OpenRoute(RoutePick.Unlisted("kept", itself = true), preview = preview))
+        assertEquals(emptyList<String>(), lines(RoutePaths.of(left, true, 10.0, selectedOnly = true)))
+    }
+
+    @Test
+    fun `there are paths to zoom in to where there are tiles or a walker's line`() {
+        assertFalse(found(named = false).hasPaths)
+        assertFalse(found(named = false, row("a")).hasPaths)
+        assertTrue(found(named = false, row("a"), walkers("w")).hasPaths)
+        assertTrue(found(named = false).copy(tiles = RouteTiles("https://turlink.no/x", 7, 14)).hasPaths)
+    }
+
     @Test
     fun `too far out only what a name search found is on the map`() {
         assertEquals(emptyList<String>(), dots(RoutePaths.of(found(named = false, row("a")), near = false, metresPerDp = 200.0)))

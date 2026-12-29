@@ -2418,7 +2418,8 @@ class MapScreenModel(
      * A `/map#…` link that opened the app. **Anyone can send one:** it does nothing while a hidden zone is placed (R20: nothing moves
      * the map under the circle) or the device is being erased; while a walk is recorded or paused it opens no finder and its `walk=` is
      * ignored, so that nothing changes what is followed in the middle of a walk. A `walk=` **follows nothing by itself**: the person
-     * is asked, with the walk named ([MapUi.linkAsk]), and the location permission only after "Follow" ([followLinkWalk]).
+     * is asked, with the walk named ([MapUi.linkAsk]), and the location permission only after "Follow" ([followLinkWalk]). A route that
+     * a mail names ([ViewLink.route]) has the map to itself as a view has, and is looked at and never followed.
      */
     fun openLink(link: ViewLink) {
         if (erasing || mutableUi.value.placing != null) return
@@ -2427,7 +2428,7 @@ class MapScreenModel(
         live.cancelShow()
         val view = link.view
         // At once, before the storage is asked: the first position is not to take the map from the link.
-        if (view != null && !centredOnce) {
+        if ((view != null || link.route != null) && !centredOnce) {
             centredOnce = true
             positionHeld = true
         }
@@ -2446,9 +2447,14 @@ class MapScreenModel(
     /** An older link goes: what of it still waits is not applied, its walk is not followed and the first position is let go. */
     private fun cancelLink() {
         linkJob?.cancel()
+        letPositionGo()
+        dropLinkWalk()
+    }
+
+    /** What held the first position back is not shown after all. */
+    private fun letPositionGo() {
         if (positionHeld) centredOnce = false
         positionHeld = false
-        dropLinkWalk()
     }
 
     private suspend fun applyLink(
@@ -2456,7 +2462,7 @@ class MapScreenModel(
         walk: PendingWalk?,
     ) {
         val view = link.view
-        val route = view?.route
+        val route = view?.route ?: link.route
         // What a walk that is kept rules out; one that cannot be told of counts as kept.
         val free = (walk != null || route != null || link.find) && walkKept() == false
         // The storage was asked: the screen may have moved on meanwhile.
@@ -2472,7 +2478,13 @@ class MapScreenModel(
             if (route != null) setFinderTab(FinderTab.PUBLIC)
         }
         if (view != null) showLinked(view)
-        if (route != null && finds) routes.preview(route)
+        if (route != null && finds) {
+            if (view == null) showMailed(route) else routes.preview(route)
+        } else if (link.route != null) {
+            // The press did nothing else that can be seen.
+            letPositionGo()
+            say(R.string.routes_state_recording, tag = "map-note-link-route")
+        }
         if (walk != null && walk === pendingWalk) {
             // Its own job, so that all that drops the walk also breaks off the reading of its name.
             if (free) walk.following = viewModelScope.launch { askAbout(walk) } else dropWalkShared()
@@ -2499,6 +2511,13 @@ class MapScreenModel(
     /** "Follow" on a link's question (`map-link-walk-follow`): from here it goes as "Walk the same trip" does. */
     fun followLinkWalk() {
         if (mutableUi.value.linkAsk != null) askForWalk(explained = true)
+    }
+
+    /** The map is the route's from here: where it goes is known once the preview has come. */
+    private fun showMailed(route: String) {
+        positionHeld = false
+        mutableUi.update { it.copy(locate = Locate.gesture(it.locate)) }
+        routes.previewFramed(route)
     }
 
     private fun showLinked(view: LinkedView) {

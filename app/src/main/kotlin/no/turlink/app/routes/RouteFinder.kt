@@ -92,7 +92,8 @@ data class OpenRoute(
     fun marked(line: RouteLine): MarkedRoute {
         val summary = checkNotNull(looked).summary
         val day = looked.notice.sourceDay
-        if (summary.outing) return MarkedRoute(summary.id, finish = line.finish, turnsAt = line.turnsAt, sourceDay = day)
+        val walker = looked.notice.takeIf { it.byWalker }
+        if (summary.outing) return MarkedRoute(summary.id, finish = line.finish, turnsAt = line.turnsAt, sourceDay = day, walker = walker)
         return MarkedRoute(summary.id, part, closed = summary.shape == RouteShape.LOOP, sourceDay = day, ways = line.branches)
     }
 
@@ -182,6 +183,9 @@ data class RouteFinderState(
     )
 
     val named: Boolean get() = asked?.text?.isNotEmpty() == true
+
+    /** There are paths to see on a map that is near enough: the tiles', or a walker's, which do not need any. */
+    val hasPaths: Boolean get() = tiles != null || rows.orEmpty().any { it.walkerPath.isNotEmpty() }
 
     val everyActivity: Boolean get() = activities.size == RouteActivity.entries.size
 }
@@ -695,8 +699,7 @@ class RouteFinder(
         revision = page.revision
         cursor = page.cursor
         val middle = RouteAreas.middle(area.box)
-        val near = page.inArea ?: Int.MAX_VALUE
-        val rows = page.rows.mapIndexed { at, row -> placed(row, elsewhere = at >= near, middle) }.distinctBy { it.id }
+        val rows = placed(page.rows, after = emptyList(), page.inArea, middle).distinctBy { it.id }
         // A move that ends in the same routes keeps the whole list, and does not shrink it to its first rows.
         val same = mayKeep && sameList(page, rows)
         val fresh = rows.associateBy { it.id }
@@ -724,6 +727,20 @@ class RouteFinder(
         }
     }
 
+    /**
+     * The [rows] of an answer that come [after] others, each with whether it is elsewhere. The first [inArea] are not, save for the walkers'
+     * among them that say so themselves: walkers' routes come first wherever they are, and then the catalogue's.
+     */
+    private fun placed(
+        rows: List<RouteRow>,
+        after: List<RouteRow>,
+        inArea: Int?,
+        middle: LonLatPoint,
+    ): List<RouteRow> {
+        var left = (inArea ?: Int.MAX_VALUE) - after.count { it.awayM == null }
+        return rows.map { placed(it, elsewhere = it.walkerElsewhere || left-- <= 0, middle) }
+    }
+
     private fun placed(
         row: RouteRow,
         elsewhere: Boolean,
@@ -737,9 +754,11 @@ class RouteFinder(
     ): Boolean {
         val before = now.rows ?: return false
         if (page.total != now.total || page.inArea != now.inArea || page.notice != now.notice) return false
+        // A walker can take a route back or change it at any time, which the revision of the answer does not tell.
+        if (before.drop(rows.size).any { it.summary.byWalker }) return false
         // Of an answer with more to come, the number that match says whether the rest are as many.
         val longEnough = if (page.cursor != null) page.total != null && rows.size <= before.size else rows.size == before.size
-        return longEnough && rows.indices.all { rows[it].id == before[it].id }
+        return longEnough && rows.indices.all { rows[it].id == before[it].id && rows[it].walkerElsewhere == before[it].walkerElsewhere }
     }
 
     /** Waits until the map has stood still a while after its move, or the list asks for more. */
@@ -769,9 +788,8 @@ class RouteFinder(
             val middle = RouteAreas.middle(area.box)
             mutable.update { state ->
                 val had = state.rows.orEmpty()
-                val near = state.inArea ?: Int.MAX_VALUE
                 val held = had.mapTo(HashSet()) { it.id }
-                val more = page.rows.mapIndexed { at, row -> placed(row, elsewhere = had.size + at >= near, middle) }
+                val more = placed(page.rows, after = had, state.inArea, middle)
                 state.copy(rows = had + more.filter { held.add(it.id) })
             }
         }
@@ -869,7 +887,10 @@ class RouteFinder(
         latest: Boolean,
     ) {
         val row = (pick as? RoutePick.Listed)?.row?.takeUnless { latest }
-        when (val outcome = deps.client.preview(pick.id, revision.takeIf { row != null }, row?.part)) {
+        // A walker's route has a version of its own, and no part of the catalogue's lines.
+        val walkers = row?.summary?.communityRevision
+        val part = row?.part.takeIf { walkers == null }
+        when (val outcome = deps.client.preview(pick.id, walkers ?: revision.takeIf { row != null }, part)) {
             is RouteOutcome.Ok -> {
                 val preview = outcome.value
                 if (pick is RoutePick.Unlisted && !pick.itself && preview.outings.isNotEmpty()) return leadTo(pick, preview.outings)

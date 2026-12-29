@@ -62,6 +62,7 @@ import no.turlink.app.map.ScaleSteps
 import no.turlink.app.recording.DeviceSettings
 import no.turlink.app.recording.MapLayer
 import no.turlink.app.routes.RouteFinderState
+import no.turlink.app.routes.RouteNotice
 import no.turlink.app.ui.LocalInFront
 import no.turlink.app.ui.settings.Credits
 import no.turlink.app.ui.theme.FramedButton
@@ -86,23 +87,43 @@ internal fun creditsOpen(
     fullscreen: Boolean = false,
 ): Boolean = asked || (!fullscreen && settings.layer == MapLayer.SATELLITE && !settings.creditsRead)
 
-/** Data of the route catalogue is on the map: its credit is owed wherever that is. */
+/** Marked routes are on the map: whoever has made them is to be credited wherever that is. */
 data class CatalogueShown(
     val sourceDay: String?,
+    /** Some are of the route catalogue. */
+    val catalogue: Boolean = true,
+    /** Whose the others are, each once: walkers', which the catalogue has no part in. */
+    val walkers: Set<RouteNotice> = emptySet(),
 )
 
-/** Whether anything of the catalogue is drawn: the finder's paths, or a marked route that is followed. */
+/** Whose routes are drawn: the finder's paths and what is looked at while it is [finding], and a marked route that is followed. */
 internal fun catalogueShown(
     found: RouteFinderState,
     following: FollowState?,
     finding: Boolean,
+    /** A dismissed preview's route stands alone. */
+    selectedOnly: Boolean = false,
 ): CatalogueShown? {
     val marked = following?.marked
-    return when {
-        finding -> CatalogueShown((found.open?.preview?.notice ?: found.notice)?.sourceDay ?: marked?.sourceDay)
-        marked != null -> CatalogueShown(marked.sourceDay)
-        else -> null
-    }
+    val looked = found.open?.preview.takeIf { finding }
+    val listed = finding && !selectedOnly && found.open?.favourite != true
+
+    // Beside what is looked at, which its own notice tells of.
+    fun lists(walkers: Boolean) = listed && found.rows.orEmpty().any { it.summary.byWalker == walkers && it.id != looked?.summary?.id }
+    val notices = listOfNotNull(looked?.notice, found.notice.takeIf { listed })
+    val catalogue =
+        looked?.notice?.byWalker == false ||
+            (listed && found.tiles != null) ||
+            lists(walkers = false) ||
+            (marked != null && marked.walker == null)
+    val walkers =
+        setOfNotNull(
+            looked?.notice?.takeIf { it.byWalker },
+            marked?.walker,
+            RouteNotice.WALKERS.takeIf { lists(walkers = true) },
+        )
+    if (!catalogue && walkers.isEmpty()) return null
+    return CatalogueShown(notices.firstOrNull { !it.byWalker }?.sourceDay ?: marked?.sourceDay, catalogue, walkers)
 }
 
 /**
@@ -190,7 +211,15 @@ private fun CreditsBox(
                 )
             }
             Text(Credits.onMap(satellite, contours), style = MaterialTheme.typography.bodySmall, color = ink)
-            if (routes != null) {
+            routes?.walkers?.forEach { made ->
+                Text(
+                    listOfNotNull(madeBy(made), made.licence?.let { "(${it.label})" }).joinToString(" "),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = ink,
+                    modifier = Modifier.padding(top = 4.dp).testTag("map-credits-walker"),
+                )
+            }
+            if (routes?.catalogue == true) {
                 Text(
                     "©\u00A0Kartverket (Turrutebasen, CC BY 4.0, ${stringResource(R.string.routes_credit_processed)})",
                     style = MaterialTheme.typography.bodySmall,

@@ -24,7 +24,7 @@ class HttpRoutesApiTest {
     }
 
     @Test
-    fun `a search says the box, the activities, the limit, and a name and a cursor only where there is one`() =
+    fun `a search says the box, the activities, whose routes, the limit, and a name and a cursor only where there is one`() =
         runBlocking {
             answer()
             api.search(RouteQuery(HERE, null, listOf(RouteActivity.WALKING, RouteActivity.SKIING), 50, null))
@@ -35,9 +35,11 @@ class HttpRoutesApiTest {
             val said = JSONObject(first.body)
             assertEquals("[10,60,10.3,60.2]", said.getJSONArray("box").toString())
             assertEquals("""["walking","skiing"]""", said.getJSONArray("activities").toString())
-            assertEquals(setOf("box", "activities", "limit"), said.keys().asSequence().toSet())
+            assertEquals(setOf("box", "activities", "source", "limit"), said.keys().asSequence().toSet())
+            assertEquals("walkers' own too, which the server leaves out unless it is asked", "all", said.getString("source"))
             assertEquals("sti", JSONObject(second.body).getString("text"))
             assertEquals("next", JSONObject(second.body).getString("cursor"))
+            assertEquals("the rest of the same search", "all", JSONObject(second.body).getString("source"))
         }
 
     @Test

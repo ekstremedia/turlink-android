@@ -110,13 +110,18 @@ data class FavouritesState(
     /** Whether the route or outing under [id] is one: of a choice that no list tells anything else of. */
     fun has(id: String): Boolean = pressed[id]?.on ?: (id in ids)
 
-    /** Whose data the list's rows are. */
+    /** The catalogue's credit, where any row is of it. A walker's row says itself whose it is. */
     val notice: RouteNotice?
         get() =
             when (owner) {
                 null -> null
-                Owners.GUEST -> guest?.firstNotNullOfOrNull { it.notice }
-                else -> account?.takeIf { it.owner == owner }?.notice
+                Owners.GUEST -> guest?.firstNotNullOfOrNull { entry -> entry.notice?.takeUnless { it.byWalker } }
+                // One for all of them, which is nobody's where nothing national is published.
+                else ->
+                    account
+                        ?.takeIf { held -> held.owner == owner && held.list.any { it.ofCatalogue } }
+                        ?.notice
+                        ?.takeUnless { it.byWalker }
             }
 }
 
@@ -296,7 +301,8 @@ class Favourites(
      */
     suspend fun outlived(summary: RouteSummary): String? {
         val route = summary.routeId
-        if (!summary.outing || summary.coversRoute || route == null) return null
+        // A walker's route is its own: there is no other to show in its place.
+        if (!summary.outing || summary.coversRoute || route == null || route == summary.id) return null
         val who = mutable.value.owner ?: return null
         val list = (if (who == Owners.GUEST) guest() else mutable.value.list) ?: return null
         val under =
@@ -611,8 +617,14 @@ class Favourites(
 
         /**
          * A guest's favourite that the catalogue shows nothing of, with what it was called. The row stays in the entry, unused while it
-         * is gone: one answer must not delete what a later preview can bring back.
+         * is gone: one answer must not delete what a later preview can bring back. Of a walker's only the id stays: they have taken it
+         * back, and neither what it was called nor who made it is this phone's to keep.
          */
-        fun goneOf(favourite: Favourite) = favourite.copy(gone = true, name = favourite.result?.name, number = favourite.result?.number)
+        fun goneOf(favourite: Favourite) =
+            if (favourite.byWalker) {
+                Favourite(favourite.id, favourite.savedAtMs, gone = true)
+            } else {
+                favourite.copy(gone = true, name = favourite.result?.name, number = favourite.result?.number)
+            }
     }
 }

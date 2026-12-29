@@ -172,3 +172,71 @@ fun lineBody(
         .put("total_m", totalM)
         .put("line", JSONArray(line.map { JSONArray(listOf(it.lon, it.lat)) }))
         .put("notice", JSONObject(NOTICE))
+
+/** The two licences a walker chooses between, by the addresses the server gives. */
+const val BY = "https://creativecommons.org/licenses/by/4.0/"
+const val CC0 = "https://creativecommons.org/publicdomain/zero/1.0/"
+
+/** Whose a walker's route is, as the server says it: no source, and `TurLink` where [author] is not named. */
+fun walkerNotice(
+    author: String? = "Kari Eksempel",
+    licence: String = BY,
+): JSONObject = JSONObject().put("attribution", author ?: "TurLink").put("licence_url", licence).put("source_url", "")
+
+/** What every answer says of a route that a made-up walker has made, in its [version]. */
+private fun walkerSummary(
+    id: String,
+    version: String,
+): JSONObject =
+    JSONObject(
+        """{"kind":"outing","community_revision":"$version","id":"$id","route_id":"$id","label":"named","name":"Turen $id",
+        "activity":"walking","special_types":[],"grade_state":"graded","grade":"easy","shape":"line","sections":1,"finish":"one_way",
+        "total_m":12470,"bounds":[10.1,60.1,10.2,60.2],"start":[10.1,60.1],"follow":true}""",
+    )
+
+/** A row of a walker's route in a search with `source: all`: it has its line with it, and never says `covers_route`. */
+fun walkerBody(
+    id: String,
+    version: String = "41",
+    elsewhere: Boolean = false,
+    change: JSONObject.() -> Unit = {},
+): JSONObject =
+    walkerSummary(id, version)
+        .put("walker_path", JSONArray("[[10.1,60.1],[10.16,60.14],[10.2,60.2]]"))
+        .put("starts_inside", !elsewhere)
+        .put("marker", JSONArray("[10.1,60.1]"))
+        .put("part", 0)
+        .put("drawing", JSONArray("[[0,240,240,0]]"))
+        .apply { if (elsewhere) put("walker_elsewhere", true) }
+        .apply(change)
+
+/** `GET routes/{id}` of a walker's route. What a walker has not told is `null` there, and [told] is what differs. */
+fun walkerPreviewBody(
+    id: String,
+    version: String = "41",
+    notice: JSONObject = walkerNotice(),
+    told: JSONObject.() -> Unit = {},
+): JSONObject =
+    JSONObject()
+        .put("id", id)
+        .put("revision", version)
+        .put("result", walkerSummary(id, version).put("end", JSONArray("[10.2,60.2]")).put("covers_route", true))
+        .put("preview", JSONObject("""{"lines":[[[10.1,60.1],[10.16,60.14],[10.2,60.2]]],"partial":false}"""))
+        .put(
+            "community",
+            JSONObject(
+                """{"author":null,"licence":"CC-BY-4.0","description":null,"places":[],"duration_s":null,"ascent_m":null,"month":null,
+                "walked_on":null,"months":[],"suitable":[],"access":null,"changes":null,"credit":null}""",
+            ).apply(told),
+        ).put("notice", notice)
+
+/** `GET routes/{id}/geometry` of a walker's route. */
+fun walkerLineBody(
+    id: String,
+    version: String = "41",
+): JSONObject {
+    val line = listOf(LonLatPoint(10.1, 60.1), LonLatPoint(10.16, 60.14), LonLatPoint(10.2, 60.2))
+    return lineBody(id, line, line.zipWithNext(RouteAreas::metresBetween).sum(), version)
+        .put("finish", "one_way")
+        .put("notice", walkerNotice())
+}

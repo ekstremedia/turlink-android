@@ -1057,7 +1057,7 @@ internal fun MapPaneLayer(
         ui.finder &&
             ui.finderTab == FinderTab.PUBLIC &&
             !recording &&
-            found.tiles != null &&
+            found.hasPaths &&
             found.open == null &&
             !RoutesOnMap.near(camera)
     val menuAlone = bare && !full
@@ -1700,7 +1700,13 @@ internal fun MapPaneLayer(
                         ).padding(horizontal = PaneInset)
                             .onSizeChanged { creditsPx = it.height }
                             .onGloballyPositioned { creditsFoot.intValue = it.boundsInRoot().bottom.roundToInt() },
-                    routes = catalogueShown(found, following, !recording && ui.showsCatalogue(found.open?.favourite == true)),
+                    routes =
+                        catalogueShown(
+                            found,
+                            following,
+                            !recording && ui.showsCatalogue(found.open?.favourite == true),
+                            ui.routeSelected,
+                        ),
                     contours = settings.contours,
                     warned = warnings?.credited.orEmpty(),
                     radar = model.radar.showing,

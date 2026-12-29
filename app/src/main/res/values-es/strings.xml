@@ -840,9 +840,11 @@
     <string name="routes_activity_climbing">Escalada</string>
     <string name="routes_activity_other">Otras</string>
     <string name="routes_zoom_in">Acerca el mapa para ver las rutas</string>
+    <string name="routes_area_view">En esta zona</string>
     <string name="routes_area_view_count">%1$s rutas en esta zona</string>
     <string name="routes_area_view_one">1 ruta en esta zona</string>
     <string name="routes_coming">cargando más …</string>
+    <string name="routes_area_middle">En el centro del mapa</string>
     <string name="routes_area_middle_count">%1$s rutas en el centro del mapa</string>
     <string name="routes_area_middle_one">1 ruta en el centro del mapa</string>
     <string name="routes_elsewhere">En otros lugares</string>
@@ -933,6 +935,7 @@
     <string name="routes_details_all">La longitud incluye todos los tramos cartografiados.</string>
     <string name="routes_details_source">Fuente</string>
     <string name="routes_details_updated">Datos del mapa del</string>
+    <string name="routes_preview_walker">senderista</string>
     <string name="routes_preview_loading">Cargando la ruta …</string>
     <string name="routes_preview_sections">La ruta tiene %1$s tramos que no se unen.</string>
     <string name="routes_preview_network">Una red de senderos, sin un recorrido único.</string>
@@ -943,6 +946,10 @@
     <string name="routes_parts_back">Volver a la ruta completa</string>
     <string name="routes_community_all">Todas las rutas</string>
     <string name="routes_preview_no_messages">Sin mensajes de senderistas</string>
+    <string name="routes_community_walkers">De senderistas</string>
+    <string name="routes_community_anonymous">Anónimo</string>
+    <string name="routes_community_original">Basada en «%1$s»</string>
+    <string name="routes_community_access">Acceso</string>
     <string name="routes_community_updates">Avisos de senderistas</string>
     <string name="routes_community_note">Son observaciones de senderistas. Las condiciones pueden haber cambiado.</string>
     <string name="routes_community_load_error">No se pudieron cargar los avisos.</string>

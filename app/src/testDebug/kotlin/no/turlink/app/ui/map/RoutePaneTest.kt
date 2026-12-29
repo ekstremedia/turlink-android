@@ -35,6 +35,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -49,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import kotlinx.coroutines.MainScope
 import no.turlink.app.recording.NumbersFormat
+import no.turlink.app.routes.CC0
 import no.turlink.app.routes.FakeReports
 import no.turlink.app.routes.OpenRoute
 import no.turlink.app.routes.PreviewedLine
@@ -67,6 +69,9 @@ import no.turlink.app.routes.reportsBody
 import no.turlink.app.routes.routeBody
 import no.turlink.app.routes.searchBody
 import no.turlink.app.routes.version
+import no.turlink.app.routes.walkerBody
+import no.turlink.app.routes.walkerNotice
+import no.turlink.app.routes.walkerPreviewBody
 import no.turlink.app.sync.Reply
 import no.turlink.app.trips.LonLatPoint
 import no.turlink.app.ui.warnings.AlongRow
@@ -193,6 +198,126 @@ class RoutePaneTest {
         )
         node("route-area").assertTextContains("1 rute i dette området")
         node("route-elsewhere").assertIsDisplayed()
+    }
+
+    /** The list of an answer with [rows], of which those in [away] are elsewhere. */
+    private fun listed(
+        rows: List<org.json.JSONObject>,
+        away: Set<String> = emptySet(),
+        notice: org.json.JSONObject? = null,
+    ): RouteFinderState {
+        val body = searchBody(rows, inArea = rows.size - away.size).apply { notice?.let { put("notice", it) } }
+        val page = RoutesJson.page(body)!!
+        return answered(named = true).copy(
+            rows = page.rows.map { if (it.id in away) it.copy(awayM = 42_000.0) else it },
+            total = rows.size,
+            inArea = page.inArea,
+            notice = page.notice,
+        )
+    }
+
+    private fun says(text: String) =
+        compose.onAllNodesWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun `a route that a walker has made says so in its row, and the catalogue's credit is not over it`() {
+        pane(listed(listOf(walkerBody("w"), routeBody("a"))))
+        node("route-source-w").assertTextEquals("Fra turgåere")
+        node("route-source-a").assertDoesNotExist()
+        compose.onNodeWithText("Turrutebasen © Kartverket, bearbeidet av TurLink.").assertIsDisplayed()
+
+        state = listed(listOf(walkerBody("w")))
+        compose.waitForIdle()
+        assertFalse("nothing in the list is from the catalogue", says("Turrutebasen") || says("Kartverket"))
+    }
+
+    @Test
+    fun `where nothing national is published the list is credited to no source`() {
+        pane(listed(listOf(walkerBody("w")), notice = walkerNotice(author = null, licence = "")))
+        node("route-source-w").assertIsDisplayed()
+        assertFalse(says("Turrutebasen"))
+        node("route-credit").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(qualifiers = "nb-w400dp-h1200dp")
+    fun `walkers' routes elsewhere come before the catalogue's in the area, and each has its own heading`() {
+        // High enough for all of them: a row out of sight is not there at all.
+        high = 1000.dp
+        val rows = listOf(walkerBody("w1"), walkerBody("w2", elsewhere = true), routeBody("a"), routeBody("b"))
+        pane(listed(rows, away = setOf("w2", "b")))
+
+        val order =
+            listOf("route-row-w1", "route-elsewhere", "route-row-w2", "route-inside", "route-row-a", "route-elsewhere", "route-row-b")
+        val tops = mutableListOf<Dp>()
+        val seen = mutableMapOf<String, Int>()
+        for (tag in order) {
+            val nth = seen.merge(tag, 1, Int::plus)!! - 1
+            tops +=
+                compose
+                    .onAllNodesWithTag(tag, useUnmergedTree = true)[nth]
+                    .getUnclippedBoundsInRoot()
+                    .top
+        }
+        assertEquals("$tops", tops.sorted(), tops)
+
+        // None of a walker's in the area, some of the catalogue's: the line over the list tells of those.
+        state = listed(listOf(walkerBody("w", elsewhere = true), routeBody("a")), away = setOf("w"))
+        compose.waitForIdle()
+        assertTrue(top("route-elsewhere") < top("route-row-w"))
+        assertTrue(top("route-row-w") < top("route-inside"))
+        // All elsewhere: that line says it alone.
+        state = listed(listOf(walkerBody("w", elsewhere = true), routeBody("a")), away = setOf("w", "a"))
+        compose.waitForIdle()
+        node("route-elsewhere").assertDoesNotExist()
+        node("route-inside").assertDoesNotExist()
+    }
+
+    private fun walked(body: org.json.JSONObject): RouteFinderState {
+        val pick = RoutePick.Unlisted("w", itself = true)
+        return RouteFinderState(open = OpenRoute(pick, preview = RoutesJson.preview(body)))
+    }
+
+    @Test
+    fun `a walker's route names who made it and under which licence, and no other source`() {
+        val told: org.json.JSONObject.() -> Unit = {
+            put("author", "Kari Eksempel").put("description", "Opp gjennom skogen og ut på berget.").put("access", "Følg grusveien.")
+        }
+        pane(walked(walkerPreviewBody("w", told = told)))
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("route-author"))
+        node("route-author").assertTextEquals("Kari Eksempel, turgåer")
+        node("route-description").assertTextEquals("Opp gjennom skogen og ut på berget.")
+        node("route-access").assertTextEquals("Adkomst Følg grusveien.")
+        toFoot()
+        node("route-licence").assertIsDisplayed()
+        assertTrue(says("CC BY 4.0"))
+        assertFalse(says("Turrutebasen") || says("Kartverket"))
+        node("route-data").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a walker who is not named is anonymous, and CC0 is not told as CC BY`() {
+        pane(walked(walkerPreviewBody("w", notice = walkerNotice(author = null, licence = CC0))))
+        compose.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("route-author"))
+        node("route-author").assertTextEquals("Anonym, turgåer")
+        node("route-description").assertDoesNotExist()
+        toFoot()
+        node("route-licence").assertIsDisplayed()
+        assertTrue(says("CC0"))
+        assertFalse(says("CC BY") || says("Turrutebasen"))
+    }
+
+    @Test
+    fun `a licence with no known address is no link, and what the route was made from is named`() {
+        val told: org.json.JSONObject.() -> Unit = {
+            put("credit", org.json.JSONObject("""{"title":"Eksempelruta","author":"Ola Eksempel","licence":"CC-BY-4.0"}"""))
+            put("changes", "Kortet ned i nord.")
+        }
+        pane(walked(walkerPreviewBody("w", notice = walkerNotice(licence = "https://example.org/x"), told = told)))
+        toFoot()
+        node("route-licence").assertDoesNotExist()
+        node("route-original").assertTextEquals("Basert på «Eksempelruta» · Ola Eksempel, CC BY 4.0")
+        node("route-changes").assertTextEquals("Kortet ned i nord.")
     }
 
     @Test

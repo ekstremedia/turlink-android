@@ -68,22 +68,22 @@ prefixes.
 
 ## Map links and Share this view
 
-- **What a person sees and can do** — Share the visible center, zoom, bearing, layers and selected public route. Confirm before following a walk from a link.
+- **What a person sees and can do** — Share the visible center, zoom, bearing, layers and selected public route. Confirm before following a walk from a link. The button in the mail about a published route opens that route.
 - **Rules it obeys** — R20, R40, R46. Exclude private trips, share codes, tilt and the user’s location as a distinct field. Cancel pending actions on dismissal.
 - **Decisions behind it** — [D36](../decisions/maps.md#d36) · [D69](../decisions/weather.md#d69) · [D71](../decisions/weather.md#d71) · [D74](../decisions/weather.md#d74)
-- **Shared across platforms** — Opening a link temporarily overrides the view. Drawing and the GPX tool open the website.
+- **Shared across platforms** — Opening a link temporarily overrides the view. Drawing and the GPX tool open the website. `/map?r={uuid}` names one route without a view: open its preview and frame it, and let a view, a walk or `find` in the fragment go first. During a recording, say that nothing is searched and leave the map alone.
 - **Android's own mechanism** — An intent filter accepts map paths. Use the system share sheet and external browser. If the share sheet is unavailable, mark the clipboard copy sensitive and try to clear it after a minute if unchanged.
 - **Where the code is** — `links/ViewLink.kt` `ui/map/MapLink.kt` `links/Browser.kt`
-- **How it was checked** — `ViewLinkTest` `MapLinkTest` `LinkActionsTest` `BrowserLinkTest`. Check verified links on a signed phone.
+- **How it was checked** — `ViewLinkTest` `AppLinksTest` `MapLinkModelTest` `MapLinkTest` `LinkActionsTest` `BrowserLinkTest`. Check verified links on a signed phone.
 
 <details>
 <summary>IDs and keys</summary>
 
 **Controls** — `map-view-share`, `map-menu-gpx`, `map-draw`, `map-note-share-copied`, `map-note-share-failed`,
-`map-link-walk`, `map-link-walk-name`, `map-link-walk-follow`, `map-link-walk-not-now`
+`map-link-walk`, `map-link-walk-name`, `map-link-walk-follow`, `map-link-walk-not-now`, `map-note-link-route`
 
 **Text** — `map.tools.share`, `map.tools.share_copied`, `map.tools.share_failed`, `nav.gpx`,
-`map.link.walk.{title,unnamed,body,replaces,location,follow,not_now}`
+`map.link.walk.{title,unnamed,body,replaces,location,follow,not_now}`, `routes.state.recording`
 
 </details>
 
