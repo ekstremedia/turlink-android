@@ -19,17 +19,19 @@ cut private stretches out of the upload queue before a trip can sync.
 
 ## Try it
 
-Install JDK 17, Node.js 22+ and the [Android SDK](docs/dev-environment.md).
+[Set up the Android SDK and emulator](docs/dev-environment.md), JDK 17 and Node.js 22+.
 Set `JAVA_HOME` and `ANDROID_HOME`, then run from the repository root.
 
 ```sh
+make doctor       # Check the installed tools and emulator
 make verify       # Check translations, lint, run tests and build the debug APK
 make dev          # Install and launch on an Android emulator
 ```
 
 You can build and test without a server, account or signing credentials.
 The debug map and online features use a [local TurLink server](https://github.com/ekstremedia/turlink)
-on port 8140. [Try a simulated hike](docs/agent-testing.md) without leaving your desk.
+on port 8140. If your server uses another port, run `make dev API_PORT=18140`
+with that port. [Try a simulated hike](docs/agent-testing.md) without leaving your desk.
 
 ## Explore the code
 

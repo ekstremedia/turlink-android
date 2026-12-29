@@ -1,28 +1,49 @@
 # Build and run
 
-Install Git, Make, Bash, JDK 17, Node.js 22+ and the Android SDK. Set `JAVA_HOME`
+Install Git, GNU Make, Bash, unzip, JDK 17, Node.js 22+ and the Android SDK. Set `JAVA_HOME`
 and `ANDROID_HOME`. In Android Studio's SDK Manager, install platform **37.1**,
 Build Tools **36.0.0**, NDK **27.1.12297006**, Platform Tools and the emulator.
-Use the checked-in Gradle wrapper.
+Use the checked-in Gradle wrapper. `make verify` runs without an emulator, server,
+release credentials or Firebase. The first build downloads dependencies.
 
 | Goal | Command |
 | --- | --- |
 | Compile a debug APK | `make build-debug` |
 | Check scripts, translations, lint, unit tests, APK and DEX register limits | `make verify` |
-| Check the local toolchain, emulator and optional services | `make doctor` |
+| Check the toolchain, named emulator and local server | `make doctor` |
 | See other commands | `make help` |
 
 ## Run locally
 
 Create a Pixel 9 AVD named `TurLink_Pixel_9_API36` with the API 36 Google APIs image,
 or set `AVD` to your device name. The default APK targets ARM64.
-For an x86-64 emulator set `ORG_GRADLE_PROJECT_turlinkAbis=x86_64`.
+For an x86-64 emulator, run `export ORG_GRADLE_PROJECT_turlinkAbis=x86_64` first.
+
+You can also use the Android SDK Command-line Tools. This example creates a separate
+device on an ARM64 Mac. Use `x86_64` for the image on an x86-64 host.
+
+```sh
+export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
+export AVD=TurLink_Pixel_9_API36
+image="system-images;android-36;google_apis;arm64-v8a"
+sdkmanager "platforms;android-37.1" "build-tools;36.0.0" "ndk;27.1.12297006" platform-tools emulator "$image"
+avdmanager create avd --name "$AVD" --device pixel_9 --package "$image"
+make doctor
+```
+
+Use a disposable emulator for testing. `adb devices` should list only that emulator
+or no devices before you start. The Maestro flows clear local app data.
+`make dev` and `make emulator-stop` refuse to reuse or stop an emulator with
+a different AVD name. Set `AVD` to the disposable device you intend to use.
 
 Start the [TurLink server](https://github.com/ekstremedia/turlink) locally on port 8140 for
 map tiles and online features. Check `http://127.0.0.1:8140/up` before running the flows.
 
 - `make dev` builds and launches on the emulator using `http://10.0.2.2:8140/api`.
 - `make phone` uses USB debugging and port forwarding to `http://localhost:8140/api`.
+- For another local port, run `export API_PORT=18140`, then `make doctor` and
+  `make dev`. Use your server's published port. Rebuild with `make dev` each time
+  you switch ports. `make up` reuses an installed APK.
 - To select another server, set `ORG_GRADLE_PROJECT_TURLINK_API_BASE_URL` to an
   HTTPS API base URL. The address is embedded in the APK. Keep credentials out of it.
 

@@ -41,3 +41,6 @@ jobs:
 
       - name: Kotlin style, Android lint, unit tests, and debug APK
         run: ./gradlew ktlintCheck lintDebug testDebugUnitTest assembleDebug --no-daemon
+
+      - name: Check register limits in the debug APK
+        run: node scripts/check-registers.mjs

@@ -171,6 +171,8 @@ wait_boot() {
   deadline=$(( $(now) + timeout ))
   while :; do
     online="$(devices_in_state device)"
+    # A connected phone can finish booting before the emulator even appears.
+    if [ "${2:-}" = emulator ]; then online="$(printf '%s\n' "$online" | grep '^emulator-' || true)"; fi
     count="$(printf '%s\n' "$online" | grep -c . || true)"
     s="$SERIAL"
     if [ -z "$s" ]; then
@@ -195,8 +197,16 @@ wait_boot() {
 
 # ------------------------------------------------------------- lifecycle ----
 
+# Reusing or cold-booting an unrelated device can erase a developer's local walks.
+check_avd() {
+  local serial="$1" wanted="$2" name
+  [ "$(printf '%s\n' "$serial" | grep -c .)" -eq 1 ] || die 3 "several emulators running - use only $wanted"
+  name="$("$ADB" -s "$serial" emu avd name </dev/null 2>/dev/null | tr -d '\r' | sed -n '1p')"
+  [ "$name" = "$wanted" ] || die 3 "running AVD '${name:-unknown}' differs from '$wanted'. Set AVD to the disposable emulator's name."
+}
+
 cmd_start() {
-  local avd="$AVD" headless="" cold="" a
+  local avd="$AVD" headless="" cold="" a running
   for a in "$@"; do
     case "$a" in
       --headless) headless=1 ;;
@@ -207,11 +217,12 @@ cmd_start() {
   done
   need_adb
   if [ -n "$cold" ] && [ -n "$(emulator_serials)" ]; then
-    log "emu: cold boot requested - shutting running emulator down first"
-    cmd_quit
+    cmd_quit "$avd"
   fi
-  if [ -n "$(emulator_serials)" ]; then
-    log "emu: an emulator is already running - reusing it"
+  running="$(emulator_serials)"
+  if [ -n "$running" ]; then
+    check_avd "$running" "$avd"
+    log "emu: $avd is already running - reusing it"
   else
     [ -x "$EMULATOR" ] || die 1 "emulator binary not found at $EMULATOR"
     "$EMULATOR" -list-avds 2>/dev/null | grep -qx -- "$avd" \
@@ -227,7 +238,8 @@ cmd_start() {
     BOOT_WATCH_LOG="$logfile"
     BOOT_WATCH_SINCE="$(now)"
   fi
-  wait_boot "${BOOT_TIMEOUT:-240}"
+  wait_boot "${BOOT_TIMEOUT:-240}" emulator
+  check_avd "$SERIAL" "$avd"
   BOOT_WATCH_LOG=""
   log "emu: booted ($SERIAL)"
   printf '%s\n' "$SERIAL"
@@ -235,10 +247,11 @@ cmd_start() {
 
 cmd_quit() {
   need_adb
-  local emus s deadline
-  emus="$(emulator_serials)"
-  if [ -z "$emus" ] && ! emulator_process_alive; then log "emu: no emulator is running"; return 0; fi
-  for s in $emus; do "$ADB" -s "$s" emu kill </dev/null >/dev/null 2>&1; done
+  local serial deadline
+  serial="$(emulator_serials)"
+  if [ -z "$serial" ]; then log "emu: no emulator connected"; return 0; fi
+  check_avd "$serial" "${1:-$AVD}"
+  "$ADB" -s "$serial" emu kill </dev/null >/dev/null 2>&1 || die 1 "could not stop $serial"
   deadline=$(( $(now) + ${QUIT_TIMEOUT:-60} ))
   while [ -n "$(emulator_serials)" ] || emulator_process_alive; do
     [ "$(now)" -lt "$deadline" ] || die 4 "emulator did not exit within ${QUIT_TIMEOUT:-60}s"

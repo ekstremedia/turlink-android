@@ -11,9 +11,11 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-API="${TURLINK_API:-http://localhost:8140}"
-SERIAL="${EMU_SERIAL:-emulator-5554}"
+API_PORT="${API_PORT:-8140}"
+API="${TURLINK_API:-http://localhost:$API_PORT}"
 ADB="${ANDROID_HOME:-$HOME/Android/Sdk}/platform-tools/adb"
+SERIAL="${EMU_SERIAL:-${ANDROID_SERIAL:-$("$ADB" -e get-serialno)}}"
+[[ "$SERIAL" = emulator-* ]] || { echo "Choose a disposable emulator for this flow." >&2; exit 1; }
 
 STATUS="$(curl -s -o /dev/null -w '%{http_code}' "$API/api/routes/map")"
 if [ "$STATUS" != 200 ]; then
@@ -47,7 +49,7 @@ maestro test .maestro/favourites-account.yaml
 
 TMP="$(mktemp -d)"
 cleanup() {
-  "$ADB" -s "$SERIAL" reverse tcp:8140 tcp:8140 >/dev/null 2>&1 || true
+  "$ADB" -s "$SERIAL" reverse "tcp:$API_PORT" "tcp:$API_PORT" >/dev/null 2>&1 || true
   rm -rf "$TMP"
 }
 trap cleanup EXIT
@@ -62,7 +64,7 @@ read -r LAT LON <"$LINE"
 maestro test -e ID="$ID" -e NAME="$NAME" .maestro/follow-route.yaml
 
 printf '\n== the process is killed, and there is no way to the backend\n'
-"$ADB" -s "$SERIAL" reverse --remove tcp:8140 >/dev/null
+"$ADB" -s "$SERIAL" reverse --remove "tcp:$API_PORT" >/dev/null
 BEFORE="$("$ADB" -s "$SERIAL" shell pidof no.turlink.app | tr -d '\r')"
 "$ADB" -s "$SERIAL" shell run-as no.turlink.app kill -9 "$BEFORE"
 AFTER=""
@@ -80,7 +82,7 @@ printf '\n== walk it to its end\n'
 maestro test .maestro/follow-route-end.yaml
 
 # With the way to the backend open again: this route is looked up afresh.
-"$ADB" -s "$SERIAL" reverse tcp:8140 tcp:8140 >/dev/null
+"$ADB" -s "$SERIAL" reverse "tcp:$API_PORT" "tcp:$API_PORT" >/dev/null
 STATUS=0
 PICKED="$(node scripts/pick-marked-route.mjs "$API" "$LINE" branches)" || STATUS=$?
 if [ "$STATUS" = 3 ]; then
