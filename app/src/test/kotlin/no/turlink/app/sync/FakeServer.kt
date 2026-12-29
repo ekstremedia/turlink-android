@@ -540,9 +540,24 @@ class FakeServer :
         lines[uuid]?.let { return Reply(200, it) }
         rawTracks[uuid]?.let { return Reply(200, json("track" to it)) }
         val track = tracks[uuid] ?: return Reply(404, json("message" to "api.error.not_found"))
-        return Reply(
-            200,
-            json("track" to json("seq" to JSONArray(track.first), "lat" to JSONArray(track.second), "lon" to JSONArray(track.third))),
-        )
+        return Reply(200, json("trip" to (editedSince[uuid] ?: json("uuid" to uuid)), "track" to seqs(track)))
+    }
+
+    private fun seqs(track: Triple<List<Int>, List<Double>, List<Double>>) =
+        json("seq" to JSONArray(track.first), "lat" to JSONArray(track.second), "lon" to JSONArray(track.third))
+
+    /** What the track's own answer says of a trip, when it was corrected after the list was read. */
+    val editedSince = mutableMapOf<String, JSONObject>()
+
+    /** Every position the server still stores of a corrected trip: what was taken out and the old places of moved points too. */
+    val storedTracks = mutableMapOf<String, Triple<List<Int>, List<Double>, List<Double>>>()
+
+    override suspend fun storedTrack(
+        token: String,
+        uuid: String,
+    ): Reply {
+        intercept("storedTrack", token, uuid)?.let { return it }
+        val track = storedTracks[uuid] ?: return Reply(404, json("message" to "api.error.not_found"))
+        return Reply(200, json("track" to seqs(track)))
     }
 }

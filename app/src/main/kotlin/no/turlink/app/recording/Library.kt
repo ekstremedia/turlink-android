@@ -1,6 +1,7 @@
 package no.turlink.app.recording
 
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import no.turlink.app.sync.Login
 import no.turlink.app.sync.LoginSource
@@ -21,14 +22,23 @@ data class Refreshed(
 
 /** What [Library.cleanZone] did. */
 data class Cleaned(
-    /** Trips of the account that were looked at. */
+    /** Trips of the account that are done: looked at and with nothing left inside the zone, or gone meanwhile. */
     val trips: Int,
     /** Trips that had a stretch to delete. */
     val cleaned: Int,
     /** Why it stopped before the end, if it did: it can be run again. */
     val stopped: Stopped? = null,
+    /** All the trips of the account; 0 when it stopped before they were known. */
+    val total: Int = if (stopped == null) trips else 0,
 ) {
-    enum class Stopped { RATE_LIMITED, SIGN_IN, FAILED }
+    enum class Stopped {
+        RATE_LIMITED,
+        SIGN_IN,
+        FAILED,
+
+        /** The zone was removed or resized meanwhile. */
+        CHANGED,
+    }
 }
 
 /**
@@ -335,41 +345,111 @@ class Library(
     /**
      * "Remove from uploaded trips" (R21): finds, for every trip of the account, the points inside the zone's cut circle from the
      * server's own copy (a trip recorded on another device has no originals here) and deletes those stretches by `seq`. The zone
-     * never leaves the device; the requests hold numbers. It stops at a `429` or a `401` and says how far it got.
+     * never leaves the device; the requests hold numbers.
+     *
+     * A trip that was corrected on the web still has what was taken out of it, for Undo: it is read with that. A `429` is waited out
+     * ([Cleaning]), without holding the upload off. It stops at anything else that is refused, and when the zone is not on the device
+     * any more as it was: nothing is deleted then that the person no longer asks for. [told] hears of each trip that is done, with the
+     * number there are.
      */
     suspend fun cleanZone(
         owner: Owner,
         zone: Zone,
+        told: (looked: Int, total: Int) -> Unit = { _, _ -> },
     ): Cleaned {
         if (Zones.checkedCircle(zone) == null) return Cleaned(0, 0, Cleaned.Stopped.FAILED)
-        val listed = mutableListOf<String>()
+        val server = Cleaning(owner, zone)
+        // Each trip with whether it has been corrected.
+        val listed = linkedMapOf<String, Boolean>()
         var cursor: String? = null
         do {
-            val reply = asking(owner) { api.list(it, null, cursor) } ?: return Cleaned(0, 0, Cleaned.Stopped.SIGN_IN)
-            val body = reply.body
-            if (reply.status != 200 || body == null) return Cleaned(0, 0, stoppedBy(reply))
-            listed += uuids(body.optJSONArray("trips"))
+            val reply = server.read { api.list(it, null, cursor) }
+            val body = reply?.body
+            if (reply?.status != 200 || body == null) return Cleaned(0, 0, server.stoppedBy(reply))
+            trips(body.optJSONArray("trips")).forEach { (uuid, trip) -> listed[uuid] = corrected(trip) }
             cursor = (body.opt("next_cursor") as? String)?.takeIf { it.isNotEmpty() }
         } while (cursor != null)
 
         var looked = 0
         var cleaned = 0
-        for (uuid in listed) {
-            val read = asking(owner) { api.seqTrack(it, uuid) } ?: return Cleaned(looked, cleaned, Cleaned.Stopped.SIGN_IN)
-            // Gone since the list was read.
-            if (read.status == 404) continue
-            if (read.status != 200) return Cleaned(looked, cleaned, stoppedBy(read))
-            looked++
-            val track = trackOf(read.body) ?: return Cleaned(looked - 1, cleaned, Cleaned.Stopped.FAILED)
-            val ranges = Zones.stretchesInside(track, zone, metres) ?: return Cleaned(looked - 1, cleaned, Cleaned.Stopped.FAILED)
-            ranges.chunked(RANGES_PER_REQUEST).forEach { chunk ->
-                val text = chunk.joinToString(",") { "${it.from}-${it.to}" }
-                val reply = asking(owner) { api.deletePoints(it, uuid, text) } ?: return Cleaned(looked, cleaned, Cleaned.Stopped.SIGN_IN)
-                if (reply.status != 200) return Cleaned(looked, cleaned, stoppedBy(reply))
-            }
-            if (ranges.isNotEmpty()) cleaned++
+        told(0, listed.size)
+        for ((uuid, corrected) in listed) {
+            val done = server.clean(uuid, corrected)
+            if (done.stopped != null) return Cleaned(looked, cleaned, done.stopped, listed.size)
+            if (done.cut) cleaned++
+            told(++looked, listed.size)
         }
         return Cleaned(looked, cleaned, null)
+    }
+
+    private class CleanedTrip(
+        val cut: Boolean = false,
+        val stopped: Cleaned.Stopped? = null,
+    )
+
+    /** Whether the server says of [trip] that it was corrected: an `edit_version` is there only then. */
+    private fun corrected(trip: JSONObject?): Boolean = trip != null && !trip.isNull("edit_version")
+
+    /**
+     * One clean and its requests, which can be more than the server takes in a minute. A `429` is waited out as long as it says and
+     * the same request made again. After the first one the reads come one a second, so that a walk that is sent meanwhile has room.
+     * After [WAITS] waits in a row with no other answer the `429` is the answer.
+     */
+    private inner class Cleaning(
+        private val owner: Owner,
+        private val zone: Zone,
+    ) {
+        private var slow = false
+
+        suspend fun clean(
+            uuid: String,
+            corrected: Boolean,
+        ): CleanedTrip {
+            var read = read { if (corrected) api.storedTrack(it, uuid) else api.seqTrack(it, uuid) }
+            // The first correction can come after the list was read.
+            if (!corrected && read?.status == 200 && corrected(read.body?.optJSONObject("trip"))) read = read { api.storedTrack(it, uuid) }
+            // Gone since the list was read, and all that was in the zone with it.
+            if (read?.status == NOT_FOUND) return CleanedTrip()
+            if (read?.status != 200) return CleanedTrip(stopped = stoppedBy(read))
+            val ranges =
+                trackOf(read.body)?.let { Zones.stretchesInside(it, zone, metres) } ?: return CleanedTrip(stopped = Cleaned.Stopped.FAILED)
+            for (chunk in ranges.chunked(RANGES_PER_REQUEST)) {
+                val text = chunk.joinToString(",") { "${it.from}-${it.to}" }
+                val reply = ask { api.deletePoints(it, uuid, text) }
+                if (reply?.status == NOT_FOUND) return CleanedTrip()
+                if (reply?.status != 200) return CleanedTrip(stopped = stoppedBy(reply))
+            }
+            return CleanedTrip(cut = ranges.isNotEmpty())
+        }
+
+        suspend fun read(request: suspend (token: String) -> Reply): Reply? {
+            if (slow) delay(READ_EVERY_MS)
+            return ask(request)
+        }
+
+        private suspend fun ask(request: suspend (token: String) -> Reply): Reply? {
+            repeat(WAITS) {
+                val reply = once(request)
+                if (reply?.status != TOO_MANY) return reply
+                slow = true
+                delay((reply.retryAfterS ?: DEFAULT_RETRY_AFTER_S).coerceAtLeast(1) * 1000)
+            }
+            return once(request)
+        }
+
+        /** Null when it was not made: the account or the zone is not the one any more that the clean was asked for. */
+        private suspend fun once(request: suspend (token: String) -> Reply): Reply? = if (stands()) asking(owner, request) else null
+
+        /** Whether the zone is on the device as it was when the clean began. A name is no part of what it hides. */
+        private suspend fun stands(): Boolean = walks.zones().any { it.copy(name = null) == zone.copy(name = null) }
+
+        suspend fun stoppedBy(reply: Reply?): Cleaned.Stopped =
+            when {
+                reply?.status == TOO_MANY -> Cleaned.Stopped.RATE_LIMITED
+                reply == null && !stands() -> Cleaned.Stopped.CHANGED
+                reply == null || reply.status == 401 -> Cleaned.Stopped.SIGN_IN
+                else -> Cleaned.Stopped.FAILED
+            }
     }
 
     /**
@@ -403,13 +483,6 @@ class Library(
         return Zones.SeqTrack(seq, lat, lon)
     }
 
-    private fun stoppedBy(reply: Reply): Cleaned.Stopped =
-        when (reply.status) {
-            429 -> Cleaned.Stopped.RATE_LIMITED
-            401 -> Cleaned.Stopped.SIGN_IN
-            else -> Cleaned.Stopped.FAILED
-        }
-
     /** A request with [owner]'s token, only while [owner] is signed in: null says it was not made. */
     private suspend fun asking(
         owner: Owner,
@@ -421,6 +494,14 @@ class Library(
 
     companion object {
         private const val NOT_FOUND = 404
+        private const val TOO_MANY = 429
+
+        /** The waits in a row, with nothing but a `429` after each, that a clean goes through before it stops. */
+        private const val WAITS = 5
+        private const val READ_EVERY_MS = 1_000L
+
+        /** For a `429` that does not say how long. */
+        private const val DEFAULT_RETRY_AFTER_S = 60L
 
         /** A guest keeps this many finished trips on the device (decision 9). */
         const val GUEST_LIMIT = 3

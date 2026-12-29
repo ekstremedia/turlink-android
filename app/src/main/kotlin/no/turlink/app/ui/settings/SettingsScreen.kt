@@ -113,7 +113,7 @@ fun SettingsScreen(
                     SettingsPage.ZONES ->
                         ZonesSection(
                             zones = zones,
-                            cleaningId = deviceUi.cleaning,
+                            cleaning = deviceUi.cleaning,
                             signedIn = state is AccountUiState.SignedIn,
                             onAdd = onAddZone,
                             onResize = device::resizeZone,

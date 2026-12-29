@@ -1,6 +1,9 @@
 package no.turlink.app.recording
 
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import no.turlink.app.sync.FakeServer
 import no.turlink.app.sync.Login
@@ -60,6 +63,15 @@ class LibraryTest {
     }
 
     private fun rig(block: suspend Rig.() -> Unit) = runTest { Rig().block() }
+
+    /** Cleans [zone] out of [owner]'s trips, the zone being one of the device's as it is when the button is there. */
+    private suspend fun Rig.clean(
+        zone: Zone,
+        owner: Owner = "a1",
+    ): Cleaned {
+        stores.walks.putZone(zone)
+        return library.cleanZone(owner, zone)
+    }
 
     // The guest ----------------------------------------------------------------------------------------------------------
 
@@ -611,7 +623,7 @@ class LibraryTest {
             server.tracks["t3"] = track(5_000.0, 9_000.0, 5_010.0)
             server.trips["t1"] = FakeServer.Trip("t1", 0)
             server.trips["t3"] = FakeServer.Trip("t3", 0)
-            val result = library.cleanZone("a1", zoneAt(5_000.0))
+            val result = clean(zoneAt(5_000.0))
             assertEquals(Cleaned(trips = 3, cleaned = 2), result)
             assertEquals(listOf("2-3"), server.callsOf("deletePoints").filter { it.uuid == "t1" }.map { it.detail })
             assertEquals(listOf("0-0,2-2"), server.callsOf("deletePoints").filter { it.uuid == "t3" }.map { it.detail })
@@ -631,18 +643,198 @@ class LibraryTest {
             assertEquals(3, stores.queue.length("w1"))
         }
 
+    /** A track that goes north, one place for each of [metres]. */
+    private fun north(vararg metres: Double) =
+        Triple(metres.indices.toList(), metres.map { 60.0 + it / Geodesy.METRES_PER_DEGREE }, metres.map { 10.0 })
+
     @Test
-    fun `cleaning stops at a 429 and at a 401 and says how far it got`() =
+    fun `cleaning stops at a 401 and at an error, and says how far it got`() =
         rig {
             server.listed = listOf("t1", "t2")
-            server.tracks["t1"] = Triple(listOf(0), listOf(60.0), listOf(10.0))
-            server.tracks["t2"] = Triple(listOf(0), listOf(60.0), listOf(10.0))
-            server.fail("seqTrack", Reply(429), times = 1)
-            assertEquals(Cleaned(0, 0, Cleaned.Stopped.RATE_LIMITED), library.cleanZone("a1", zoneAt(0.0)))
-            server.fail("seqTrack", Reply(401))
-            assertEquals(Cleaned(0, 0, Cleaned.Stopped.SIGN_IN), library.cleanZone("a1", zoneAt(0.0)))
+            server.tracks["t1"] = north(9_000.0)
+            server.tracks["t2"] = north(0.0)
             server.fail("list", Reply(500))
-            assertEquals(Cleaned(0, 0, Cleaned.Stopped.FAILED), library.cleanZone("a1", zoneAt(0.0)))
+            assertEquals(Cleaned(0, 0, Cleaned.Stopped.FAILED), clean(zoneAt(0.0)))
+            server.fail("seqTrack", Reply(401))
+            assertEquals(Cleaned(0, 0, Cleaned.Stopped.SIGN_IN, total = 2), clean(zoneAt(0.0)))
+            // The trip whose delete was refused is not one that is done.
+            server.fail("deletePoints", Reply(500))
+            assertEquals(Cleaned(1, 0, Cleaned.Stopped.FAILED, total = 2), clean(zoneAt(0.0)))
+        }
+
+    @Test
+    fun `a corrected trip is cleaned of what was taken out of it and of the old places of moved points`() =
+        rig {
+            server.listed = listOf("edited", "plain")
+            server.summaries["edited"] = org.json.JSONObject("""{"uuid":"edited","edit_version":2}""")
+            // As the trip is shown it never comes near the zone: its start was taken out, and point 3 was moved away.
+            server.tracks["edited"] = Triple(listOf(2, 3), north(9_000.0, 9_100.0).second, listOf(10.0, 10.0))
+            server.storedTracks["edited"] =
+                Triple(listOf(0, 1, 2, 3, 3), north(0.0, 20.0, 9_000.0, 9_100.0, 10.0).second, listOf(10.0, 10.0, 10.0, 10.0, 10.0))
+            server.tracks["plain"] = north(9_000.0)
+            server.trips["edited"] = FakeServer.Trip("edited", 0)
+
+            assertEquals(Cleaned(2, 1), clean(zoneAt(0.0)))
+
+            assertEquals(listOf("0-1,3-3"), server.callsOf("deletePoints").map { it.detail })
+            assertEquals("a plain trip costs no read of its history", listOf("edited"), server.callsOf("storedTrack").map { it.uuid })
+            assertEquals(listOf("plain"), server.callsOf("seqTrack").map { it.uuid })
+        }
+
+    @Test
+    fun `a trip corrected after the list was read is read again with what was taken out`() =
+        rig {
+            server.listed = listOf("t1")
+            server.tracks["t1"] = north(9_000.0)
+            server.editedSince["t1"] = org.json.JSONObject("""{"uuid":"t1","edit_version":1}""")
+            server.storedTracks["t1"] = north(0.0, 9_000.0)
+            server.trips["t1"] = FakeServer.Trip("t1", 0)
+
+            assertEquals(Cleaned(1, 1), clean(zoneAt(0.0)))
+
+            assertEquals(listOf("0-0"), server.callsOf("deletePoints").map { it.detail })
+        }
+
+    /** The account's limit as the server keeps it: [each] ms gives one request back, up to [size], and a refusal says one second. */
+    private class Bucket(
+        private val size: Int,
+        private val each: Long,
+        private val now: () -> Long,
+    ) {
+        private var left = size.toDouble()
+        private var at = now()
+        var refused = 0
+
+        fun take(): Boolean {
+            left = minOf(size.toDouble(), left + (now() - at) / each.toDouble())
+            at = now()
+            if (left < 1) return false.also { refused++ }
+            left--
+            return true
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `an account with more trips than the server's limit is cleaned to the oldest, with the upload free all the while`() =
+        runTest {
+            val rig = Rig()
+            val reads = Bucket(120, 500) { currentTime }
+            val deletes = Bucket(30, 2_000) { currentTime }
+            val limited =
+                object : TripApi by rig.server {
+                    override suspend fun seqTrack(
+                        token: String,
+                        uuid: String,
+                    ): Reply {
+                        delay(50)
+                        return if (reads.take()) rig.server.seqTrack(token, uuid) else Reply(429, retryAfterS = 1)
+                    }
+
+                    override suspend fun deletePoints(
+                        token: String,
+                        uuid: String,
+                        ranges: String,
+                    ): Reply {
+                        delay(50)
+                        val may = reads.take() && deletes.take()
+                        return if (may) rig.server.deletePoints(token, uuid, ranges) else Reply(429, retryAfterS = 2)
+                    }
+                }
+            val library =
+                Library(rig.stores.walks, rig.stores.queue, limited, { rig.login }, exclusive = { error("the upload was held off") })
+            val all = (1..300).map { "t$it" }
+            rig.server.listed = all
+            all.forEach {
+                rig.server.tracks[it] = north(0.0, 9_000.0)
+                rig.server.trips[it] = FakeServer.Trip(it, 0)
+            }
+            val zone = zoneAt(0.0)
+            rig.stores.walks.putZone(zone)
+            val told = mutableListOf<Pair<Int, Int>>()
+
+            val result = library.cleanZone("a1", zone) { looked, total -> told += looked to total }
+
+            assertEquals(Cleaned(300, 300), result)
+            assertEquals(all, rig.server.callsOf("deletePoints").map { it.uuid })
+            assertTrue("the test met no limit", deletes.refused > 0)
+            assertTrue("the walk being uploaded has no room left: ${reads.refused}", reads.refused == 0)
+            assertEquals((0..300).map { it to 300 }, told)
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `a refusal is waited out as long as the server says and the same request made again, five times in a row at most`() =
+        runTest {
+            val rig = Rig()
+            rig.server.listed = listOf("t1", "t2", "t3")
+            listOf("t1", "t2", "t3").forEach { rig.server.tracks[it] = north(9_000.0) }
+            rig.server.fail("list", Reply(429, retryAfterS = 7))
+            rig.server.fail("seqTrack", Reply(429, retryAfterS = 7), times = 5)
+            assertEquals(Cleaned(3, 0), rig.clean(zoneAt(0.0)))
+            assertEquals(listOf("t1", "t1", "t1", "t1", "t1", "t1", "t2", "t3"), rig.server.callsOf("seqTrack").map { it.uuid })
+            // Six waits, and from the first of them on a second before each of the three reads.
+            assertEquals(6 * 7_000L + 3 * 1_000L, currentTime)
+
+            // An answer begins the count anew; six refusals in a row end it, and the wait without a Retry-After is a minute.
+            rig.server.calls.clear()
+            val before = currentTime
+            rig.server.fail("seqTrack", Reply(200, org.json.JSONObject("""{"track":{"seq":[],"lat":[],"lon":[]}}""")))
+            rig.server.fail("seqTrack", Reply(429), times = 6)
+            assertEquals(Cleaned(1, 0, Cleaned.Stopped.RATE_LIMITED, total = 3), rig.clean(zoneAt(0.0)))
+            assertEquals(7, rig.server.callsOf("seqTrack").size)
+            assertEquals(5 * 60_000L, currentTime - before)
+        }
+
+    @Test
+    fun `a zone that is removed or resized while it is cleaned out deletes nothing more`() =
+        rig {
+            val zone = zoneAt(0.0)
+            for (change in listOf<suspend () -> Unit>(
+                { stores.walks.deleteZone(zone.id) },
+                { stores.walks.putZone(zone.copy(radius = 500.0)) },
+            )) {
+                server.calls.clear()
+                server.listed = listOf("t1", "t2")
+                listOf("t1", "t2").forEach {
+                    server.tracks[it] = north(0.0)
+                    server.trips[it] = FakeServer.Trip(it, 0)
+                }
+                server.onCall = { if (it.op == "seqTrack" && it.uuid == "t2") runBlocking { change() } }
+
+                assertEquals(Cleaned(1, 1, Cleaned.Stopped.CHANGED, total = 2), clean(zone))
+
+                assertEquals(listOf("t1"), server.callsOf("deletePoints").map { it.uuid })
+            }
+        }
+
+    @Test
+    fun `a zone that is given a name meanwhile is still the same zone, and a trip that goes meanwhile is no failure`() =
+        rig {
+            val zone = zoneAt(0.0)
+            server.listed = listOf("gone", "going", "t1")
+            listOf("going", "t1").forEach {
+                server.tracks[it] = north(0.0)
+                server.trips[it] = FakeServer.Trip(it, 0)
+            }
+            server.fail("deletePoints", Reply(404))
+            server.onCall = { if (it.uuid == "going") runBlocking { stores.walks.putZone(zone.copy(name = "Hytta")) } }
+
+            assertEquals(Cleaned(3, 1), clean(zone))
+        }
+
+    @Test
+    fun `the account that leaves during the waiting has nothing more deleted`() =
+        rig {
+            server.listed = listOf("t1")
+            server.tracks["t1"] = north(0.0)
+            server.trips["t1"] = FakeServer.Trip("t1", 0)
+            server.fail("deletePoints", Reply(429, retryAfterS = 1))
+            server.onCall = { if (it.op == "deletePoints") login = Login("tok-a2", "a2") }
+
+            assertEquals(Cleaned(0, 0, Cleaned.Stopped.SIGN_IN, total = 1), clean(zoneAt(0.0)))
+
+            assertEquals(1, server.callsOf("deletePoints").size)
         }
 
     @Test
@@ -661,19 +853,19 @@ class LibraryTest {
                 )
             for (json in bad) {
                 server.rawTracks["t1"] = org.json.JSONObject(json)
-                assertEquals(json, Cleaned(0, 0, Cleaned.Stopped.FAILED), library.cleanZone("a1", zoneAt(0.0)))
+                assertEquals(json, Cleaned(0, 0, Cleaned.Stopped.FAILED, total = 1), clean(zoneAt(0.0)))
             }
             // A whole number may be a Long as well as an Int, and a coordinate an Int as well as a Double.
             server.trips["t1"] = FakeServer.Trip("t1", 0)
             server.rawTracks["t1"] = org.json.JSONObject("""{"seq":[0,1],"lat":[60,60.0],"lon":[10,10.0]}""")
-            assertEquals(Cleaned(1, 1), library.cleanZone("a1", zoneAt(0.0)))
+            assertEquals(Cleaned(1, 1), clean(zoneAt(0.0)))
         }
 
     @Test
     fun `cleaning for an account that is not signed in sends nothing`() =
         rig {
             server.listed = listOf("t1")
-            assertEquals(Cleaned(0, 0, Cleaned.Stopped.SIGN_IN), library.cleanZone("a2", zoneAt(0.0)))
+            assertEquals(Cleaned(0, 0, Cleaned.Stopped.SIGN_IN), clean(zoneAt(0.0), "a2"))
             assertEquals(0, server.calls.size)
         }
 

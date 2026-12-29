@@ -157,6 +157,15 @@ sealed interface Note {
         override val key: Long,
     ) : Note
 
+    /** A clean of past trips that stopped before it was through: what was cleaned, how far it came, and [why] when that is not known. */
+    data class CleaningStopped(
+        val done: Cleaned,
+        @StringRes val why: Int?,
+        override val key: Long,
+    ) : Note {
+        override val tag = "map-note-zone-clean-stopped"
+    }
+
     /**
      * Full screen holds this one back until it ends (R38): it neither says that something is wrong nor answers a press. Every other
      * note comes in over full screen.
@@ -166,6 +175,13 @@ sealed interface Note {
 
 /** Which of the permission notes the screen shows (`map-permission-note`). */
 enum class PermissionNote { EXPLAIN, SETTINGS }
+
+/** A hidden zone that is being cleaned out of the trips already uploaded (R21): [looked] trips are done. [total] is null until known. */
+data class CleaningZone(
+    val zone: Long,
+    val looked: Int = 0,
+    val total: Int? = null,
+)
 
 /** A zone being placed (R20): its radius so far, and the zone it replaces when an existing one is moved (none today). */
 data class Placing(
@@ -217,7 +233,7 @@ data class MapUi(
     val note: Note? = null,
     /** A note that waits for full screen to end ([Note.waits]) while another one, which did not wait, has [note]. */
     val held: Note? = null,
-    val cleaning: Long? = null,
+    val cleaning: CleaningZone? = null,
     /** "Log out" was pressed while a walk exists: the leave question (R34) is open. */
     val leaveAsk: Boolean = false,
     /** The permission pane was raised because a walk is waiting to be taken up: Allow then takes it up instead of recording anew. */
@@ -2880,18 +2896,39 @@ class MapScreenModel(
 
     /** "Remove this area from trips already uploaded": the zone never leaves the device, only the numbers of the stretches. */
     fun cleanZone(zone: Zone) {
-        mutableUi.update { it.copy(cleaning = zone.id) }
+        // One at a time: it can take minutes, and two would share what the server takes of requests.
+        if (mutableUi.value.cleaning != null) return
+        mutableUi.update { it.copy(cleaning = CleaningZone(zone.id)) }
         viewModelScope.launch(Dispatchers.IO) {
             val owner = graph.login.current()?.owner
-            val result = if (owner == null) null else graph.library.cleanZone(owner, zone)
-            mutableUi.update { it.copy(cleaning = null) }
-            when {
-                result == null || result.stopped == Cleaned.Stopped.SIGN_IN ->
-                    say(R.string.map_error_sign_in_again, tag = "map-note-sign-in-again")
-                result.stopped == Cleaned.Stopped.RATE_LIMITED -> say(R.string.map_error_rate_limited, tag = "map-note-rate-limited")
-                result.stopped == Cleaned.Stopped.FAILED -> say(R.string.map_error_server, tag = "map-note-server-error")
-                else -> sayPlural(R.plurals.map_zone_clean_done, result.cleaned, "map-note-zone-cleaned")
+            val result =
+                try {
+                    owner?.let { by ->
+                        graph.library.cleanZone(by, zone) { looked, total ->
+                            mutableUi.update { it.copy(cleaning = CleaningZone(zone.id, looked, total)) }
+                        }
+                    }
+                } finally {
+                    mutableUi.update { it.copy(cleaning = null) }
+                }
+            sayCleaned(result ?: Cleaned(0, 0, Cleaned.Stopped.SIGN_IN))
+        }
+    }
+
+    /** Only a clean that got through says no more than what was cleaned: one that stopped says how far it came, and why. */
+    private fun sayCleaned(result: Cleaned) {
+        val (why, tag) =
+            when (result.stopped) {
+                null -> return sayPlural(R.plurals.map_zone_clean_done, result.cleaned, "map-note-zone-cleaned")
+                Cleaned.Stopped.SIGN_IN -> R.string.map_error_sign_in_again to "map-note-sign-in-again"
+                Cleaned.Stopped.RATE_LIMITED -> R.string.map_error_rate_limited to "map-note-rate-limited"
+                Cleaned.Stopped.FAILED -> R.string.map_error_server to "map-note-server-error"
+                // The person removed or resized the zone, and knows.
+                Cleaned.Stopped.CHANGED -> null to ""
             }
+        when {
+            result.total > 0 -> post(Note.CleaningStopped(result, why, nextKey()))
+            why != null -> say(why, tag = tag)
         }
     }
 

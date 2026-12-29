@@ -40,6 +40,7 @@ import no.turlink.app.follow.Whereabouts
 import no.turlink.app.map.Fit
 import no.turlink.app.map.FitTarget
 import no.turlink.app.map.LocateMode
+import no.turlink.app.recording.Cleaned
 import no.turlink.app.recording.FakeFeed
 import no.turlink.app.recording.LatLon
 import no.turlink.app.recording.MapLayer
@@ -62,6 +63,7 @@ import no.turlink.app.recording.fixAt
 import no.turlink.app.recording.service.Position
 import no.turlink.app.recording.service.RecordingHost
 import no.turlink.app.recording.service.RecordingService
+import no.turlink.app.recording.zoneAt
 import no.turlink.app.social.Badges
 import no.turlink.app.social.FakeSocialApi
 import no.turlink.app.social.SocialApi
@@ -584,6 +586,35 @@ class MapScreenModelTest {
     }
 
     /** R20: the circle on the screen is the zone only for a map seen straight from above. */
+    @Test
+    fun `a zone cleaned out of past trips tells how far it is, and never that it is done when it stopped`() {
+        val server = FakeServer()
+        server.listed = listOf("t1", "t2")
+        listOf("t1", "t2").forEach { server.tracks[it] = Triple(listOf(0), listOf(60.0), listOf(10.0)) }
+        server.trips["t1"] = FakeServer.Trip("t1", 0)
+        server.trips["t2"] = FakeServer.Trip("t2", 0)
+        val zone = zoneAt(0.0)
+        runBlocking { stores.walks.putZone(zone) }
+        stored = Login("synthetic-token", mariOwner)
+        val mari = restarted(server = server)
+        val seen = CopyOnWriteArrayList<CleaningZone?>()
+        server.onCall = { if (it.op in setOf("list", "seqTrack", "deletePoints")) seen += mari.ui.value.cleaning }
+
+        server.fail("deletePoints", Reply(500))
+        mari.cleanZone(zone)
+        val stopped = eventually { mari.ui.value.note as? Note.CleaningStopped }
+        assertEquals(Cleaned(0, 0, Cleaned.Stopped.FAILED, total = 2), stopped.done)
+        assertEquals(R.string.map_error_server, stopped.why)
+        assertNull("it can be pressed again", mari.ui.value.cleaning)
+
+        seen.clear()
+        mari.cleanZone(zone)
+        eventually { (mari.ui.value.note as? Note.Plural)?.takeIf { it.tag == "map-note-zone-cleaned" && it.count == 2 } }
+        // The list, then each trip and its delete.
+        val at = listOf(CleaningZone(1), CleaningZone(1, 0, 2), CleaningZone(1, 0, 2), CleaningZone(1, 1, 2), CleaningZone(1, 1, 2))
+        assertEquals(at, seen.toList())
+    }
+
     @Test
     fun `placing a hidden zone lays the map flat, with a position and without one`() {
         withCompass()
