@@ -20,6 +20,15 @@ class MemoryStores {
         if (failing) error("disk full")
     }
 
+    /** What a process that ends now leaves on the disk: the walks and the discards, for the process after it. */
+    fun leftOnDisk(): MemoryStores =
+        MemoryStores().also { next ->
+            next.walkRows += walkRows
+            queues.forEach { (uuid, entries) -> next.queues[uuid] = entries.toMutableList() }
+            originalRows.forEach { (uuid, rows) -> next.originalRows[uuid] = rows.toMutableMap() }
+            next.discardRows += discardRows
+        }
+
     val walks: WalkStore =
         object : WalkStore {
             override suspend fun walks(owner: Owner) =

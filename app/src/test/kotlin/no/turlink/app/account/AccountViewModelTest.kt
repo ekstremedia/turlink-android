@@ -1407,6 +1407,46 @@ class AccountViewModelTest {
             assertNull(store.stored)
             // Locked to the account, not erased (R23).
             assertEquals(0, local.accountDataErased)
+            assertEquals("what it was in the middle of goes on", MARI.id, store.ended)
+        }
+
+    @Test
+    fun `whose login ended is known after any plain 401, until the next account logs in`() =
+        runTest(dispatcher) {
+            val viewModel = signedIn()
+            api.tokens.clear()
+
+            viewModel.loadPasskeys()
+            advanceUntilIdle()
+
+            assertEquals(AccountUiState.SignedOut(message = AccountMessage.SessionExpired), viewModel.state.value)
+            assertEquals(MARI.id, store.ended)
+
+            signInAsOla(viewModel)
+            assertNull(store.ended)
+        }
+
+    @Test
+    fun `nobody is left behind by a log out, not even when the login ends while it sends, nor by a deleted account`() =
+        runTest(dispatcher) {
+            lateinit var leaving: AccountViewModel
+            leaving =
+                signedInSending {
+                    leaving.uploadRefused(mari)
+                    delay(1)
+                    assertEquals(MARI.id, store.ended)
+                }
+            leaving.signOut()
+            advanceUntilIdle()
+            assertTrue(leaving.state.value is AccountUiState.SignedOut)
+            assertNull(store.stored)
+            assertNull(store.ended)
+
+            val deleted = signedIn()
+            deleted.uploadSawAccountDeleted(mari)
+            advanceUntilIdle()
+            assertNull(store.stored)
+            assertNull(store.ended)
         }
 
     @Test

@@ -1,5 +1,7 @@
 package no.turlink.app.recording
 
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import no.turlink.app.sync.Login
 import no.turlink.app.sync.LoginSource
 import no.turlink.app.sync.Reply
@@ -124,19 +126,43 @@ class Library(
      * when the server may hold the trip (its `PUT` was sent, answered or not) and the person is signed in as its owner, a delete is
      * written down for the upload to send until the server answers. No round of the upload runs meanwhile.
      *
+     * A round can hold this up for as long as a request may take. The wish is therefore on the disk before the wait
+     * ([markDiscarded]), and the wait is not given up with the screen that asked. A process that ends first leaves the walk
+     * to [finishDiscards].
+     *
      * A running walk is not deleted here (it is the recorder's). Says whether anything was done.
      */
     suspend fun discard(
         uuid: String,
         signedInAs: Owner?,
     ): Boolean =
-        held {
-            val walk = walks.walk(uuid) ?: return@held false
-            if (walk.running) return@held false
-            // The delete is written down and the walk goes in one step, read as it is now (the upload is held off).
-            walks.discardWalk(uuid, signedInAs)
-            true
+        withContext(NonCancellable) {
+            markDiscarded(uuid)
+            held {
+                val walk = walks.walk(uuid) ?: return@held false
+                if (walk.running) return@held false
+                // The delete is written down and the walk goes in one step, read as it is now (the upload is held off).
+                walks.discardWalk(uuid, signedInAs)
+                true
+            }
         }
+
+    /** Writes down that the person deleted the finished walk [uuid]. Says whether it is here. */
+    suspend fun markDiscarded(uuid: String): Boolean {
+        if (walks.walk(uuid)?.running != false) return false
+        return walks.updateWalk(uuid) { it.copy(failed = UploadFailure.DISCARDED) } != null
+    }
+
+    /** Does the deletes that an ended process left undone, and gives the walks that went. */
+    suspend fun finishDiscards(): List<Walk> {
+        if (walks.allWalks().none { it.failed == UploadFailure.DISCARDED }) return emptyList()
+        return held {
+            walks
+                .allWalks()
+                .filter { it.failed == UploadFailure.DISCARDED && !it.running }
+                .onEach { walks.discardWalk(it.uuid, it.owner) }
+        }
+    }
 
     /**
      * Discard of the walk being recorded (the web's controller.ts: the marker first, then the walk, both with the upload held

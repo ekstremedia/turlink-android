@@ -250,6 +250,9 @@ class LiveSharing(
     private var shownWalk: Walk? = null
     private var earlierWalks: List<Walk> = emptyList()
 
+    /** Nobody was signed in as they were read. */
+    private var signedOut = false
+
     /** The token a `401` refused: no Stop is tried with it again, nor is one work for the system until there is another. */
     @Volatile
     private var refusedToken: String? = null
@@ -265,6 +268,8 @@ class LiveSharing(
     fun holdsStop(uuid: String): Boolean = held.containsKey(uuid)
 
     private fun seen(uuid: String): Seen = synchronized(seen) { seen.getOrPut(uuid) { Seen(deps.elapsed() + 2 * LEASE_MS) } }
+
+    private fun leaseKnown(uuid: String): Boolean = synchronized(seen) { uuid in seen }
 
     private fun forget(uuid: String) {
         synchronized(seen) { seen.remove(uuid) }
@@ -385,12 +390,22 @@ class LiveSharing(
 
     private suspend fun publish() {
         publishing.withLock {
-            val owner = login()?.owner
+            val login = login()
+            signedOut = login == null
+            val owner = login?.owner ?: deps.login.ended()
             // Drop the previous account's bearer code before any fallible read of the new one's walks.
             if (shown != null && shown?.second != owner) show(null, emptyList())
-            val walks = owner?.let { walksOf(it) }.orEmpty()
+            // Nobody hands out the link of an account that is not signed in.
+            if (login == null) synchronized(seen) { seen.values.forEach { it.link = null } }
+            // With the login gone the walk goes on, and can be shared no more: it is here for as long as there is something to tell. Of
+            // one that is over that is the lease, where this process knows it: a later one has nothing to say of it, and no Stop to send.
+            val walks =
+                owner
+                    ?.let { walksOf(it) }
+                    .orEmpty()
+                    .filter { login != null || it.running || leaseKnown(it.uuid) }
             val walk =
-                walks.firstOrNull { it.running }
+                walks.firstOrNull { it.running && (login != null || it.live?.ended != null) }
                     ?: walks.firstOrNull { it.live?.share != null && phaseOf(it) != SharePhase.OFF }
             show(walk, walks)
         }
@@ -483,8 +498,9 @@ class LiveSharing(
         val live = walk.live ?: return SharePhase.OFF
         val share = live.share ?: return SharePhase.OFF
         val seen = seen(walk.uuid)
-        // A choice that was never answered has no known start: only the server's own word ends it.
-        if (!share.pending && deps.elapsed() >= seen.lapsesAt) return SharePhase.OFF
+        // A choice that was never answered has no known start: only the server's own word ends it, which nobody asks for once the login
+        // is gone. The lease that was counted from the question is then all there is to go by.
+        if ((!share.pending || signedOut) && deps.elapsed() >= seen.lapsesAt) return SharePhase.OFF
         return when {
             live.stop -> SharePhase.STOPPING
             share.pending -> SharePhase.STARTING
@@ -506,7 +522,7 @@ class LiveSharing(
     /** The person has seen why it stopped. */
     suspend fun dismiss() {
         guarded {
-            val owner = login()?.owner ?: return@guarded
+            val owner = login()?.owner ?: deps.login.ended() ?: return@guarded
             walksOf(owner).filter { it.live?.ended != null }.forEach { walk ->
                 held[walk.uuid]?.why = null
                 write(walk.uuid) { it.copy(ended = null) }
@@ -540,13 +556,24 @@ class LiveSharing(
      */
     suspend fun beat() {
         guarded {
-            val owner = login()?.owner ?: return@guarded
+            val owner = login()?.owner ?: return@guarded signInEnded()
             if (held.isNotEmpty() || walksOf(owner).any { it.live?.share != null }) {
                 // Read again under the lock: the account may have changed while this waited for it.
                 uploader.exclusive { login()?.let { maintain(it) } }
             }
         }
         refresh()
+    }
+
+    /**
+     * The login ended by itself during a walk that is shared: nothing renews it, so friends lose it when the lease runs out, and the
+     * person is to be told. The Stop is written down and goes with the account's next login; it is no work for the system until then.
+     */
+    private suspend fun signInEnded() {
+        val owner = deps.login.ended() ?: return
+        for (walk in walksOf(owner).filter { it.running && it.live?.share != null && !it.live.stop }) {
+            write(walk.uuid, stopped(holdFor(walk.uuid, owner, LiveEnd.FAILED)))
+        }
     }
 
     /** A friend was removed or blocked here, or the list moved: the audience is asked about at once. */

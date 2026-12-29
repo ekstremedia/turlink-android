@@ -34,6 +34,8 @@ class UploadWorker(
     override suspend fun doWork(): Result {
         val graph = RecordingGraph.get(applicationContext)
         val uploader = graph.uploader
+        // A trip whose delete the last process did not live to do goes first, so that this round tells the server.
+        graph.finishDiscards()
         uploader.tick()
         // Another round (the service's) may have held the lock and finished meanwhile: ask the state, not the round.
         val owed = uploader.state.value.status == SyncState.Status.WAITING || graph.sharing.owesStop()

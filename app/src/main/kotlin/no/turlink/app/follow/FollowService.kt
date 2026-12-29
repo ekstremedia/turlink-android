@@ -148,17 +148,23 @@ class FollowService : Service() {
         }
     }
 
-    private suspend fun owner(): Owner =
-        RecordingGraph
-            .get(this)
-            .login
-            .current()
-            ?.owner ?: Owners.GUEST
+    /**
+     * Whose route is followed: the signed-in account's or, with nobody signed in, the guest's. Where the guest follows none it is that
+     * of the account whose login ended by itself on the way, as with a walk ([no.turlink.app.recording.runningWalk]).
+     */
+    private suspend fun owner(): Owner {
+        val graph = RecordingGraph.get(this)
+        graph.login.current()?.let { return it.owner }
+        val ended = graph.login.ended() ?: return Owners.GUEST
+        return if (graph.tripsCache.followed(Owners.GUEST) == null && graph.tripsCache.followed(ended) != null) ended else Owners.GUEST
+    }
 
     /** The route is no longer "the followed": a service started again by the system must not take it up. A closed database is a no-op. */
     private suspend fun clearFlag() {
-        val owners = setOfNotNull(following, owner())
-        runCatching { owners.forEach { RecordingGraph.get(this).tripsCache.stopFollowing(it) } }
+        runCatching {
+            val graph = RecordingGraph.get(this)
+            setOfNotNull(following, owner(), graph.login.ended()).forEach { graph.tripsCache.stopFollowing(it) }
+        }
     }
 
     /** Whose route is followed: another account may have logged in since. */
@@ -169,6 +175,7 @@ class FollowService : Service() {
         val graph = RecordingGraph.get(this)
         val owner = owner()
         following = owner
+        FollowHost.owner = owner
         val session = FollowSession.resume(graph.tripsCache, owner, graph.io)
         if (session == null) {
             // A flagged route that cannot be followed is a failure the person is told of; no flag at all is a Stop that came first.

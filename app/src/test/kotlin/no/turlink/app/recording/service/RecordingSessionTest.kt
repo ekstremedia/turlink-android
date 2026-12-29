@@ -1,5 +1,6 @@
 package no.turlink.app.recording.service
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -34,7 +35,7 @@ class RecordingSessionTest {
         var inFront = false
         val shown = mutableListOf<NotificationKind>()
         val cancelled = mutableListOf<NotificationKind>()
-        var stillHeld = 0
+        var stillStops = 0
 
         override suspend fun flushUpload() {
             flushes++
@@ -44,13 +45,16 @@ class RecordingSessionTest {
             schedules++
         }
 
+        /** What a Discard waits for: nothing, until a test keeps the upload busy. */
+        var beforeDiscard: suspend () -> Unit = {}
+
         override suspend fun discardRecording() {
             discards++
+            beforeDiscard()
         }
 
-        override suspend fun holdUpload(block: suspend () -> Unit) {
-            stillHeld++
-            block()
+        override suspend fun stopWhereStill() {
+            stillStops++
         }
 
         override fun showPrompt(kind: NotificationKind) {
@@ -248,6 +252,45 @@ class RecordingSessionTest {
 
             life.session.command(NotifyAction.CONTINUE)
             assertEquals(Phase.RECORDING, life.recorder.state.value.phase)
+            life.scope.cancel()
+        }
+
+    @Test
+    fun `Continue from the notification does not wait for a Discard that waits for the upload`() =
+        runTest {
+            val life = Life(this, MemoryStores(), TestClock())
+            val release = CompletableDeferred<Unit>()
+            life.ports.beforeDiscard = {
+                life.recorder.askDiscard()
+                release.await()
+            }
+            life.session.begin(restore = false)
+            life.feed.deliver(fixAt(0))
+            runCurrent()
+
+            // Stop on a walk of one fix throws it away.
+            launch { life.session.command(NotifyAction.STOP) }
+            runCurrent()
+            assertEquals(Phase.PAUSED, life.recorder.state.value.phase)
+            launch { life.session.command(NotifyAction.CONTINUE) }
+            runCurrent()
+
+            assertEquals(Phase.RECORDING, life.recorder.state.value.phase)
+            release.complete(Unit)
+            runCurrent()
+            life.scope.cancel()
+        }
+
+    @Test
+    fun `Stop on Still recording ends the walk through the graph, which closes the question first`() =
+        runTest {
+            val life = Life(this, MemoryStores(), TestClock())
+            life.session.begin(restore = false)
+
+            life.session.command(NotifyAction.STILL_STOP)
+
+            assertEquals(1, life.ports.stillStops)
+            assertEquals(1, life.ports.schedules)
             life.scope.cancel()
         }
 

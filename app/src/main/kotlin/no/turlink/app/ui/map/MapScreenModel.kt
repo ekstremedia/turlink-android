@@ -11,6 +11,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -77,6 +78,7 @@ import no.turlink.app.recording.Walk
 import no.turlink.app.recording.Zone
 import no.turlink.app.recording.Zones
 import no.turlink.app.recording.owesServer
+import no.turlink.app.recording.runningWalk
 import no.turlink.app.recording.service.Position
 import no.turlink.app.recording.service.RecordingHost
 import no.turlink.app.recording.service.RecordingResume
@@ -414,6 +416,7 @@ class MapScreenModel(
                 seen = ::sharedSeen,
                 visibility = ::visibilityNow,
                 current = { login(graph) },
+                leaving = { leaving },
             ),
             viewModelScope,
         )
@@ -1093,6 +1096,13 @@ class MapScreenModel(
         viewModelScope.launch {
             RecordingGraph.syncEvents.collect(::onSync)
         }
+        // A trip that was deleted as the last process ended is still here: it goes now, and the server is told. It is told of one that only
+        // the account holds too, for which that process may not have come to ask for a round.
+        viewModelScope.launch(Dispatchers.IO) {
+            val went = runCatching { graph.finishDiscards() }.getOrDefault(emptyList()).isNotEmpty()
+            if (went || runCatching { graph.hasDiscards() }.getOrDefault(false)) graph.scheduleUpload(app)
+            if (went) refresh()
+        }
         // Stop in the follow's notification is the person's, as in the bar; the app's own endings of a follow are not told here.
         viewModelScope.launch { FollowHost.personStops.collect { dropLinkWalk() } }
         // Recheck held cells, route starts and both Yr links when a zone changes (R46).
@@ -1367,7 +1377,7 @@ class MapScreenModel(
             empty(mapCovered)
             // A read that is started from here on is of the new owner, never of the one who left.
             mutableOwner.value = now
-            browse.reset()
+            browse.belongTo(now)
             mutableTrips.value = emptyList()
             mutableBadges.value = Badges()
             // What was being read for the one before is dropped, so the new owner's is read here: the map may not come in front.
@@ -1881,16 +1891,18 @@ class MapScreenModel(
         mutableOwner.value = owner
         choicesOf = null
         // Another account: nothing of the old one's trips stays on the screen, no answer on its way may write, and what the device kept
-        // for the new one is shown at once (D31).
-        browse.reset()
+        // for the new one is shown at once (D31). The route that this owner follows already goes on.
+        browse.belongTo(owner)
         rereads.update { it + 1 }
         // The old account's counts are not the new one's.
         mutableBadges.value = Badges()
         refreshBadges()
         viewModelScope.launch { browse.activate() }
         viewModelScope.launch {
-            // A walk locked to another account is not this person's: the recording stops (R23).
-            if (recorder.value.phase != Phase.IDLE && RecordingHost.recorder.value?.stopIfNotOf(owner) == true) {
+            // A walk locked to another account is not this person's: the recording stops (R23). A login that ended elsewhere is no
+            // reason to stop one: it goes on, and is sent after the next login. Log out has ended it itself.
+            val another = owner != Owners.GUEST && recorder.value.phase != Phase.IDLE
+            if (another && RecordingHost.recorder.value?.stopIfNotOf(owner) == true) {
                 say(R.string.map_note_account_changed, tag = "map-note-account-changed")
             }
             refresh()
@@ -1950,7 +1962,7 @@ class MapScreenModel(
             readAndShow(
                 read = { g ->
                     val owner = login(g)?.owner ?: Owners.GUEST
-                    runCatching { g.walks.walks(owner).any { it.running } }.getOrDefault(false)
+                    runCatching { g.walks.runningWalk(owner, g.login.ended()) != null }.getOrDefault(false)
                 },
             ) { running ->
                 when (restoreGate.decide(RecordingService.mayRecord(app), RecordingHost.recorder.value != null, running)) {
@@ -2004,8 +2016,9 @@ class MapScreenModel(
         }
 
     /**
-     * Block new recordings while sign-out drains the queue (up to ten seconds, R23). This also covers Record actions
-     * still waiting for a response to the hidden zone prompt.
+     * Block new recordings and new routes to follow while sign-out drains the queue (up to ten seconds, R23): both would be left going
+     * for an account that is gone. This also covers Record actions still waiting for a response to the hidden zone prompt, and a
+     * route that is still being read ([AndroidTripsDeps]).
      */
     @Volatile
     private var leaving = false
@@ -2160,14 +2173,22 @@ class MapScreenModel(
             }
             withContext(Dispatchers.IO) { graph.scheduleUpload(app) }
             refresh()
-            if (saved != null && saved.owner == mutableOwner.value) {
-                val signedIn = mutableOwner.value != Owners.GUEST
+            saySaved(saved)
+        }
+    }
+
+    /** What became of a walk that ended. One whose login ended meanwhile is in no list until the person logs in again. */
+    private fun saySaved(saved: Walk?) {
+        val owner = mutableOwner.value
+        when {
+            saved == null -> Unit
+            saved.owner == owner ->
                 say(
-                    if (signedIn) R.string.map_record_saved else R.string.map_record_saved_local,
+                    if (owner != Owners.GUEST) R.string.map_record_saved else R.string.map_record_saved_local,
                     listOf(tripTitle(saved, AppLocale.words(app))),
                     "map-note-saved",
                 )
-            }
+            owner == Owners.GUEST -> say(R.string.map_error_sign_in_again, tag = "map-note-sign-in-again")
         }
     }
 
@@ -2176,11 +2197,13 @@ class MapScreenModel(
     fun discard() {
         mutableUi.update { it.copy(discardAsk = false, finish = false) }
         // A walk the server already holds is deleted there when the net is back: the note says so (R24's sibling, not R24).
-        val queued = recorder.value.walk?.let { owesServer(it, mutableOwner.value) } == true
+        val queued = recorder.value.walk?.let { owesServer(it, mutableOwner.value.takeIf { by -> by != Owners.GUEST } ?: it.owner) } == true
         viewModelScope.launch(Dispatchers.IO) {
-            graph.discardRecording()
+            val dropped = graph.discardRecording()
             graph.scheduleUpload(app)
             refresh()
+            // Saved, or gone, while the discard waited for the upload: there was nothing to throw away.
+            if (!dropped) return@launch
             if (queued) {
                 say(R.string.map_note_discard_waiting, tag = "map-note-discard-waiting")
             } else {
@@ -2191,9 +2214,18 @@ class MapScreenModel(
 
     fun stillStop() {
         viewModelScope.launch(Dispatchers.IO) {
-            val recorder = RecordingHost.recorder.value ?: return@launch
-            graph.uploader.exclusive { recorder.stillStop() }
+            val saved =
+                try {
+                    graph.stopWhereStill()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    // The end could not be written (storage full): the walk goes on, and the question is open again.
+                    return@launch say(R.string.map_error_storage, tag = "map-note-storage")
+                }
             graph.scheduleUpload(app)
+            refresh()
+            saySaved(saved)
         }
     }
 
@@ -2254,7 +2286,8 @@ class MapScreenModel(
         if (mutableUi.value.savedWalk?.uuid == trip.uuid) dropTrimOffer()
         mutableUi.update { it.copy(deleteAsk = null) }
         // On the main thread, as every other change of the trips' model (D35): `AndroidTripsDeps.deleteSaved` moves to the disk itself.
-        viewModelScope.launch { browse.remove(trip.uuid) }
+        // Not given up with the screen: the delete can wait for a request of the upload, and the kept copies go after it.
+        viewModelScope.launch { withContext(NonCancellable) { browse.remove(trip.uuid) } }
     }
 
     fun askRename(trip: TripAsk?) = mutableUi.update { it.copy(renameAsk = trip) }

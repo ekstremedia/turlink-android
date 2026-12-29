@@ -105,10 +105,11 @@ data class QueueEntry(
 )
 
 /**
- * Why the upload leaves a walk alone: [REJECTED] (the server will not take the trip: the screen says so) or [GONE] (the
- * server deleted it: the list of trips takes it away from this device once nothing of it is unsent, R24).
+ * Why the upload leaves a walk alone: [REJECTED] (the server will not take the trip: the screen says so), [GONE] (the
+ * server deleted it: the list of trips takes it away from this device once nothing of it is unsent, R24) or [DISCARDED] (the
+ * person deleted it, and it goes as soon as the round that may be sending it is over, [Library.discard]).
  */
-enum class UploadFailure { REJECTED, GONE }
+enum class UploadFailure { REJECTED, GONE, DISCARDED }
 
 /** A stretch of `seq` to delete on the server, both ends included (`DELETE trips/{uuid}/points?ranges=`). */
 data class SeqRange(
@@ -194,6 +195,19 @@ data class Walk(
 
     /** The running time at [now] (R13, R36): what was counted before the clock last started, and the time since. */
     fun runningMs(now: Long): Long = runMs + (clockFromMs?.let { maxOf(0, now - it) } ?: 0)
+
+    /** The walk ended at [at]: the running time is counted up to there, and no clock goes on after it. */
+    fun over(at: Long): Walk =
+        copy(
+            running = false,
+            endedAtMs = at,
+            runMs = runningMs(at),
+            clockFromMs = null,
+            pausedAtMs = null,
+            pauseReminded = false,
+            // The secret goes with the walk's end, and a sharing that stands is to be stopped (D72), in this very write.
+            live = live?.walkOver(),
+        )
 }
 
 /**

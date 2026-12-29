@@ -1,9 +1,20 @@
 package no.turlink.app.sync
 
 import no.turlink.app.recording.Fix
+import no.turlink.app.recording.Owner
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.CopyOnWriteArrayList
+
+/** The login of a test that changes on the way: the one [now], and with none the account whose login [ended] by itself. */
+fun loginOf(
+    now: () -> Login?,
+    ended: () -> Owner?,
+) = object : LoginSource {
+    override suspend fun current() = now()
+
+    override suspend fun ended() = ended()
+}
 
 /**
  * A stand-in for the trip routes of `docs/app-api.md` that behaves as the server does where it matters to the upload: a trip has a

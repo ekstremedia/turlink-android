@@ -13,7 +13,11 @@
 - **How it was checked** — `LiveSharingTest`, `HttpTripApiTest`, `WalkStoreContractTest`, `LiveSharingViewsTest`, `LinkActionsTest` and `.maestro/live-sharing.yaml`. Check screen-off lease renewal and battery use on hardware.
 
 <details>
-<summary>IDs and keys · API routes</summary>
+<summary>IDs and keys · API routes · behavior</summary>
+
+When the login ends elsewhere, the walk goes on and nothing renews its sharing. Say that it is being stopped until the
+lease has run out by its margin, and then that it ended, in the app and with `map.notify.share_ended.*`. The Stop is
+sent at the account's next sign-in.
 
 **Controls** — `map-live-share`, `map-live-stop`, `live-audience`, `live-way`, `live-way-link`, `live-way-friends`,
 `live-all`, `live-online`, `live-friend-{id}`, `live-confirm`, `live-stop`, `map-live-note`, `map-live-note-close`,

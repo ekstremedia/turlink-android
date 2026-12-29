@@ -121,6 +121,9 @@ interface TripsDeps {
 
     fun stopFollowing()
 
+    /** The route that is followed now and whose it is, or null: the service outlives the screen and its model. */
+    fun following(): Following? = null
+
     /** A trip was renamed: the bar of a route being followed says the new name too. */
     fun followRenamed(
         uuid: String,
@@ -136,6 +139,12 @@ interface TripsDeps {
         reply: Reply,
     ) = Unit
 }
+
+/** A route being followed: its uuid on the device, and the account or guest who follows it. */
+data class Following(
+    val uuid: String,
+    val owner: Owner,
+)
 
 enum class HeatStatus { OFF, LOADING, READY, TOO_WIDE, FAILED }
 
@@ -1389,7 +1398,19 @@ class TripsModel(
     /** The device's own trips changed (a walk ended, a trip was deleted): the lines drawn from them are read again. */
     fun invalidateDevice() = deviceLines.clear()
 
-    /** The account changed (or went): nothing of the old one stays, and no answer on its way may write. */
+    /**
+     * The trips are [owner]'s from now on: nothing held of another stays, and no answer on its way may write. The route that is
+     * followed goes on where it is [owner]'s own, which it is each time the app is opened again while the service follows it, and
+     * where a login ended elsewhere: that is no reason to stop on the way (R23). Log out ends the route itself.
+     */
+    fun belongTo(owner: Owner) {
+        val going = deps.following()?.takeIf { owner == Owners.GUEST || it.owner == owner } ?: return reset()
+        forget()
+        followingUuid = going.uuid
+        followingOwner = going.owner
+    }
+
+    /** The device was erased or everything is read anew: nothing stays, the route that is followed included. */
     fun reset() {
         stopFollow()
         forget()

@@ -2,14 +2,19 @@ package no.turlink.app.ui.map
 
 import android.app.Application
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.Configuration
+import androidx.work.WorkManager
+import androidx.work.testing.WorkManagerTestInitHelper
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import no.turlink.app.recording.DeviceSettings
 import no.turlink.app.recording.Fix
 import no.turlink.app.recording.MemorySettingsStore
@@ -20,12 +25,15 @@ import no.turlink.app.recording.Owner
 import no.turlink.app.recording.Owners
 import no.turlink.app.recording.RecordingGraph
 import no.turlink.app.recording.TestClock
+import no.turlink.app.recording.UploadFailure
 import no.turlink.app.recording.Walk
 import no.turlink.app.sync.FakeServer
+import no.turlink.app.sync.Login
 import no.turlink.app.trips.TripsModel
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -48,6 +56,8 @@ class AndroidTripsDepsTest {
     @Before
     fun setUp() = install(stores.originals)
 
+    private var login: Login? = null
+
     private fun install(originals: OriginalsStore) {
         RecordingGraph.install(
             RecordingGraph(
@@ -55,7 +65,7 @@ class AndroidTripsDepsTest {
                 queue = stores.queue,
                 originals = originals,
                 settings = MemorySettingsStore(),
-                login = { null },
+                login = { login },
                 api = FakeServer(),
                 clock = TestClock(),
                 io = Dispatchers.Unconfined,
@@ -149,5 +159,71 @@ class AndroidTripsDepsTest {
             assertTrue(view.lines.isEmpty())
             assertTrue(view.markers.isEmpty())
             assertFalse(view.owners.contains("hidden"))
+        }
+
+    /** Runs [check] while a delete of [uuid] waits for the upload, as it does for a request on a dead connection. */
+    private fun whileDeleting(
+        uuid: String,
+        check: suspend () -> Unit,
+    ) = runBlocking {
+        WorkManagerTestInitHelper.initializeTestWorkManager(app, Configuration.Builder().build())
+        login = Login("synthetic-token", "a1")
+        val release = CompletableDeferred<Unit>()
+        val held = CompletableDeferred<Unit>()
+        launch(Dispatchers.IO) {
+            RecordingGraph.current()!!.uploader.exclusive {
+                held.complete(Unit)
+                release.await()
+            }
+        }
+        held.await()
+        val deleting = launch(Dispatchers.IO) { deps.deleteSaved(uuid) }
+        try {
+            check()
+        } finally {
+            release.complete(Unit)
+        }
+        deleting.join()
+    }
+
+    private suspend fun soon(condition: suspend () -> Boolean) = withTimeoutOrNull(2_000) { while (!condition()) delay(10) } != null
+
+    private fun rounds() =
+        WorkManager
+            .getInstance(app)
+            .getWorkInfosForUniqueWork("turlink-upload-any")
+            .get()
+            .size
+
+    @Test
+    fun `a trip that only the account holds is written down as deleted before the wait, and a round is asked for`() {
+        whileDeleting("elsewhere") {
+            assertTrue("on the disk, should the process end now", soon { stores.walks.pendingDiscards("a1") == listOf("elsewhere") })
+            assertTrue("the system finishes it", soon { rounds() == 1 })
+        }
+        assertEquals(listOf("elsewhere"), runBlocking { stores.walks.pendingDiscards("a1") })
+    }
+
+    @Test
+    fun `a trip that is on the device too is told to the server once, when the upload lets it go`() {
+        runBlocking {
+            stores.walks.putWalk(Walk(uuid = "w", owner = "a1", startedAtMs = 5_000, running = false, endedAtMs = 6_000, putSent = true))
+        }
+        whileDeleting("w") {
+            assertTrue(soon { stores.walks.walk("w")?.failed == UploadFailure.DISCARDED })
+            assertEquals("not before the round that may be sending it is over", emptyList<String>(), stores.walks.pendingDiscards("a1"))
+        }
+        runBlocking {
+            assertNull(stores.walks.walk("w"))
+            assertEquals(listOf("w"), stores.walks.pendingDiscards("a1"))
+        }
+    }
+
+    @Test
+    fun `a guest's delete of a trip that is not here is nobody's to tell the server`() =
+        runBlocking {
+            WorkManagerTestInitHelper.initializeTestWorkManager(app, Configuration.Builder().build())
+            deps.deleteSaved("elsewhere")
+            assertEquals(emptyList<String>(), stores.walks.pendingDiscards(Owners.GUEST))
         }
 }

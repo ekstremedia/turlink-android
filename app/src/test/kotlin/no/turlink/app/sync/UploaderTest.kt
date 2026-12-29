@@ -1068,6 +1068,7 @@ class UploaderTest {
             uploader.flush()
             zones = listOf(zoneAt(203.0, radius = 100.0))
             restarted().flush()
+            recorder.askStillStop()
             val uuid = recorder.stillStop()!!.uuid
             restarted().flush()
             val trip = server.trips.getValue(uuid)
@@ -1082,6 +1083,7 @@ class UploaderTest {
             server.loseReply("points")
             uploader.flush()
             zones = listOf(zoneAt(203.0, radius = 100.0))
+            recorder.askStillStop()
             val uuid = recorder.stillStop()!!.uuid
             restarted().flush()
             val trip = server.trips.getValue(uuid)
@@ -1100,6 +1102,7 @@ class UploaderTest {
             val delayed = stores.queue.range(uuid, 0, 6).mapIndexed { i, entry -> NumberedPoint(i, entry) }
             server.fail("points", Reply(0))
             uploader.flush()
+            recorder.askStillStop()
             recorder.stillStop()
             server.calls.clear()
             server.loseReply("put")

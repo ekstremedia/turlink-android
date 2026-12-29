@@ -41,6 +41,12 @@ class Login(
  */
 fun interface LoginSource {
     suspend fun current(): Login?
+
+    /**
+     * With nobody signed in: the account whose login ended by itself on this device, until somebody logs in or out. What it was in
+     * the middle of, a walk or a followed route, goes on for whoever holds the phone (R23); nobody else's does.
+     */
+    suspend fun ended(): Owner? = null
 }
 
 /** One point on the wire: its number in the upload and the queued fix. */

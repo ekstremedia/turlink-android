@@ -32,6 +32,7 @@ import no.turlink.app.recording.Phase
 import no.turlink.app.recording.Recorder
 import no.turlink.app.recording.RecorderState
 import no.turlink.app.recording.RecordingGraph
+import no.turlink.app.recording.runningWalk
 import no.turlink.app.sync.SharePhase
 
 /**
@@ -146,8 +147,8 @@ class RecordingService : Service() {
                 graph.discardRecording()
             }
 
-            override suspend fun holdUpload(block: suspend () -> Unit) {
-                graph.uploader.exclusive { block() }
+            override suspend fun stopWhereStill() {
+                graph.stopWhereStill()
             }
 
             override fun showPrompt(kind: NotificationKind) = postPrompt(kind)
@@ -321,12 +322,12 @@ class RecordingService : Service() {
 
 /** The one notification a killed walk leaves (R15): nothing is posted for a walk that was paused, finished or never was. */
 object RecordingResume {
-    /** Posts the "Resume recording" notification if this device holds a walk of the signed-in owner (or the guest) that was running, not paused. */
+    /** Posts the "Resume recording" notification if this device holds a walk to take up ([runningWalk]) that was running, not paused. */
     suspend fun postIfWalkRunning(context: Context) {
         val graph = RecordingGraph.get(context)
         val owner = graph.login.current()?.owner ?: Owners.GUEST
-        val waiting = graph.walks.walks(owner).any { it.running && !it.paused }
-        if (!waiting) return
+        val waiting = graph.walks.runningWalk(owner, graph.login.ended())
+        if (waiting == null || waiting.paused) return
         RecordingNotifications.ensureChannels(context)
         val plan = RecordingNotifications.plan(NotificationKind.RESUME, time = "", distance = "")
         val manager = context.getSystemService(NotificationManager::class.java)

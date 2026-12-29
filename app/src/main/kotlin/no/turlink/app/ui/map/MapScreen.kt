@@ -637,7 +637,7 @@ fun MapScreen(
                     warnings = warnings,
                     actions =
                         PaneActions(
-                            onLocate = { if (hasFine(context)) model.locate() else permissions.press(AfterPermission.LOCATE) },
+                            onLocate = { permissions.press(AfterPermission.LOCATE) },
                             onRecord = { permissions.press(AfterPermission.RECORD) },
                             onFollow = { permissions.press(AfterPermission.FOLLOW) },
                             onFollowRoute = { permissions.press(AfterPermission.FOLLOW_ROUTE) },

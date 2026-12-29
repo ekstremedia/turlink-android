@@ -4,6 +4,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import no.turlink.app.account.SessionStore
+import no.turlink.app.recording.Owner
 import no.turlink.app.recording.Owners
 
 /**
@@ -19,4 +20,6 @@ class SessionLoginSource(
 ) : LoginSource {
     // Read on [io] whoever asks: the recorder, the library and the worker are not all on a thread that may block.
     override suspend fun current(): Login? = withContext(io) { store.read()?.let { Login(it.token, Owners.account(it.user.id)) } }
+
+    override suspend fun ended(): Owner? = withContext(io) { store.ended()?.let(Owners::account) }
 }

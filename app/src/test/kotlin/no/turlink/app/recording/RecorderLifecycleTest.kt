@@ -44,6 +44,7 @@ class RecorderLifecycleTest {
             assertStopped { recorder.dropFor("a1") }
             assertStopped { recorder.idle() }
             assertStopped { recorder.pause() }
+            assertStopped { recorder.askDiscard() }
             assertStopped { recorder.discardWalk("a1") }
         }
 

@@ -18,6 +18,11 @@
 Keep the route purple and the recording blue. Show exact metres under 100 m, then tens of metres below 1 km. Clear a
 goal when reached. The sheet for either activity closes the other.
 
+Following outlives the screen. Opening the app again shows the route that is still followed, for the guest or account
+that chose it. Another account or Log out ends it. A login that ends elsewhere does not, also when the system starts the
+service again ([D108](../decisions/guidance.md#d108)). Start no route while Log out sends what is queued, and look once
+more for one when it has.
+
 **Controls** — `map-pair`, `map-pair-route`, `map-pair-walk`, `map-follow-state`, `map-pair-numbers`,
 `map-route-sheet`, `map-goal-start`, `map-goal-end`, `map-goal-clear`, `map-follow-tell`, `map-follow-whole`,
 `map-follow-stop`, `map-follow-about`, `map-walk-sheet`, `map-height-now`, `map-review-follow`,

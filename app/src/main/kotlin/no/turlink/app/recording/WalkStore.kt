@@ -125,6 +125,16 @@ interface WalkStore {
     suspend fun removeAll()
 }
 
+/**
+ * The walk to take up again for [owner] after a kill (R15): their own that was running or paused. With nobody signed in it is also
+ * that of the account whose login [ended] by itself on this device ([no.turlink.app.sync.LoginSource.ended]), which is no reason to
+ * lose a walk (R23). Nobody finds a walk of any other account.
+ */
+suspend fun WalkStore.runningWalk(
+    owner: Owner,
+    ended: Owner?,
+): Walk? = listOfNotNull(owner, ended.takeIf { owner == Owners.GUEST }).firstNotNullOfOrNull { by -> walks(by).firstOrNull { it.running } }
+
 /** The upload queue (see [WalkStore]): the cut fixes of each walk, numbered by position. */
 interface UploadQueue {
     suspend fun append(

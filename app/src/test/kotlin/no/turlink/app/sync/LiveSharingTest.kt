@@ -45,6 +45,7 @@ class LiveSharingTest {
         val clock = TestClock()
         val server = FakeServer().also { it.now = { clock.now() } }
         var login: Login? = Login("tok-a1", "a1")
+        var ended: Owner? = null
         var settings = DeviceSettings()
         var network = true
         var barred = false
@@ -123,12 +124,13 @@ class LiveSharingTest {
                         walks = walksAsSeen,
                         queue = stores.queue,
                         api = server,
-                        login = {
-                            val hook = atNextLogin
-                            atNextLogin = null
-                            hook?.invoke()
-                            login
-                        },
+                        login =
+                            loginOf({
+                                val hook = atNextLogin
+                                atNextLogin = null
+                                hook?.invoke()
+                                login
+                            }, { ended }),
                         clock = clock,
                         elapsed = { clock.now() - TestClock.START },
                         settings = { settings },
@@ -1517,6 +1519,142 @@ class LiveSharingTest {
             assertEquals(setOf("a1"), refused.toSet())
             assertEquals(true, walk().live!!.stop)
             assertEquals(LiveEnd.FAILED, walk().live!!.ended)
+        }
+
+    /** The login ended elsewhere: it is off the device, which knows whose it was. */
+    private fun Rig.loginEnds() {
+        ended = login!!.owner
+        login = null
+    }
+
+    @Test
+    fun `a login that ends during a shared walk is told once nobody can see, and its next login sends the Stop`() =
+        rig {
+            shared()
+            loginEnds()
+            beat(5)
+            assertEquals("friends may still see", SharePhase.STOPPING, state.phase)
+            assertNull(state.endedToTell)
+
+            // Two leases after the last answer.
+            beat(120)
+            assertEquals(SharePhase.OFF, state.phase)
+            assertTrue(state.running)
+            assertEquals(LiveEnd.FAILED, state.endedToTell)
+            assertFalse(state.awake)
+            assertFalse("nothing can be sent", sharing.owesStop())
+            assertEquals(0, server.callsOf("liveStop").size)
+            beat(60)
+            assertEquals("until it has been seen", LiveEnd.FAILED, state.endedToTell)
+
+            sharing.dismiss()
+            assertEquals("a guest is offered no sharing", SharingState(), state)
+            beat(5)
+            assertEquals(SharingState(), state)
+
+            login = Login("tok-a2", "a1")
+            ended = null
+            sharing.beat()
+            assertEquals(1, server.callsOf("liveStop").size)
+            assertNull(walk().live!!.share)
+        }
+
+    @Test
+    fun `the code of a link is told to nobody once the login has ended, nor to who logs in after it`() =
+        rig {
+            record()
+            assertEquals(ShareResult.SHARED, sharing.shareLink("w1", null))
+            assertNotNull(state.link)
+            loginEnds()
+            sharing.refresh()
+            assertTrue("whoever has the link may still see the walk", state.publicLink)
+            assertNull(state.link)
+
+            login = Login("tok-a2", "a1")
+            ended = null
+            sharing.refresh()
+            assertNull(state.link)
+        }
+
+    @Test
+    fun `the same is told when it was the sharing's own request that was refused, and after a restart of the process`() =
+        rig {
+            shared()
+            server.fail("liveRenew", Reply(401))
+            server.fail("liveState", Reply(401), times = 20)
+            beat(20)
+            assertEquals(listOf("a1"), refused.distinct())
+            loginEnds()
+            start()
+            beat(125)
+            assertEquals(LiveEnd.FAILED, state.endedToTell)
+        }
+
+    /** "Save trip" of the walk: what its end leaves on it. */
+    private suspend fun Rig.finish() {
+        stores.walks.updateWalk("w1") { it.copy(running = false, endedAtMs = clock.now(), live = it.live!!.walkOver()) }
+        sharing.refresh()
+    }
+
+    @Test
+    fun `a walk that is finished after its login ended says it is stopping only until nobody can see`() =
+        rig {
+            shared()
+            loginEnds()
+            beat(5)
+            finish()
+            assertEquals("friends may still see", SharePhase.STOPPING, state.phase)
+            beat(120)
+            assertEquals(SharingState(), state)
+        }
+
+    @Test
+    fun `a shared walk whose login ended and that is finished says nothing when the app is opened again`() =
+        listOf(false, true).forEach { pending ->
+            rig {
+                shared()
+                stores.walks.updateWalk("w1") { it.copy(live = it.live!!.copy(share = it.live.share!!.copy(pending = pending))) }
+                loginEnds()
+                beat(130)
+                assertEquals("pending: $pending", LiveEnd.FAILED, state.endedToTell)
+                finish()
+                assertEquals("pending: $pending", SharingState(), state)
+
+                start()
+                sharing.refresh()
+                assertEquals("another process, pending: $pending", SharingState(), state)
+
+                // The walk that is recorded next has nothing of it beside it either.
+                stores.walks.putWalk(Walk("w2", Owners.GUEST, clock.now(), running = true, utcOffsetS = 3_600, lang = "nb"))
+                sharing.beat()
+                assertEquals(SharingState(), state)
+
+                // The Stop is still owed, and goes with the account's next login.
+                login = Login("tok-a2", "a1")
+                ended = null
+                sharing.beat()
+                assertEquals(1, server.callsOf("liveStop").size)
+            }
+        }
+
+    @Test
+    fun `a walk that nobody follows has nothing to tell when its login ends, nor has one of another account`() =
+        rig {
+            record()
+            loginEnds()
+            beat(130)
+            assertEquals(SharingState(), state)
+            assertNull(walk().live?.ended)
+        }
+
+    @Test
+    fun `after a log out a guest is told nothing of a sharing the account left`() =
+        rig {
+            shared()
+            login = null
+            beat(130)
+            assertEquals(SharingState(), state)
+            assertEquals(false, walk().live!!.stop)
         }
 
     @Test

@@ -20,6 +20,7 @@ import no.turlink.app.trips.BrowseApi
 import no.turlink.app.trips.DevicePoint
 import no.turlink.app.trips.DeviceTracks
 import no.turlink.app.trips.DeviceTrip
+import no.turlink.app.trips.Following
 import no.turlink.app.trips.TripsCache
 import no.turlink.app.trips.TripsDeps
 import no.turlink.app.trips.TripsSettings
@@ -39,6 +40,8 @@ internal class AndroidTripsDeps(
     private val visibility: () -> TrackVisibility = { TrackVisibility(settings().tracks) },
     /** Who the screen may read and ask for: the map's model leaves out the login of an account that has been left. */
     private val current: suspend () -> Login? = { graph().login.current() },
+    /** A log out is under way, which ends what is followed. */
+    private val leaving: () -> Boolean = { false },
 ) : TripsDeps {
     override suspend fun forgetStatistics(owner: Owner) = graph().forgetStatistics(owner)
 
@@ -91,10 +94,12 @@ internal class AndroidTripsDeps(
         withContext(Dispatchers.IO) {
             val g = graph()
             val signedInAs = g.login.current()?.owner
-            if (!g.library.discard(uuid, signedInAs) && signedInAs != null && signedInAs != Owners.GUEST) {
-                // A trip of the account this device does not hold: the delete is written down for the upload, which sends it when it can.
-                g.walks.queueDiscard(signedInAs, uuid)
-            }
+            // Written down before anything is waited for, since the process may end first: the system's next round then finishes it.
+            val here = g.library.markDiscarded(uuid)
+            // A trip of the account that this device does not hold waits for nothing: only the server is to be told.
+            if (!here && signedInAs != null && signedInAs != Owners.GUEST) g.walks.queueDiscard(signedInAs, uuid)
+            g.scheduleUpload(app)
+            if (here) g.library.discard(uuid, signedInAs)
             g.trackChoices.forgetTrip(signedInAs ?: Owners.GUEST, uuid)
             g.scheduleUpload(app)
             changed()
@@ -113,7 +118,9 @@ internal class AndroidTripsDeps(
         name: String,
     ) = FollowHost.rename(uuid, name)
 
-    override suspend fun startFollowing(): Boolean = FollowService.start(app)
+    override suspend fun startFollowing(): Boolean = !leaving() && FollowService.start(app)
+
+    override fun following() = FollowHost.state.value?.let { Following(it.uuid, FollowHost.owner) }
 
     override fun stopFollowing() {
         // Nothing is stopped that is not running: a stop intent would start the service just to end it.

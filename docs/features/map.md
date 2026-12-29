@@ -55,6 +55,9 @@ Display language names in their own language. Keep the tags `nb`, `nn`, `en` and
 <details>
 <summary>IDs and keys · behavior</summary>
 
+Read the location permission again whenever the app comes back in front. If it was given in the phone's settings, close
+the permission note and show the position. Start nothing by itself, except “Walk the same trip” that was already waiting.
+
 Use a 744 dp breakpoint for the side panel. Below 510 dp of height, omit the finish graph so Save stays visible.
 Start rotation at 3° or 10° during a pinch. Snap within 7° of north, flatten below 5° and cap tilt at 60°. Save
 signed-in layer choices with the account and guest choices on the device. Keep the full-screen recording indicator

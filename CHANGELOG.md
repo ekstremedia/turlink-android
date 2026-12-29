@@ -10,7 +10,10 @@ Record Google Play dates and versions only after public availability is confirme
 - 2026-12-29 · #9 · Registration suggests a username from your full name to save typing. TurLink can add four digits if it’s taken. Change or clear the suggestion at any time.
 
 - 2026-12-29 · [Account](docs/features/account.md#account-and-sign-in) · Keep signup in the app. Read and accept the latest terms when published. The phone performs TurLink’s security check to discourage automated signups.
-
+- 2026-12-29 · R13–R15, R23, R27 · Keep the route you follow when you open the app again, and keep recording when your login ends elsewhere, so nothing of a walk is lost on the way. Log out still ends both, and nobody who uses the phone after you finds them.
+- 2026-12-29 · R23, R38 · Get a notification when your login ends elsewhere while you share a walk live, so you know when friends no longer see you.
+- 2026-12-29 · R13, R14, R24 · Carry out Discard, Delete and “Stop” to “Still recording?” even on a weak network or when the app is closed right after. Discard stops the recording at once. Continue or Save takes a waiting Discard back, and it never touches your next walk.
+- 2026-12-29 · R17 · Show your position as soon as you come back from allowing it in the phone's settings.
 - 2026-12-29 · [Sharing](docs/features/sharing.md) · Explain who can see your name and trip before you make a link. Treat copied map views as sensitive because they can pinpoint a place.
 - 2026-12-29 · R19–R21 · Keep recordings on the phone and pause uploads if a hidden zone is damaged. Protect nearby places across the date line and block cleanup until the zone is usable.
 - 2026-12-29 · [Map privacy](docs/features/map.md#map-controls-and-layers) · Check map styles before loading them so only Satellite can request Esri imagery. Exclude every app folder from cloud backups and device transfers.

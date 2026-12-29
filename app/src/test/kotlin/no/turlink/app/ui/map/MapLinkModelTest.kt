@@ -117,9 +117,13 @@ class MapLinkModelTest {
     private class GatedWalks(
         private val kept: WalkStore,
     ) : WalkStore by kept {
-        var gate: CompletableDeferred<Unit>? = null
+        @Volatile var gate: CompletableDeferred<Unit>? = null
+
+        /** Whether the model's own read at its start, for deletes left undone, is over: it is not to take the gate from the link. */
+        @Volatile var started = false
 
         override suspend fun allWalks(): List<Walk> {
+            started = true
             val wait = gate
             gate = null
             wait?.await()
@@ -185,6 +189,12 @@ class MapLinkModelTest {
 
     /** The command that waits for the map; only the latest is kept. */
     private fun last(of: MapScreenModel = model): MapCommand? = runBlocking { withTimeoutOrNull(100) { of.commands.first() } }
+
+    /** Holds the link's read of the walks until the answer is completed. */
+    private fun holdWalks(): CompletableDeferred<Unit> {
+        eventually { walks.started.takeIf { it } }
+        return CompletableDeferred<Unit>().also { walks.gate = it }
+    }
 
     private fun open(link: ViewLink) {
         model.openLink(link)
@@ -1088,8 +1098,7 @@ class MapLinkModelTest {
 
     @Test
     fun `a link still waiting when Remove everything starts and ends is not applied after it`() {
-        val release = CompletableDeferred<Unit>()
-        walks.gate = release
+        val release = holdWalks()
         model.openLink(ViewLink(place.copy(satellite = true, route = route)))
         idle()
 
@@ -1105,8 +1114,7 @@ class MapLinkModelTest {
 
     @Test
     fun `a link replaced before its view was shown gives the first position back`() {
-        val release = CompletableDeferred<Unit>()
-        walks.gate = release
+        val release = holdWalks()
         model.openLink(ViewLink(place.copy(route = route)))
         idle()
         model.openLink(ViewLink(find = true))
@@ -1177,8 +1185,7 @@ class MapLinkModelTest {
 
     @Test
     fun `a new link drops one that is still waiting, which then never applies`() {
-        val release = CompletableDeferred<Unit>()
-        walks.gate = release
+        val release = holdWalks()
         model.openLink(ViewLink(place.copy(route = route)))
         idle()
 

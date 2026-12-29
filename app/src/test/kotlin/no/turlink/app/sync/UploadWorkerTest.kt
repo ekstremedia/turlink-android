@@ -110,6 +110,22 @@ class UploadWorkerTest {
         assertEquals(0, server.calls.size)
     }
 
+    @Test
+    fun `a trip deleted as the process ended is deleted here and on the server by the next round, with uploads off too`() {
+        seed("w1")
+        work()
+        server.calls.clear()
+        val graph = RecordingGraph.current()!!
+        graph.settings.update { it.copy(upload = UploadMode.NEVER) }
+        assertTrue(runBlocking { graph.library.markDiscarded("w1") })
+        assertTrue("a round is asked for", runBlocking { graph.needsRounds() && graph.hasDiscards() })
+
+        assertEquals(ListenableWorker.Result.success(), work())
+
+        assertEquals(null, runBlocking { stores.walks.walk("w1") })
+        assertEquals(listOf("deleteTrip"), server.calls.map { it.op })
+    }
+
     // The scheduler -----------------------------------------------------------------------------------------------------
 
     private fun infos(name: String): List<WorkInfo> = WorkManager.getInstance(context).getWorkInfosForUniqueWork(name).get()

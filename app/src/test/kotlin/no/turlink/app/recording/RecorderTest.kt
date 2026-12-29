@@ -27,6 +27,7 @@ class RecorderTest {
         /** The test's background scope: the recorders' actors live in it and end with the test. */
         lateinit var backgroundScope: CoroutineScope
         var owner: Owner = Owners.GUEST
+        var ended: Owner? = null
         var zones: List<Zone> = emptyList()
         var settings = DeviceSettings()
         val sensors = FakeSensors()
@@ -45,6 +46,7 @@ class RecorderTest {
                     sensors = { sensors },
                     zones = { zones },
                     owner = { owner },
+                    ended = { ended },
                     utcOffsetS = { 3_600 },
                     lang = { "nb" },
                 ),
@@ -314,6 +316,8 @@ class RecorderTest {
                     .uuid
             recorder.take(fixAt(0), fixAt(10, metresNorth = 10.0))
             stores.walks.updateWalk(uuid) { it.copy(putSent = true) }
+            assertNull("nobody asked", recorder.discardWalk())
+            recorder.askDiscard()
             val record = recorder.discardWalk()!!
             assertEquals(uuid, record.uuid)
             // Whether the server may hold the trip is in the record the person's Discard gets back.
@@ -609,6 +613,7 @@ class RecorderTest {
             val uuid = walkThenStand(recorder)
             recorder.take(fixAt(1_820, metresNorth = 203.0))
             assertTrue(recorder.state.value.still)
+            recorder.askStillStop()
             val ended = recorder.stillStop()!!
             assertFalse(ended.running)
             // The anchor is the last fix that moved: the third, at 20 s.
@@ -630,6 +635,7 @@ class RecorderTest {
             recorder.take(fixAt(1_820, metresNorth = 203.0))
             // The upload had sent all 6 points.
             stores.walks.updateWalk(uuid) { it.copy(created = true, nextSeq = 6) }
+            recorder.askStillStop()
             val ended = recorder.stillStop()!!
             assertEquals(listOf(SeqRange(3, 5)), ended.pendingDeletes)
             assertEquals(3, ended.nextSeq)
@@ -642,6 +648,7 @@ class RecorderTest {
             val uuid = walkThenStand(recorder)
             recorder.take(fixAt(1_820, metresNorth = 203.0))
             stores.walks.updateWalk(uuid) { it.copy(created = true, nextSeq = 2, maybeSentTo = 6) }
+            recorder.askStillStop()
             val ended = recorder.stillStop()!!
             // Three entries stay (0 to 2): the delete is from where the stretch began to as far as the doubt reaches (seq 5).
             assertEquals(listOf(SeqRange(3, 5)), ended.pendingDeletes)
@@ -653,8 +660,10 @@ class RecorderTest {
     fun `stop on still recording with nothing to answer does nothing`() =
         rig { _ ->
             val recorder = recorder(backgroundScope)
+            recorder.askStillStop()
             assertNull(recorder.stillStop())
             recorder.start()
+            recorder.askStillStop()
             assertNull(recorder.stillStop())
             assertEquals(Phase.RECORDING, recorder.state.value.phase)
         }
@@ -828,7 +837,7 @@ class RecorderTest {
         }
 
     @Test
-    fun `a walk is found only by the account it belongs to`() =
+    fun `a walk is never found by another account`() =
         rig { _ ->
             owner = "a1"
             val mine = recorder(backgroundScope)
@@ -837,17 +846,79 @@ class RecorderTest {
                 mine.state.value.walk!!
                     .uuid
             mine.take(fixAt(0))
-            for (other in listOf("a2", Owners.GUEST)) {
-                owner = other
-                val recorder = recorder(backgroundScope)
-                assertEquals(Recovered.NONE, recorder.recover())
-                assertEquals(Phase.IDLE, recorder.state.value.phase)
-                // Nor can its originals be read as another account.
-                assertEquals(emptyList<Original>(), originals(uuid, other))
-            }
+            owner = "a2"
+            val recorder = recorder(backgroundScope)
+            assertEquals(Recovered.NONE, recorder.recover())
+            assertEquals(Phase.IDLE, recorder.state.value.phase)
+            // Nor can its originals be read as another account.
+            assertEquals(emptyList<Original>(), originals(uuid, "a2"))
             assertTrue(stores.walks.walk(uuid)!!.running)
             owner = "a1"
             assertEquals(Recovered.RESUMED, recorder(backgroundScope).recover())
+        }
+
+    @Test
+    fun `a walk whose login ended during it is taken up again after a kill, and stays its account's`() =
+        rig { _ ->
+            owner = "a1"
+            val before = recorder(backgroundScope)
+            before.start()
+            val uuid =
+                before.state.value.walk!!
+                    .uuid
+            before.take(fixAt(0), fixAt(10, metresNorth = 10.0))
+
+            owner = Owners.GUEST
+            // Left by a log out, or by an earlier version: the login that ended by itself here is another's, or there was none.
+            for (other in listOf(null, "a2")) {
+                ended = other
+                assertEquals(Recovered.NONE, recorder(backgroundScope).recover())
+            }
+
+            ended = "a1"
+            val after = recorder(backgroundScope)
+            assertEquals(Recovered.RESUMED, after.recover())
+            after.take(fixAt(20, metresNorth = 20.0))
+
+            val walk = stores.walks.walk(uuid)!!
+            assertEquals("a1", walk.owner)
+            assertEquals(3, originals(uuid, "a1").size)
+        }
+
+    @Test
+    fun `an account that is signed in does not find the walk of one whose login ended, and a guest finds their own first`() =
+        rig { _ ->
+            for ((uuid, by) in listOf("theirs" to "a1", "guest" to Owners.GUEST)) {
+                stores.walks.putWalk(Walk(uuid = uuid, owner = by, startedAtMs = clock.now()))
+            }
+            ended = "a1"
+            owner = "a2"
+            assertEquals(Recovered.NONE, recorder(backgroundScope).recover())
+
+            owner = Owners.GUEST
+            val guest = recorder(backgroundScope)
+            assertEquals(Recovered.RESUMED, guest.recover())
+            assertEquals(
+                "guest",
+                guest.state.value.walk!!
+                    .uuid,
+            )
+        }
+
+    @Test
+    fun `a Save that cannot be written takes a waiting Discard back too`() =
+        rig { _ ->
+            val recorder = recorder(backgroundScope)
+            recorder.start()
+            recorder.take(fixAt(0), fixAt(10, metresNorth = 10.0))
+            recorder.askDiscard()
+            stores.failing = true
+            assertTrue(runCatching { recorder.stop("Fjelltur") }.isFailure)
+            stores.failing = false
+
+            assertNull(recorder.discardWalk())
+            assertEquals(Phase.PAUSED, recorder.state.value.phase)
+            assertEquals("Fjelltur", recorder.stop("Fjelltur")!!.typedName)
         }
 
     @Test

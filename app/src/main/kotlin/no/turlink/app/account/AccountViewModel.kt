@@ -1,5 +1,6 @@
 package no.turlink.app.account
 
+import android.content.Context
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -14,6 +15,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +27,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import no.turlink.app.BuildConfig
+import no.turlink.app.follow.FollowHost
+import no.turlink.app.follow.FollowService
 import no.turlink.app.recording.Owner
 import no.turlink.app.recording.Owners
 import no.turlink.app.recording.RecordingGraph
@@ -630,7 +634,7 @@ class AccountViewModel(
      * a late event about an account that was left says nothing about this one.
      */
     override fun uploadRefused(owner: Owner) {
-        track { if (signedInOwner() == owner) forget(AccountMessage.SessionExpired) }
+        track { if (signedInOwner() == owner) expire() }
     }
 
     /**
@@ -957,7 +961,7 @@ class AccountViewModel(
             return ApiResult.Unauthorized
         }
         when (result) {
-            ApiResult.Unauthorized -> forget(AccountMessage.SessionExpired)
+            ApiResult.Unauthorized -> expire()
             ApiResult.AccountDeleted -> eraseAccount(AccountMessage.AccountDeletedElsewhere)
             else -> Unit
         }
@@ -975,12 +979,18 @@ class AccountViewModel(
         }
     }
 
-    private suspend fun forget(message: AccountMessage?) {
+    /** The login ended without the person asking: whose it was is kept, so that their walk and their route go on (R23). */
+    private suspend fun expire() = forget(AccountMessage.SessionExpired, ended = session?.user?.id)
+
+    private suspend fun forget(
+        message: AccountMessage?,
+        ended: Long? = null,
+    ) {
         session = null
         dropPending()
         mutableState.value = signedOut(message)
         keepOffer()
-        storage.withLock { withContext(io) { store.clear() } }
+        storage.withLock { withContext(io) { if (ended != null) store.end(ended) else store.clear() } }
     }
 
     /** Forgets the login and removes what the device holds for the account that no longer exists. */
@@ -1083,10 +1093,45 @@ class AccountViewModel(
         /** How long a setting's save waits before its control goes back and says that something went wrong (the site's number). */
         const val SETTING_PATIENCE_MS = 15_000L
 
-        /** What goes while the token still holds: a live sharing ends with the sign-in (D72), then what is queued is sent. */
+        /**
+         * What goes while the token still holds: the account's walk ends (R23), so does a live sharing with the sign-in (D72), and
+         * then what is queued is sent, the end of the walk with it.
+         */
         suspend fun sendBeforeSignOut(graph: RecordingGraph) {
+            graph.endAccountWalk()
             graph.sharing.stop()
             graph.uploader.flush()
+        }
+
+        /**
+         * All that a log out does while the token still holds: the route that is followed ends too. It is looked for again after the
+         * sending, also when that was given up: a Follow pressed just before Log out may have started meanwhile.
+         */
+        internal suspend fun leave(context: Context) {
+            val graph = RecordingGraph.get(context)
+            endFollowing(context, graph)
+            try {
+                withContext(Dispatchers.IO) { sendBeforeSignOut(graph) }
+            } finally {
+                withContext(NonCancellable) { endFollowing(context, graph) }
+            }
+        }
+
+        /** Ends the route of the account that logs out, one whose service has not begun yet too: it is flagged on the device first (D35). */
+        private suspend fun endFollowing(
+            context: Context,
+            graph: RecordingGraph,
+        ) {
+            val flagged =
+                runCatching {
+                    graph.login
+                        .current()
+                        ?.owner
+                        ?.takeIf { graph.tripsCache.followed(it) != null }
+                }.getOrNull()
+            if (FollowHost.state.value == null && flagged == null) return
+            FollowService.stop(context)
+            if (flagged != null) runCatching { graph.tripsCache.stopFollowing(flagged) }
         }
 
         /** Builds the view model for the running app: the real API, the Keystore-backed store, this device's name. */
@@ -1100,7 +1145,7 @@ class AccountViewModel(
                         local = AndroidLocalData(application),
                         deviceName = { DeviceName.of(application) },
                         // The same one forced round the recording service makes when a walk ends (`flushUpload`).
-                        beforeSignOut = { withContext(Dispatchers.IO) { sendBeforeSignOut(RecordingGraph.get(application)) } },
+                        beforeSignOut = { leave(application) },
                         kept = createSavedStateHandle(),
                     )
                 }

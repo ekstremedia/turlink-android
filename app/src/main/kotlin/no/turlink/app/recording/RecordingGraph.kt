@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
@@ -309,16 +310,86 @@ class RecordingGraph(
 
     /**
      * Discard of the walk being recorded (R13): the upload is held off, the delete for the server is written down in the same step as
-     * the walk goes (when the signed-in account owns it and the server may hold the trip), and the recorder is left idle. Says
-     * whether there was a walk. One call for the screen, so that its order cannot be got wrong.
+     * the walk goes (when the server may hold the trip), and the recorder is left idle. Says whether there was a walk. One call for
+     * the screen, so that its order cannot be got wrong.
+     *
+     * A round of the upload can hold this up for as long as a request may take. **Nothing more is recorded meanwhile**
+     * ([Recorder.askDiscard]), and it is not given up with the screen that asked: the recording's service lives on after the app is
+     * swiped away, and would go on with a walk that the person threw away. What they do with the walk meanwhile counts: one that was
+     * saved or continued stays, and so does the next one.
      */
-    suspend fun discardRecording(): Boolean {
-        // A shared walk is stopped before it goes (D72): at once when the network is there, and by the trip's delete and the
-        // lease when it is not.
-        withTimeoutOrNull(STOP_BOUND_MS) { sharing.stop() }
-        val signedInAs = login.current()?.owner
-        return library.discardRecording { withRecorder { it.discardWalk(signedInAs) } }
+    suspend fun discardRecording(): Boolean =
+        withContext(NonCancellable) {
+            withRecorder { recorder -> runCatching { recorder.askDiscard() } }
+            // A shared walk is stopped before it goes (D72): at once when the network is there, and by the trip's delete and the
+            // lease when it is not.
+            withTimeoutOrNull(STOP_BOUND_MS) { sharing.stop() }
+            // With the login gone during the walk the delete is the walk's own account's, and waits for its next sign-in.
+            val signedInAs = login.current()?.owner
+            library.discardRecording {
+                withRecorder {
+                    it.discardWalk(
+                        signedInAs ?: it.state.value.walk
+                            ?.owner,
+                    )
+                }
+            }
+        }
+
+    /**
+     * "Stop" to "Still recording?" (R14): the question goes at the press, since the round of the upload that is waited for can take
+     * as long as a request, and a Continue pressed meanwhile would not be heard. Gives the walk that was saved: none when it was
+     * ended or continued in another way meanwhile, and the next one is left alone. When the stop cannot be written the question is
+     * open again, and the failure is the caller's to say.
+     */
+    suspend fun stopWhereStill(): Walk? =
+        withContext(NonCancellable) {
+            withRecorder { recorder ->
+                recorder.askStillStop()
+                try {
+                    uploader.exclusive { recorder.stillStop() }
+                } finally {
+                    recorder.stillUnanswered()
+                }
+            }
+        }
+
+    /**
+     * Log out ends the account's walk and keeps it, locked to that account (R23): the one being recorded, and one that an ended process
+     * left running and that was not taken up again. A guest's walk is nobody's to end. A login that ends by itself does not come
+     * here: that walk goes on.
+     */
+    suspend fun endAccountWalk() {
+        // The ones on the disk first: a recorder that takes one up meanwhile has it when it is asked.
+        login.current()?.let { endLeftWalks(it.owner) }
+        withRecorder { it.stopIfNotOf(Owners.GUEST) }
     }
+
+    /** Ends the walks of [owner] that are running and that no recorder holds: at the pause or the last fix, as after a long gap (R15). */
+    private suspend fun endLeftWalks(owner: Owner) {
+        val held =
+            recorder
+                ?.takeIf { it.isActive }
+                ?.state
+                ?.value
+                ?.walk
+                ?.uuid
+        for (walk in walks.walks(owner).filter { it.running && it.uuid != held }) {
+            if (walk.nextN == 0) walks.deleteWalk(walk.uuid) else walks.updateWalk(walk.uuid) { it.over(it.pausedAtMs ?: it.lastFixMs) }
+        }
+    }
+
+    /**
+     * Does the deletes of saved trips that an ended process left undone ([Library.discard]), the copies of them included. Gives
+     * the trips that went.
+     */
+    suspend fun finishDiscards(): List<String> =
+        library.finishDiscards().map { walk ->
+            tripsCache.forgetTrip(walk.owner, walk.uuid)
+            trackChoices.forgetTrip(walk.owner, walk.uuid)
+            forgetStatistics(walk.owner)
+            walk.uuid
+        }
 
     /**
      * Removes what the device holds for [owner] (a deleted account, R24): the recording in progress is stopped and thrown away first
@@ -375,8 +446,14 @@ class RecordingGraph(
         withRecorder { it.dropAny() }
     }
 
-    /** Whether the signed-in account has a delete to tell the server (the scheduler asks, [UploadScheduler.drains]). */
-    suspend fun hasDiscards(): Boolean = login.current()?.owner?.let { walks.pendingDiscards(it).isNotEmpty() } ?: false
+    /**
+     * Whether the signed-in account has a delete to tell the server (the scheduler asks, [UploadScheduler.drains]), one that is
+     * still to be done on this device included ([finishDiscards]).
+     */
+    suspend fun hasDiscards(): Boolean {
+        val owner = login.current()?.owner ?: return false
+        return walks.pendingDiscards(owner).isNotEmpty() || walks.walks(owner).any { it.failed == UploadFailure.DISCARDED }
+    }
 
     /** Whether any account's walk still has something to send, or the signed-in account a delete: whether a round is worth asking for. */
     suspend fun needsRounds(): Boolean =
@@ -418,6 +495,7 @@ class RecordingGraph(
         zones = { walks.zones() },
         // Read on the login source's own dispatcher (the Keystore blocks), whichever thread the recorder's scope is on.
         owner = { login.current()?.owner ?: Owners.GUEST },
+        ended = { login.ended() },
         utcOffsetS = { TimeZone.getDefault().getOffset(clock.now()) / MILLIS_PER_SECOND },
         lang = lang,
     )

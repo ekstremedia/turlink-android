@@ -6,17 +6,28 @@
 
 - **What a person sees and can do** — Record, pause, continue, save, export or discard. After 30 minutes paused or within 50 m, prompt once. Never stop automatically.
 - **Rules it obeys** — R11–R19, R23, R24, R34, R36, R37, R44. Write each fix locally first. Drop accuracy worse than 150 m. Resume in a new segment and ask after gaps over 30 minutes.
-- **Decisions behind it** — [D16](../decisions/foundations.md#d16) · [D18](../decisions/foundations.md#d18) · [D20](../decisions/foundations.md#d20) · [D22](../decisions/foundations.md#d22) · [D23](../decisions/foundations.md#d23) · [D25](../decisions/maps.md#d25) · [D26](../decisions/maps.md#d26) · [D28](../decisions/maps.md#d28) · [D37](../decisions/maps.md#d37) · [D44](../decisions/controls.md#d44) · [D45](../decisions/controls.md#d45) · [D52](../decisions/controls.md#d52) · [D54](../decisions/controls.md#d54) · [D61](../decisions/controls.md#d61) · [D65](../decisions/controls.md#d65) · [D90](../decisions/guidance.md#d90)
+- **Decisions behind it** — [D16](../decisions/foundations.md#d16) · [D18](../decisions/foundations.md#d18) · [D20](../decisions/foundations.md#d20) · [D22](../decisions/foundations.md#d22) · [D23](../decisions/foundations.md#d23) · [D25](../decisions/maps.md#d25) · [D26](../decisions/maps.md#d26) · [D28](../decisions/maps.md#d28) · [D37](../decisions/maps.md#d37) · [D44](../decisions/controls.md#d44) · [D45](../decisions/controls.md#d45) · [D52](../decisions/controls.md#d52) · [D54](../decisions/controls.md#d54) · [D61](../decisions/controls.md#d61) · [D65](../decisions/controls.md#d65) · [D90](../decisions/guidance.md#d90) · [D108](../decisions/guidance.md#d108)
 - **Shared across platforms** — Save from two fixes. Limit names to 120 characters. Render smoothed elevation and exclude pauses. Recording and following share one notification.
 - **Android's own mechanism** — A foreground location service runs the recorder. Only Record requests activity access for step counting.
 - **Where the code is** — `recording/Recorder.kt` `recording/service/` `ui/map/`
-- **How it was checked** — `RecorderTest` `RecorderLifecycleTest` `NumbersTest`. Test long screen-off sessions and battery use.
+- **How it was checked** — `RecorderTest` `RecorderLifecycleTest` `RecordingGraphTest` `MapScreenModelTest` `NumbersTest`. Test long screen-off sessions and battery use.
 
 <details>
 <summary>IDs and keys · behavior</summary>
 
 Default to one fix every 5 s. Ignore an isolated pressure jump over 10 m. Use separate segments after pauses and
 restarts. Only ask for activity access when the step counter is on.
+
+A login that ends elsewhere stops neither the walk nor a followed route, also after a restart. Both go on for the
+account they belong to, and the walk is sent after its next sign-in. The phone remembers whose login ended by itself
+until somebody logs in or out. With nobody signed in, only that account's walk or route is found again. Log out ends
+both before the token goes, also a walk that no recorder has taken up since a restart. So does another account that
+signs in.
+
+Discard pauses the walk at once and then waits for the upload, even when the app is swiped away meanwhile. It belongs
+to that walk alone, and Continue or Save takes it back. A deleted trip is written down before any wait, also one that
+only the account holds, and finished at the next round or start. “Stop” to “Still recording?” closes the question at
+the press and waits in the same way.
 
 **Controls** — `map-record`, `map-numbers`, `map-status`, `map-time`, `map-distance`, `map-ascent`, `map-profile`,
 `map-finish-height`, `map-controller`, `map-pause`, `map-finish`, `map-finish-dialog`, `map-finish-name`,

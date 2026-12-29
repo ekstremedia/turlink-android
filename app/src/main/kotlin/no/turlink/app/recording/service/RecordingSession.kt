@@ -2,6 +2,7 @@ package no.turlink.app.recording.service
 
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import no.turlink.app.recording.Asked
 import no.turlink.app.recording.Phase
 import no.turlink.app.recording.Recorder
 import no.turlink.app.recording.RecorderState
@@ -17,8 +18,8 @@ interface SessionPorts {
     /** Throws the walk being recorded away (the discard of the library: the server's delete is written down with it). */
     suspend fun discardRecording()
 
-    /** Runs [block] while the upload is held off (the stretch after a stop is cut meanwhile). */
-    suspend fun holdUpload(block: suspend () -> Unit)
+    /** "Stop" to "Still recording?": the walk ends where the movement ended ([no.turlink.app.recording.RecordingGraph.stopWhereStill]). */
+    suspend fun stopWhereStill()
 
     fun showPrompt(kind: NotificationKind)
 
@@ -36,9 +37,9 @@ interface SessionPorts {
  * ends, what a notification button does, and which question is a notification. The service ([RecordingService]) only wires it to the
  * platform.
  *
- * Every entry takes the same lock, and **a walk is recovered at most once** ([restoreOnce]): the cold start from the "Resume
- * recording" notification asks twice (the activity's intent and the screen), and a second recovery that finds the live walk must
- * neither end the service nor send the walk.
+ * Every entry takes the same lock, but for a Continue that takes a waiting Discard back, and **a walk is recovered at most once**
+ * ([restoreOnce]): the cold start from the "Resume recording" notification asks twice (the activity's intent and the screen), and a
+ * second recovery that finds the live walk must neither end the service nor send the walk.
  */
 class RecordingSession(
     private val recorder: Recorder,
@@ -75,7 +76,9 @@ class RecordingSession(
      * A button of a notification. After a process death the service is new and its recorder knows no walk: the walk is recovered
      * before the button acts (R15), and with no walk at all the service ends at once instead of showing "Recording 0:00".
      */
-    suspend fun command(action: NotifyAction) =
+    suspend fun command(action: NotifyAction) {
+        // The Stop that throws a short walk away keeps the lock while it waits for the upload, and Continue is there to take it back.
+        if (action == NotifyAction.CONTINUE && recorder.state.value.asked == Asked.DISCARD) return recorder.continueAfterPause()
         lock.withLock {
             if (!restoreOnce()) {
                 end()
@@ -87,13 +90,14 @@ class RecordingSession(
                 NotifyAction.STOP -> stopFromNotification()
                 NotifyAction.CONTINUE -> recorder.continueAfterPause()
                 NotifyAction.STILL_STOP -> {
-                    ports.holdUpload { recorder.stillStop() }
+                    ports.stopWhereStill()
                     ports.scheduleUpload()
                 }
                 NotifyAction.STILL_CONTINUE -> recorder.stillContinue()
                 NotifyAction.FINISH, NotifyAction.RESUME, NotifyAction.OPEN -> Unit
             }
         }
+    }
 
     /**
      * Whether this service holds a walk. The device's running walk is recovered the first time only: the recovery of a walk that is

@@ -6,6 +6,8 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import no.turlink.app.recording.Owner
+import no.turlink.app.recording.Owners
 import no.turlink.app.trips.Guide
 import no.turlink.app.trips.LonLatPoint
 
@@ -38,6 +40,14 @@ object FollowHost {
 
     /** The route being followed, with how far it has got. */
     val state: StateFlow<FollowState?> = current.asStateFlow()
+
+    /**
+     * Whose route [state] is. The service and its route outlive the screen, so a screen that opens later asks here whether the
+     * account it finds signed in is the one that follows.
+     */
+    @Volatile
+    var owner: Owner = Owners.GUEST
+        internal set
 
     /** A name the person gave the route being followed while it runs: the service's next fix does not take it back. */
     @Volatile
@@ -92,6 +102,7 @@ object FollowHost {
     internal fun clear() {
         renamed = null
         current.value = null
+        owner = Owners.GUEST
         noted.value = null
     }
 }
