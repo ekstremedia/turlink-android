@@ -33,6 +33,7 @@ import no.turlink.app.trips.ownerStats
 import org.json.JSONObject
 import java.security.SecureRandom
 import java.util.Base64
+import java.util.concurrent.atomic.AtomicInteger
 
 /** What the screens are told happened (the web's `SyncEvent`). */
 sealed interface SyncEvent {
@@ -149,7 +150,11 @@ class UploaderDeps(
  * while another account is signed in is not believed.
  *
  * All of it runs under [UploaderDeps.lock], so the service's rounds and the worker's never meet a batch in flight, and
- * [exclusive] is how a change that must not meet one (a zone cut, a stretch of standing still taken back) waits for the round to end.
+ * [exclusive] is how a change that must not meet one (a zone cut, a stretch of standing still taken back) waits for its turn.
+ *
+ * **A round stands back.** Walks from before can take minutes to send, and a live sharing must be renewed within the minute (D72). So
+ * the walk that is shared goes first, and between two requests of any other the round gives the lock to who waits in [exclusive], and
+ * goes on after them.
  */
 class Uploader(
     private val deps: UploaderDeps,
@@ -197,8 +202,20 @@ class Uploader(
         val until: Long,
     )
 
-    /** How one walk's turn went. */
-    private enum class Turn { DONE, STOP }
+    /** Who waits for the lock in [exclusive]. */
+    private val waiters = AtomicInteger()
+
+    /** The round has sent something, so that it gets on however often it stands back. */
+    private var sentSome = false
+
+    /** The last round stood back, or was called off, with walks left to send. Read and written under the lock. */
+    private var unfinished = false
+
+    /** The last round stood back when only the shared walk had had its turn: the others come first in the one that goes on. */
+    private var othersNext = false
+
+    /** How one walk's turn went: [BACK] is a round that lets another go first. */
+    private enum class Turn { DONE, STOP, BACK }
 
     /** What a refusal makes the sender do. */
     private enum class Next { STOP, SKIP, AGAIN }
@@ -222,10 +239,9 @@ class Uploader(
      * (R11). The wait a `429` asked for stands.
      */
     suspend fun sendAfresh() =
-        exclusive {
+        run(force = false, joins = false) {
             reached()
             walkWaits.clear()
-            guarded(false)
         }
 
     /** Counts what is waiting without sending. */
@@ -235,10 +251,23 @@ class Uploader(
     }
 
     /**
-     * Does [work] while no round runs and starts none meanwhile: the changes that must not meet a batch in flight (a stretch of
-     * standing still taken back, a hidden zone cut out of what is not yet sent).
+     * Does [work] while no round sends and starts none meanwhile: the changes that must not meet a batch in flight (a stretch of
+     * standing still taken back, a hidden zone cut out of what is not yet sent), and what live sharing asks the server. A round that
+     * is sending older walks stands back for it after the request that is out.
      */
-    suspend fun <T> exclusive(work: suspend () -> T): T = deps.lock.withLock { work() }
+    suspend fun <T> exclusive(work: suspend () -> T): T {
+        waiters.incrementAndGet()
+        try {
+            deps.lock.lock()
+        } finally {
+            waiters.decrementAndGet()
+        }
+        return try {
+            work()
+        } finally {
+            deps.lock.unlock()
+        }
+    }
 
     /**
      * The server answered well, to the upload or to a request of live sharing: a pause after a failure is over. The wait a
@@ -276,26 +305,46 @@ class Uploader(
         }
     }
 
-    private suspend fun run(force: Boolean) {
-        if (!deps.lock.tryLock()) {
-            // Another round is sending: what this one would add is a second voice on the same walk. A forced one waits its turn.
-            if (force) deps.lock.withLock { guarded(true) } else deps.lock.withLock { }
-            return
+    /**
+     * Rounds until one is through. Where another is sending already, one that [joins] it only waits: what it would add is a second voice
+     * on the same walk. It does go on with what that one left when it stood back or was called off, so that who waited finds everything
+     * sent, but not before the one that it stood back for.
+     */
+    private suspend fun run(
+        force: Boolean,
+        joins: Boolean = !force,
+        first: () -> Unit = {},
+    ) {
+        val busy = !deps.lock.tryLock()
+        if (busy) deps.lock.lock()
+        val own = !(busy && joins)
+
+        suspend fun leaves(again: Boolean): Boolean {
+            if (own || (unfinished && waiters.get() == 0)) guarded(force, again || !own)
+            return unfinished
         }
-        try {
-            guarded(force)
-        } finally {
-            deps.lock.unlock()
-        }
+        var left =
+            try {
+                first()
+                leaves(again = false)
+            } finally {
+                deps.lock.unlock()
+            }
+        // The lock goes to who has waited longest, so this one has it back after all that it stood back for.
+        while (left) left = deps.lock.withLock { leaves(again = true) }
     }
 
     /** One round, in which a store that fails is a pause like a lost network, never a crash of the service or the worker. */
-    private suspend fun guarded(force: Boolean) {
+    private suspend fun guarded(
+        force: Boolean,
+        again: Boolean = false,
+    ) {
         try {
-            round(force)
+            round(force, again)
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
+            unfinished = false
             backOff()
         }
     }
@@ -340,6 +389,7 @@ class Uploader(
     ): Reply? {
         val login = currentLogin()?.takeIf { it.owner == owner } ?: return null
         sentToken = login.token
+        sentSome = true
         return request(login.token)
     }
 
@@ -522,12 +572,16 @@ class Uploader(
         )
     }
 
-    /** Sends one walk as far as it may go now. */
+    /** Whether the round lets another go first now: after a request of its own at least. */
+    private fun standsBack(): Boolean = sentSome && waiters.get() > 0
+
+    /** Sends one walk as far as it may go now, or as far as who waits for the lock lets it where it [givesWay]. */
     private suspend fun sendWalk(
         first: Walk,
         force: Boolean,
         kept: Boolean = false,
         prepareLive: Boolean = false,
+        givesWay: Boolean = false,
     ): Turn {
         var walk = first
         val uuid = walk.uuid
@@ -561,7 +615,7 @@ class Uploader(
             request: Request,
         ): Turn =
             when (refused(reply, walk, request)) {
-                Next.AGAIN -> if (kept) giveUp() else sendWalk(keepAsNew(walk), force = true, kept = true)
+                Next.AGAIN -> if (kept) giveUp() else sendWalk(keepAsNew(walk), force = true, kept = true, givesWay = givesWay)
                 Next.STOP -> Turn.STOP
                 Next.SKIP -> Turn.DONE
             }
@@ -669,13 +723,16 @@ class Uploader(
             // Without one in the answer the walk is uploaded as before, and can no longer be shared.
         }
 
-        // 2. Create the trip with the time of its first queued point, then send the queue in batches.
+        // 2. Create the trip with the time of its first queued point, then send the queue in batches. A walk that is being recorded
+        // grows meanwhile: what comes now goes in its next turn. On a slow connection this one would else never end, and with it the
+        // round, which a renewal of the sharing waits for.
+        val until = if (walk.running) walk.nextSeq + waiting else Int.MAX_VALUE
         var numbering = 0
         var gaps = 0
         var reread = owesRevision(walk) && walk.maybeSentTo != null
         var stale = false
         var rejected = emptyList<Int>()
-        while (truncated || deps.queue.length(uuid) > walk.nextSeq) {
+        while (truncated || (walk.nextSeq < until && deps.queue.length(uuid) > walk.nextSeq)) {
             // A batch that was sent and not answered goes again exactly as it was, nothing added, or the walk can no longer be
             // shared (`docs/app-api.md`, step 4). One that is too large for the signal is settled with a fence instead: it would
             // be cut off each time, and nothing behind it would ever go.
@@ -740,8 +797,11 @@ class Uploader(
             }
 
             if (!walk.created || reread) {
+                // Not after one that only read the numbering again: how often that was tried is counted within the turn.
+                val made = !walk.created
                 put()?.let { return it }
                 reread = false
+                if (made && givesWay && standsBack()) return Turn.BACK
                 continue
             }
 
@@ -776,6 +836,7 @@ class Uploader(
                             live = if (live != null && held?.secret != null) held.copy(revision = revision) else held,
                         )
                     }
+                if (givesWay && standsBack()) return Turn.BACK
                 continue
             }
             // The doubt ends only with an answer that says where the server stands (a 200, the PUT, a 409's `next_seq`): a 429, a
@@ -886,6 +947,7 @@ class Uploader(
         suspend fun still() = currentLogin()?.owner == owner
         for (uuid in deps.walks.pendingDiscards(owner)) {
             if (!still()) return Turn.STOP
+            if (standsBack()) return Turn.BACK
             val wait = walkWaits[uuid]
             if (!force && wait != null && wait.until > now) continue
             // Nothing of a discarded walk is ever sent: its queue goes before the delete does (it already went with the walk).
@@ -907,8 +969,42 @@ class Uploader(
     // ------------------------------------------------------------------------------------------------------------------
     // A round
 
-    /** One round over the owner's walks, oldest first. The caller holds the lock. */
-    private suspend fun round(force: Boolean) {
+    /** The walks of [owner] that may go up, oldest first: the one that is [shared] live, or the others. */
+    private suspend fun sendWalks(
+        owner: Owner,
+        force: Boolean,
+        shared: Boolean,
+    ): Turn {
+        val walks =
+            deps.walks
+                .walks(owner)
+                .filter { it.failed == null && (it.running && it.live?.share != null) == shared }
+                .sortedBy { it.startedAtMs }
+        for (walk in walks) {
+            if (!shared && standsBack()) return Turn.BACK
+            try {
+                val turn = sendWalk(walk, force, givesWay = !shared)
+                if (turn != Turn.DONE) return turn
+            } catch (_: WalkGone) {
+                // A walk that went away under the round (deleted, or moved) is left; anything else is the store's.
+            }
+        }
+        return Turn.DONE
+    }
+
+    /**
+     * One round over the owner's walks: the shared one, the deletes that are owed, and the others. The caller holds the lock. A round
+     * that goes on [again] sends the shared walk at its own pace, also where it is forced, and after a turn of the others: on a slow
+     * connection the shared walk is due again after each of its own requests, and the others would never get on.
+     */
+    private suspend fun round(
+        force: Boolean,
+        again: Boolean,
+    ) {
+        val skipsShared = again && othersNext
+        sentSome = false
+        unfinished = false
+        othersNext = false
         val login = currentLogin()
         val owner = login?.owner ?: Owners.GUEST
         // A plain 401 refused this token: nothing goes until the person signs in again (another token).
@@ -930,29 +1026,24 @@ class Uploader(
         if (!force && blockedUntil > now) return change { it.copy(status = SyncState.Status.WAITING, retryAtMs = blockedUntil) }
 
         change { it.copy(status = SyncState.Status.SENDING, retryAtMs = null) }
-        val stopped = discards && sendDiscards(owner, force) == Turn.STOP
-        val walks =
-            if (stopped || !uploads) {
-                emptyList()
-            } else {
-                deps.walks
-                    .walks(owner)
-                    .filter { it.failed == null }
-                    .sortedBy { it.startedAtMs }
-            }
-        for (walk in walks) {
-            try {
-                if (sendWalk(walk, force) == Turn.STOP) break
-            } catch (_: WalkGone) {
-                // A walk that went away under the round (deleted, or moved) is left; anything else is the store's.
-            }
+        // So that whoever waited for this round goes on with it, should it be called off in the middle of a request.
+        unfinished = true
+        var turn = if (uploads && !skipsShared) sendWalks(owner, force && !again, shared = true) else Turn.DONE
+        if (turn == Turn.DONE && standsBack()) {
+            othersNext = true
+            turn = Turn.BACK
         }
+        // From here only what is sent of the others counts, so that each round gets on with them.
+        sentSome = false
+        if (turn == Turn.DONE && discards) turn = sendDiscards(owner, force)
+        if (turn == Turn.DONE && uploads) turn = sendWalks(owner, force, shared = false)
+        unfinished = turn == Turn.BACK
         val waiting = countWaiting()
         // A stop sets its own status. Otherwise the round ended well, unless a walk waits on its own: that is shown as a pause.
         val ends = walkWaits.values.map { it.until }.filter { it > now }
         change {
             when {
-                it.status != SyncState.Status.SENDING -> it.copy(waiting = waiting)
+                unfinished || it.status != SyncState.Status.SENDING -> it.copy(waiting = waiting)
                 ends.isNotEmpty() -> it.copy(waiting = waiting, status = SyncState.Status.WAITING, retryAtMs = ends.min())
                 else -> it.copy(waiting = waiting, status = SyncState.Status.IDLE)
             }

@@ -101,6 +101,11 @@ A guest who signs in during a walk goes on with it as the guest's, and nothing o
 After a restart it is taken up again under the account, after a running walk of the account's own. The `adopt-asked` mark of
 earlier versions counts as not asked.
 
+The walk that is shared live goes up before the others and before the deletes that are owed. Between two requests of any other walk the
+round gives way to who waits for the upload's lock: a renewal, Stop or a change to the walk. It then goes on until all is sent.
+A walk being recorded sends what was queued when its turn began. Points that come meanwhile go in the next turn, so that a slow
+connection never holds a renewal back.
+
 After no answer at all, a new batch has half as many points as the one that was lost, rounded up and at least 50. It doubles with
 each `200`, up to 500. A `429` or a `5xx` changes nothing. A batch in doubt that is larger than that is settled with
 `fence_upload` first. Always keep the epoch and go on from the number the server then names. Any other than the old one and the end

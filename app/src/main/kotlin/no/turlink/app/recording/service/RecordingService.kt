@@ -34,6 +34,7 @@ import no.turlink.app.recording.Recorder
 import no.turlink.app.recording.RecorderState
 import no.turlink.app.recording.RecordingGraph
 import no.turlink.app.sync.SharePhase
+import no.turlink.app.sync.SyncBeat
 
 /**
  * The foreground service that keeps a recording alive while the screen is off or the app is in the background (decision 15, R13 to
@@ -234,6 +235,7 @@ class RecordingService : Service() {
         scope.launch(Dispatchers.Main) { current.state.collect { graph.warnings.beat() } }
         scope.launch {
             var round = 0
+            val sync = SyncBeat(scope, graph.uploader, graph.sharing)
             while (true) {
                 delay(BEAT_MS)
                 current.tick()
@@ -241,8 +243,7 @@ class RecordingService : Service() {
                 // Every third beat: the live upload is not a reason to wake the radio every five seconds. A walk that is shared
                 // is also sent while paused (what was recorded before the pause), at the upload's own cadence.
                 val due = ++round % UPLOAD_EVERY_BEATS == 0 && current.state.value.phase == Phase.RECORDING
-                if (due || graph.sharing.state.value.standing) runCatching { graph.uploader.tick() }
-                graph.sharing.beat()
+                sync.beat(upload = due || graph.sharing.state.value.standing)
                 awake.keep(graph.sharing.state.value.awake)
                 refresh(current.state.value)
             }

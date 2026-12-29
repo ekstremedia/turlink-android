@@ -1638,7 +1638,7 @@ class UploaderTest {
     // The round: one at a time, and what it shows
 
     @Test
-    fun `exclusive work waits for the round that is running and starts no round meanwhile`() =
+    fun `exclusive work waits for the request that is out, and the round goes on after it`() =
         rig { scope ->
             seed("w1", 2)
             val reached = CompletableDeferred<Unit>()
@@ -1682,7 +1682,7 @@ class UploaderTest {
                     log += "round done"
                 }
             reached.await()
-            val exclusive = scope.launch { uploader.exclusive { log += "exclusive" } }
+            val exclusive = scope.launch { uploader.exclusive { log += "exclusive after ${server.calls.map { it.op }}" } }
             // Another beat while the round runs: it joins, it does not start a second round.
             val beat =
                 scope.launch {
@@ -1695,9 +1695,9 @@ class UploaderTest {
             round.join()
             exclusive.join()
             beat.join()
-            assertEquals("round done", log.first())
-            assertEquals(1, server.callsOf("put").size)
-            assertTrue("exclusive" in log)
+            assertEquals(listOf("beat done", "exclusive after [put]", "round done"), log.sorted())
+            assertEquals("the round stands back for it", "exclusive after [put]", log.first())
+            assertEquals(listOf("put", "points", "end"), server.calls.map { it.op })
         }
 
     @Test
