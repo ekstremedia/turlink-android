@@ -2,7 +2,7 @@
 # edit (the name, and an address with its password), the signed-in devices, two settings (and that they were saved), delete the account with its password. The wipe of
 # the device is the next file, remove-everything.yaml.
 #
-# It needs the Docker backend (`make up` in the web project, http://10.0.2.2:8140 from the emulator) and
+# It needs the local backend (`make up` in the web project, port 8140 by default) and
 # makes a throwaway account with a unique name that the last steps delete again, so the shared dev
 # database stays as it was. Synthetic data only: nothing here is a real person or a real track.
 # The ids are the contract's (docs/map-screen.md in the web project) and the ones this flow proposes

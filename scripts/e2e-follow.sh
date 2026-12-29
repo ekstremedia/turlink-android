@@ -12,7 +12,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-API="${API:-http://localhost:8140}"
+API_PORT="${API_PORT:-8140}"
+API="${API:-http://localhost:$API_PORT}"
 MAESTRO="${MAESTRO:-maestro}"
 EMU="./scripts/emu.sh"
 ADB="${ANDROID_HOME:-$HOME/Android/Sdk}/platform-tools/adb"
@@ -48,7 +49,7 @@ api() { # api METHOD PATH [JSON]
 
 cleanup() {
   # The port forward the app reaches the backend through is put back, and only the feed this script started is stopped.
-  "$ADB" reverse tcp:8140 tcp:8140 >/dev/null 2>&1 || true
+  "$ADB" reverse "tcp:$API_PORT" "tcp:$API_PORT" >/dev/null 2>&1 || true
   if [ -n "$FEED_PID" ]; then kill "$FEED_PID" 2>/dev/null || true; fi
   if [ -n "$TOKEN" ]; then
     api DELETE me "{\"password\":\"$PASSWORD\"}" >/dev/null 2>&1 || true
@@ -110,7 +111,7 @@ follow_foreground || fail "the follow service is not in the foreground after Fol
 say "no way to the backend: walk the route again, on it in the middle"
 # The app reaches the backend through this port forward (the emulator has no other way to localhost): without it every request of
 # the app fails, and a followed route must go on, since it reads the copy kept on the device.
-"$ADB" reverse --remove tcp:8140 >/dev/null
+"$ADB" reverse --remove "tcp:$API_PORT" >/dev/null
 "$EMU" route "$ROUTE" --speed 54 --every 1 --count 60 &
 FEED_PID=$!
 sleep 25
@@ -130,7 +131,7 @@ END="$(LC_ALL=C awk '!/^[ \t]*(#|$)/ { lat = $1; lon = $2 } END { printf "%.6f %
 sleep 12
 check_notifications
 "$MAESTRO" test .maestro/follow-end.yaml
-"$ADB" reverse tcp:8140 tcp:8140 >/dev/null
+"$ADB" reverse "tcp:$API_PORT" "tcp:$API_PORT" >/dev/null
 
 say "the service has ended, and what notifications are left name no place either"
 sleep 3

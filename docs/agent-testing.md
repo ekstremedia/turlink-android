@@ -32,6 +32,9 @@ warnings and trimming separately. Use `scripts/emu.sh help` for device controls.
 Install Maestro and run `make e2e` for smoke, account, erase, recording, following,
 sharing, trimming and marked routes. The route flows need a populated catalogue.
 For a quick check after `make dev`, run `maestro test .maestro/smoke.yaml`.
+For a second local site, use `make e2e API_PORT=18140` with its published port.
+This builds the app for localhost so the offline checks can disconnect it by
+removing the adb port forward. Run `make dev` again to restore the normal emulator build.
 
 On a signed phone build, check saved password suggestions only appear at sign-in,
 register a passkey and sign back in with it. Verify App Links separately with
@@ -48,5 +51,5 @@ For screenshots, the first command below sets synthetic measurements and runs
 
 ```sh
 STATS_WALK_SIZES=phone,small,dark,letters,side make e2e-stats
-ORG_GRADLE_PROJECT_TURLINK_API_BASE_URL=http://10.0.2.2:8152/api API_PORT=8152 make e2e-stats
+make e2e-stats API_PORT=8152
 ```

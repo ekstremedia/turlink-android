@@ -46,6 +46,7 @@ test('CI workflow and Makefile verify target run the same core checks', () => {
     'lintDebug',
     'testDebugUnitTest',
     'assembleDebug',
+    'node scripts/check-registers.mjs',
   ]) {
     assert.ok(workflow.includes(required), `CI workflow missing "${required}"`);
     assert.ok(makefile.includes(required), `Makefile missing "${required}"`);

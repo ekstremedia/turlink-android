@@ -45,25 +45,23 @@ context: ## Show directory, branch, pending changes, worktrees, and connected de
 	@echo "--- adb devices ---"
 	@adb devices -l 2>/dev/null || true
 
-doctor: ## Check JDK 17, Android SDK 37.1, AVD, keystore, Firebase, Maestro, Kotlin LSP, and backend
+doctor: ## Check local build tools, emulator and backend without needing a release account
 	@ok()   { printf '  ok    %s\n' "$$1"; }; \
 	miss() { printf '  MISS  %s\n' "$$1"; bad=1; }; \
 	idle() { printf '  --    %s\n' "$$1"; }; \
 	warn() { printf '  !!    %s\n' "$$1"; }; \
 	bad=0; echo "Tools"; \
-	command -v node >/dev/null 2>&1 && ok "node $$(node -v)" || miss "node 22+"; \
+	version=$$(node -v 2>/dev/null) && [[ "$$version" =~ ^v([0-9]+)\. ]] && [ "$${BASH_REMATCH[1]}" -ge 22 ] && ok "node $$version" || miss "node 22+ (found $${version:-none})"; \
 	if [ -x "$(JAVA_HOME)/bin/java" ] && "$(JAVA_HOME)/bin/java" -version 2>&1 | grep -q 'version "17'; then ok "java 17 ($(JAVA_HOME))"; else miss "JDK 17 (expected under ~/.jdks/jdk-17*)"; fi; \
 	command -v adb >/dev/null 2>&1 && ok "adb ($$(command -v adb))" || miss "adb ($(ANDROID_HOME)/platform-tools)"; \
 	[ -x "$(ANDROID_HOME)/emulator/emulator" ] && ok "emulator" || miss "emulator ($(ANDROID_HOME)/emulator)"; \
 	[ -d "$(ANDROID_HOME)/platforms/android-37.1" ] && ok "Android SDK platform 37.1" || miss "platforms;android-37.1"; \
+	[ -d "$(ANDROID_HOME)/build-tools/36.0.0" ] && ok "Android Build Tools 36.0.0" || miss "build-tools;36.0.0"; \
+	[ -d "$(ANDROID_HOME)/ndk/27.1.12297006" ] && ok "NDK 27.1.12297006" || miss "ndk;27.1.12297006"; \
+	command -v unzip >/dev/null 2>&1 && ok "unzip" || miss "unzip (APK check)"; \
 	"$(ANDROID_HOME)/emulator/emulator" -list-avds 2>/dev/null | grep -qx '$(AVD)' && ok "AVD $(AVD)" || miss "AVD $(AVD)"; \
 	command -v maestro >/dev/null 2>&1 && ok "maestro $$(maestro --version 2>/dev/null | tail -1)" || warn "maestro not installed (brew install maestro)"; \
 	command -v kotlin-lsp >/dev/null 2>&1 && ok "kotlin-lsp ($$(command -v kotlin-lsp))" || warn "kotlin-lsp not installed (brew install JetBrains/utils/kotlin-lsp)"; \
-	echo "Release & Firebase"; \
-	[ -f "$(HOME)/.turlink-keys/keystore.properties" ] && ok "upload keystore (~/.turlink-keys/keystore.properties)" || warn "no ~/.turlink-keys/keystore.properties (only needed for release/tester builds)"; \
-	if command -v firebase >/dev/null 2>&1; then \
-		firebase projects:list >/dev/null 2>&1 && ok "firebase CLI logged in" || warn "firebase CLI not logged in (firebase login)"; \
-	else warn "firebase CLI missing"; fi; \
 	echo "Running now"; \
 	if adb devices 2>/dev/null | awk 'NR>1 && $$2=="device" {f=1} END {exit !f}'; then \
 		ok "an emulator or phone is online"; \
@@ -75,6 +73,9 @@ doctor: ## Check JDK 17, Android SDK 37.1, AVD, keystore, Firebase, Maestro, Kot
 	[ $$bad = 0 ] && echo "All required tools are ready." || { echo "Missing required tools above (MISS)."; exit 1; }
 
 ##@ Daily: run the app on the emulator or phone
+
+# The debug APK embeds its API address. An explicit Gradle override still wins.
+dev dev-cold up build-debug verify: export ORG_GRADLE_PROJECT_TURLINK_API_BASE_URL ?= http://10.0.2.2:$(API_PORT)/api
 
 dev: ## Boot emulator (if needed), build & install debug APK, and launch TurLink
 	@$(EMU) up --build
@@ -91,7 +92,7 @@ down: ## Force-stop TurLink on the emulator (leaves emulator booted)
 emulator-stop: ## Shut down the running Android emulator cleanly
 	@$(EMU) quit
 
-phone: ## Build, forward :8140 over USB, install debug APK on USB phone, and launch
+phone: ## Build, forward the selected API port over USB, install debug APK on USB phone, and launch
 	@ORG_GRADLE_PROJECT_TURLINK_API_BASE_URL="$${ORG_GRADLE_PROJECT_TURLINK_API_BASE_URL:-http://localhost:$(API_PORT)/api}" $(EMU) phone up --build
 
 status: ## Show emulator, app version, focus, and port-forward status
@@ -126,11 +127,16 @@ lint: ## Run ktlintCheck and Android lintDebug
 fmt: ## Auto-format Kotlin and Gradle .kts files with ktlintFormat
 	./gradlew ktlintFormat
 
+# The offline flows disconnect the app by removing adb reverse. Use localhost on
+# both sides so the emulator cannot bypass that forward through 10.0.2.2.
+e2e: export API := http://localhost:$(API_PORT)
+e2e: export TURLINK_API := http://localhost:$(API_PORT)
+e2e: export ORG_GRADLE_PROJECT_TURLINK_API_BASE_URL := http://localhost:$(API_PORT)/api
 e2e: ## Run the Maestro flows on the emulator: smoke, the account, the wipe, the recording, following a route, sharing, trimming a trip and finding marked routes (all but the first need the Docker backend)
 	@$(EMU) up --build
 	@$(EMU) anim off
 	maestro test .maestro/smoke.yaml
-	maestro test .maestro/account.yaml
+	maestro test -e API_PORT="$(API_PORT)" .maestro/account.yaml
 	maestro test .maestro/remove-everything.yaml
 	./scripts/e2e-record.sh
 	./scripts/e2e-follow.sh
