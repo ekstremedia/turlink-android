@@ -16,7 +16,7 @@ test('the emulator starts without sound, with a window and without', () => {
 });
 
 /** Refuse any command except listing, identifying and waiting for the fake devices. */
-function emulator(t, devices) {
+function emulator(t, devices, booted = '1') {
   const home = fs.mkdtempSync(path.join(tmpdir(), 'emulator-check-'));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const adb = path.join(home, 'adb');
@@ -24,15 +24,20 @@ function emulator(t, devices) {
 case "$*" in
   devices) echo "List of devices attached"; echo "$DEVICES" ;;
   "-s emulator-5554 emu avd name") echo Running_AVD; echo OK ;;
-  "-s emulator-5554 shell getprop sys.boot_completed") echo 1 ;;
+  "-s emulator-5554 shell getprop sys.boot_completed") echo "$BOOTED" ;;
   *) touch "$HOME/changed"; exit 1 ;;
 esac
 `, { mode: 0o755 });
   return (args, avd) => {
     const result = spawnSync('bash', ['scripts/emu.sh', ...args], {
-      cwd: REPO_ROOT, encoding: 'utf8', timeout: 5000,
-      env: { HOME: home, PATH: process.env.PATH, ADB: adb, AVD: avd, DEVICES: devices, QUIT_TIMEOUT: '0' },
+      cwd: REPO_ROOT, encoding: 'utf8',
+      // The fake device never changes state. Check once, even on a busy runner.
+      env: {
+        HOME: home, PATH: process.env.PATH, ADB: adb, AVD: avd, DEVICES: devices,
+        BOOTED: booted, BOOT_TIMEOUT: '0', QUIT_TIMEOUT: '0',
+      },
     });
+    assert.ifError(result.error);
     assert.equal(fs.existsSync(path.join(home, 'changed')), false);
     return result;
   };
@@ -59,4 +64,11 @@ test('the named emulator can be reused while a phone is plugged in', (t) => {
   const result = run(['start'], 'Running_AVD');
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout.trim(), 'emulator-5554');
+});
+
+test('an unbooted fake device reports the emulator timeout on its first check', (t) => {
+  const run = emulator(t, 'emulator-5554 device', '0');
+  const result = run(['start'], 'Running_AVD');
+  assert.equal(result.status, 4, result.stderr);
+  assert.match(result.stderr, /timed out after 0s waiting for boot/);
 });

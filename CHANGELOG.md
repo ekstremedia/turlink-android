@@ -5,6 +5,8 @@ Record Google Play dates and versions only after public availability is confirme
 
 ## Unreleased
 
+- 2026-12-29 · [Emulator checks](scripts/__tests__/emulator.test.mjs) · Read the simulated boot state once so busy machines can finish the test without a five-second deadline.
+
 - 2026-12-29 · [Local setup](docs/dev-environment.md) · Check build prerequisites without Firebase, use the selected local port, and check DEX register limits in CI. Emulator commands check the device name to protect other working copies.
 
 - 2026-12-29 · R14, R19–R21 · Apply new hidden zones even when an upload reply was lost. Stopping after standing still keeps the visible part of the walk. A fully hidden walk stays on the phone without sending its end time.
