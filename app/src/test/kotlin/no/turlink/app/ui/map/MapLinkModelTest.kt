@@ -499,8 +499,7 @@ class MapLinkModelTest {
 
     @Test
     fun `the first position does not take the map from the route a mail names, whichever comes first`() {
-        val gate = CompletableDeferred<Unit>()
-        walks.gate = gate
+        val gate = holdWalks()
         open(mailed())
         model.onPosition(Position(LatLon(60.0, 10.0), 5.0, null))
         assertNull("the route is on its way", last())
@@ -715,8 +714,7 @@ class MapLinkModelTest {
 
     @Test
     fun `a view link takes the place of a mail's route that is on its way`() {
-        val gate = CompletableDeferred<Unit>()
-        walks.gate = gate
+        val gate = holdWalks()
         open(mailed())
         open(ViewLink(place))
         gate.complete(Unit)
