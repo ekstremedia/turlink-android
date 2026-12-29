@@ -14,6 +14,7 @@ Record Google Play dates and versions only after public availability is confirme
 - 2026-12-29 · [Sharing](docs/features/sharing.md) · Explain who can see your name and trip before you make a link. Treat copied map views as sensitive because they can pinpoint a place.
 - 2026-12-29 · R19–R21 · Keep recordings on the phone and pause uploads if a hidden zone is damaged. Protect nearby places across the date line and block cleanup until the zone is usable.
 - 2026-12-29 · [Map privacy](docs/features/map.md#map-controls-and-layers) · Check map styles before loading them so only Satellite can request Esri imagery. Exclude every app folder from cloud backups and device transfers.
+- 2026-12-29 · R21 · Remove a hidden area from every uploaded trip, however many there are, and also from what was taken out of a trip corrected on the web. Show how many trips are checked, and say so if it stops early.
 - 2026-12-29 · [Build setup](docs/dev-environment.md) · Verify new Gradle downloads against the published checksum before running the build.
 
 - 2026-12-29 · [Contributing](CONTRIBUTING.md) · Add issue forms and private reporting guidance. Review OkHttp updates separately for MapLibre compatibility.

@@ -2462,13 +2462,21 @@ private fun NoteHost(
         delay(NOTE_MS)
         onSeen(note.key)
     }
-    val text =
-        when (note) {
-            is Note.Text -> stringResource(note.res, *note.args.toTypedArray())
-            is Note.Plural -> pluralStringResource(note.res, note.count, note.count)
-        }
-    NoteBar(text, note.tag, NoteInset)
+    NoteBar(noteText(note), note.tag, NoteInset)
 }
+
+@Composable
+internal fun noteText(note: Note): String =
+    when (note) {
+        is Note.Text -> stringResource(note.res, *note.args.toTypedArray())
+        is Note.Plural -> pluralStringResource(note.res, note.count, note.count)
+        is Note.CleaningStopped ->
+            listOfNotNull(
+                pluralStringResource(R.plurals.map_zone_clean_done, note.done.cleaned, note.done.cleaned),
+                stringResource(R.string.map_zone_clean_progress, note.done.trips, note.done.total),
+                note.why?.let { stringResource(it) },
+            ).joinToString(" ")
+    }
 
 @Composable
 private fun PermissionPane(

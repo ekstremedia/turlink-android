@@ -423,6 +423,7 @@
         <item quantity="one">Tur reinska: %1$d.</item>
         <item quantity="other">Turar reinska: %1$d.</item>
     </plurals>
+    <string name="map_zone_clean_progress">Turar sjekka: %1$d av %2$d.</string>
     <string name="map_finish_too_short">Du treng minst to punkt for å lagre eit spor.</string>
     <string name="map_finish_discarded">Opptaket er forkasta.</string>
     <string name="map_finish_discard_body_device">Turen blir sletta frå denne eininga. Det kan ikkje angrast.</string>

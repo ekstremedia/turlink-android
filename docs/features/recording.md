@@ -37,15 +37,17 @@ restarts. Only ask for activity access when the step counter is on.
 - **Decisions behind it** — [D16](../decisions/foundations.md#d16) · [D19](../decisions/foundations.md#d19) · [D20](../decisions/foundations.md#d20) · [D23](../decisions/foundations.md#d23) · [D27](../decisions/maps.md#d27) · [D31](../decisions/maps.md#d31) · [D33](../decisions/maps.md#d33) · [D97](../decisions/guidance.md#d97) · [D104](../decisions/guidance.md#d104)
 - **Shared across platforms** — Offset each cut by a fixed random 0.3–0.6 of its radius. Start a new segment after the gap. Explain rounded map weather requests.
 - **Android's own mechanism** — Room separates the originals, zones and upload queue. A damaged zone hides new points, stops live sharing and holds queued uploads until repaired. It cannot authorize cleanup of past trips.
+- **Cleaning past trips** — Read a corrected trip with everything the server still stores of it, for Undo. Wait out the server's limit without holding uploads back, and repeat the request. Show how far it has come. If it stops early, say how far it came and why. Delete nothing more once the zone or the account has changed. It runs only while the app does, and a new press checks every trip again.
 - **Where the code is** — `recording/Zones.kt` `recording/Library.kt` `ui/map/ZoneViews.kt`
-- **How it was checked** — `ZonesTest` `PrivacyBoundaryTest` `scripts/e2e-record.sh`. Check GPS drift on a phone.
+- **How it was checked** — `ZonesTest` `PrivacyBoundaryTest` `LibraryTest` `scripts/e2e-record.sh`. Check GPS drift on a phone.
 
 <details>
 <summary>IDs and keys</summary>
 
 **Controls** — `map-zones`, `map-zone-add`, `map-zone-{id}`, `map-zone-radius-{id}`, `map-zone-remove-{id}`,
-`map-zone-clean-{id}`, `map-zone-placing`, `map-zone-controls`, `map-zone-radius`, `map-zone-confirm`,
-`map-zone-cancel`, `map-zone-offer`, `map-zone-offer-add`, `map-zone-offer-skip`
+`map-zone-clean-{id}`, `map-zone-clean-note-{id}`, `map-note-zone-clean-stopped`, `map-zone-placing`,
+`map-zone-controls`, `map-zone-radius`, `map-zone-confirm`, `map-zone-cancel`, `map-zone-offer`, `map-zone-offer-add`,
+`map-zone-offer-skip`
 
 **Text** — `map.zone.*`
 

@@ -3,10 +3,12 @@ package no.turlink.app.ui
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -24,6 +26,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import no.turlink.app.R
 import no.turlink.app.account.AccountMessage
 import no.turlink.app.account.AccountSettings
 import no.turlink.app.account.AccountUiState
@@ -33,14 +36,20 @@ import no.turlink.app.account.Remote
 import no.turlink.app.account.SettingName
 import no.turlink.app.account.SettingsPatch
 import no.turlink.app.i18n.AppLocale
+import no.turlink.app.recording.Cleaned
 import no.turlink.app.recording.DeviceSettings
 import no.turlink.app.recording.SensorKey
 import no.turlink.app.recording.UploadMode
+import no.turlink.app.recording.Zone
 import no.turlink.app.social.FakeSocialApi
 import no.turlink.app.social.ShareRequest
 import no.turlink.app.social.SharesModel
 import no.turlink.app.social.Wire
 import no.turlink.app.sync.Reply
+import no.turlink.app.ui.map.CleaningZone
+import no.turlink.app.ui.map.Note
+import no.turlink.app.ui.map.ZonesSection
+import no.turlink.app.ui.map.noteText
 import no.turlink.app.ui.settings.ChangelogContent
 import no.turlink.app.ui.settings.Release
 import no.turlink.app.ui.settings.SettingsOverview
@@ -134,6 +143,46 @@ class SettingsAndShareTest {
         assertEquals(UploadMode.AFTER, device.upload)
         node("map-setting-upload-after").assertDoesNotExist()
         node("map-setting-upload").assertTextContains("Etter turen")
+    }
+
+    @Test
+    fun `a zone that is cleaned out of past trips says how far it has come, and no other is begun meanwhile`() {
+        var cleaning by mutableStateOf<CleaningZone?>(null)
+        val zones = listOf(Zone(1, 60.0, 10.0, 300.0, null, 0.0, 0.3), Zone(2, 61.0, 10.0, 300.0, null, 0.0, 0.3))
+        compose.setContent {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                ZonesSection(zones, cleaning, signedIn = true, onAdd = {}, onResize = { _, _ -> }, onRemove = {}) {
+                    cleaning = CleaningZone(it.id)
+                }
+            }
+        }
+        val explained = "Enheten forteller serveren hvilke strekk som skal slettes, aldri hvor området ligger."
+        node("map-zone-clean-note-1").assertTextEquals(explained)
+
+        node("map-zone-clean-1").performScrollTo().performClick()
+        node("map-zone-clean-note-1").assertTextEquals(explained)
+        cleaning = CleaningZone(1, looked = 12, total = 150)
+        compose.waitForIdle()
+
+        node("map-zone-clean-note-1").assertTextEquals("Turer sjekket: 12 av 150.")
+        node("map-zone-clean-note-2").assertTextEquals(explained)
+        node("map-zone-clean-1").assertIsNotEnabled()
+        node("map-zone-clean-2").assertIsNotEnabled()
+        cleaning = null
+        compose.waitForIdle()
+        node("map-zone-clean-2").assertIsEnabled()
+    }
+
+    @Test
+    fun `a clean that stopped says what was cleaned, how far it came and why`() {
+        var note by mutableStateOf<Note>(
+            Note.CleaningStopped(Cleaned(12, 3, Cleaned.Stopped.RATE_LIMITED, total = 150), R.string.map_error_rate_limited, key = 1),
+        )
+        compose.setContent { Text(noteText(note), Modifier.testTag("said")) }
+        node("said").assertTextEquals("Turer renset: 3. Turer sjekket: 12 av 150. For mange forespørsler. Prøv igjen om litt.")
+        note = Note.CleaningStopped(Cleaned(12, 1, Cleaned.Stopped.CHANGED, total = 150), why = null, key = 2)
+        compose.waitForIdle()
+        node("said").assertTextEquals("Tur renset: 1. Turer sjekket: 12 av 150.")
     }
 
     @Test

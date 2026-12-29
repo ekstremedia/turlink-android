@@ -423,6 +423,7 @@
         <item quantity="one">Trip cleaned: %1$d.</item>
         <item quantity="other">Trips cleaned: %1$d.</item>
     </plurals>
+    <string name="map_zone_clean_progress">Trips checked: %1$d of %2$d.</string>
     <string name="map_finish_too_short">At least two points are needed to save a track.</string>
     <string name="map_finish_discarded">The recording was discarded.</string>
     <string name="map_finish_discard_body_device">The trip is deleted from this device. This cannot be undone.</string>

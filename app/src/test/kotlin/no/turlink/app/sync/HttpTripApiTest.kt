@@ -405,6 +405,16 @@ class HttpTripApiTest {
         }
 
     @Test
+    fun `asks for every position that is still stored of a corrected trip`() =
+        runBlocking {
+            answer(200, """{ "track": { "seq": [0, 1, 1], "lat": [60.0, 60.1, 60.2], "lon": [10.0, 10.1, 10.2] } }""")
+            assertEquals(200, api.storedTrack("tok-1", uuid).status)
+            assertEquals("GET", sent().method)
+            assertEquals("/api/trips/$uuid/corrections", sent().path)
+            assertEquals("cleanup=1", sent().query)
+        }
+
+    @Test
     fun `reads a refusal's text key and a 429's Retry-After`() =
         runBlocking {
             answer(429, """{ "message": "api.error.too_many_requests" }""", mapOf("Retry-After" to "37"))

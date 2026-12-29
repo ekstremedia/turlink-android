@@ -112,6 +112,15 @@ interface TripApi {
         uuid: String,
     ): Reply
 
+    /**
+     * `GET trips/{uuid}/corrections?cleanup=1`: every position that is still stored of a corrected trip, as [seqTrack] gives the line it
+     * has now. What was taken out and the old places of moved points are among them, so that one `seq` can come more than once.
+     */
+    suspend fun storedTrack(
+        token: String,
+        uuid: String,
+    ): Reply
+
     /** `GET trips/{uuid}?max_points=2`: the trip's summary, or the `404` that says it is gone. */
     suspend fun summary(
         token: String,
