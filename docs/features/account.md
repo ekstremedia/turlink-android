@@ -15,7 +15,7 @@
 <details>
 <summary>IDs and keys · API routes · behavior</summary>
 
-Use the device name at sign-in. Allow 8 s to connect, 15 s to read and 25 s total. A new email or a passkey added
+Use the device name at sign-in. Allow 8 s to connect, 15 s to read and 25 s total. Adding a passkey
 more than 10 minutes after sign-in requires password confirmation.
 
 Above the signup fields, explain that TurLink checks the suggestion and others can find the account by username.
