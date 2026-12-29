@@ -1,0 +1,160 @@
+# Finding marked routes: the list of what the map shows, a name, an activity, a route and Back, and the other view.
+# It needs the Docker backend with a published route catalogue, and the emulator standing in Oslo (10.75, 59.95): scripts/e2e-routes.sh
+# sees to both. Nothing here signs in: the catalogue is open to everybody. The names of routes are the source's and may change, so
+# only what the app itself says is asserted, in the phone's language (Bokmål or English).
+appId: no.turlink.app
+---
+- launchApp:
+    clearState: true
+    permissions:
+      location: allow
+- extendedWaitUntil:
+    visible:
+      id: "map-dock"
+    timeout: 20000
+# The first position takes the map there, close up. The position button says how exact it is only while the map
+# follows (it says "GPS" otherwise, as on the web), so it is pressed first.
+- tapOn:
+    id: "map-locate"
+- extendedWaitUntil:
+    visible:
+      id: "map-accuracy"
+      text: "±.*"
+    timeout: 30000
+# The map goes on following, and keeps the zoom that is chosen here (D87).
+- repeat:
+    times: 3
+    commands:
+      - tapOn:
+          id: "map-zoom-out"
+- tapOn:
+    id: "map-find"
+- assertVisible:
+    id: "route-tab-public"
+    selected: true
+- extendedWaitUntil:
+    visible:
+      id: "route-row-.*"
+    timeout: 20000
+- assertVisible:
+    id: "route-area"
+    text: "[0-9]+ .*"
+
+# Closing a preview leaves its line and name on the map. The name reopens it, and Back returns to the list.
+- tapOn:
+    id: "route-row-.*"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "route-favourite"
+    timeout: 10000
+- assertVisible:
+    id: "route-details"
+- tapOn:
+    id: "map-finder-close"
+- assertVisible:
+    id: "route-selected-open"
+- assertVisible:
+    id: "route-selected-clear"
+- assertNotVisible:
+    id: "map-finder"
+- takeScreenshot: selected-route
+- tapOn:
+    id: "route-selected-open"
+- assertVisible:
+    id: "route-preview-title"
+- back
+- extendedWaitUntil:
+    visible:
+      id: "route-area"
+    timeout: 10000
+
+# The star (R51): a guest's favourite, first in "Mine and shared", looked at there and Back to that view, and taken out again.
+- tapOn:
+    id: "route-row-.*"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "route-favourite"
+    timeout: 10000
+- assertVisible:
+    id: "route-favourite"
+    checked: false
+- tapOn:
+    id: "route-favourite"
+- assertVisible:
+    id: "route-favourite"
+    checked: true
+- back
+- tapOn:
+    id: "route-tab-mine"
+- extendedWaitUntil:
+    visible:
+      id: "map-finder-favourites"
+    timeout: 10000
+- assertVisible:
+    id: "route-favourites-guest"
+- tapOn:
+    id: "route-kept-.*"
+- extendedWaitUntil:
+    visible:
+      id: "route-preview-title"
+    timeout: 10000
+- back
+- assertVisible:
+    id: "map-finder-mine-view"
+- tapOn:
+    id: "route-kept-.*"
+- extendedWaitUntil:
+    visible:
+      id: "route-favourite"
+    timeout: 10000
+- tapOn:
+    id: "route-favourite"
+- back
+- assertNotVisible:
+    id: "map-finder-favourites"
+- tapOn:
+    id: "route-tab-public"
+- extendedWaitUntil:
+    visible:
+      id: "route-area"
+    timeout: 10000
+
+# Another activity, and the sheet closes with Back before the finder does.
+- tapOn:
+    id: "route-activities"
+- tapOn:
+    id: "route-activity-skiing"
+- assertVisible:
+    id: "route-activity-skiing"
+    checked: true
+- back
+- assertNotVisible:
+    id: "route-chips"
+- assertVisible:
+    id: "route-search"
+
+# A name that no route has.
+- tapOn:
+    id: "route-search"
+- inputText: "qzxqzx"
+- extendedWaitUntil:
+    visible:
+      id: "route-line-state"
+      text: "(Ingen ruter med det navnet|No routes with that name).*"
+    timeout: 10000
+- hideKeyboard
+
+# The person's own and shared, and out.
+- tapOn:
+    id: "route-tab-mine"
+- extendedWaitUntil:
+    visible:
+      id: "map-finder-guest"
+    timeout: 10000
+- assertNotVisible: ".*(routes|catalogue)\\..*"
+- tapOn:
+    id: "map-finder-close"
+- assertVisible:
+    id: "map-dock"

@@ -1,0 +1,221 @@
+# Favourite routes and the account (R51, R10a), against the real server: a guest's favourite is offered at the sign-in and moved,
+# the account's list is read back, changed with the star, gone from the device after a log out and there again after a log in.
+# It needs the Docker backend with a published route catalogue, and the emulator standing in Oslo (10.75, 59.95):
+# scripts/e2e-routes.sh sees to both. It makes a throwaway account with a unique name and deletes it at the end. Ids only are
+# asserted, so the phone's language does not matter.
+appId: no.turlink.app
+---
+- evalScript: ${output.username = 'maestro_' + new Date().getTime()}
+- evalScript: ${output.password = 'test-9-' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)}
+
+# A guest: one route as a favourite.
+- launchApp:
+    clearState: true
+    permissions:
+      location: allow
+- extendedWaitUntil:
+    visible:
+      id: "map-dock"
+    timeout: 20000
+- tapOn:
+    id: "map-locate"
+- extendedWaitUntil:
+    visible:
+      id: "map-accuracy"
+      text: "±.*"
+    timeout: 30000
+- repeat:
+    times: 3
+    commands:
+      - tapOn:
+          id: "map-zoom-out"
+- tapOn:
+    id: "map-find"
+- extendedWaitUntil:
+    visible:
+      id: "route-row-.*"
+    timeout: 20000
+- tapOn:
+    id: "route-row-.*"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "route-favourite"
+    timeout: 10000
+- tapOn:
+    id: "route-favourite"
+- assertVisible:
+    id: "route-favourite"
+    checked: true
+# Back to the list first: a finder that is closed over a route has that route when it is opened again.
+- tapOn:
+    id: "route-back"
+- extendedWaitUntil:
+    visible:
+      id: "route-tab-mine"
+    timeout: 10000
+- tapOn:
+    id: "map-finder-close"
+
+# Register: the sign-in offers the favourite to the account, and a yes moves it.
+- runFlow: steps/open-account.yaml
+- tapOn:
+    id: "account-register-open"
+- tapOn:
+    id: "account-field-name"
+- inputText: "Maestro Favourites"
+- tapOn:
+    id: "account-field-username"
+- inputText: ${output.username}
+- tapOn:
+    id: "account-field-email"
+- inputText: ${output.username + '@example.test'}
+- tapOn:
+    id: "account-field-password"
+- inputText: ${output.password}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "account-submit"
+- tapOn:
+    id: "account-submit"
+- extendedWaitUntil:
+    visible:
+      id: "account-passkey-offer-later"
+    timeout: 20000
+- tapOn:
+    id: "account-passkey-offer-later"
+- extendedWaitUntil:
+    visible:
+      id: "map-adopt"
+    timeout: 20000
+- tapOn:
+    id: "map-adopt-yes"
+- assertNotVisible:
+    id: "map-adopt"
+
+# The account's list, read from the server: the device's line is gone, and the star takes it out and puts it back.
+- tapOn:
+    id: "map-find"
+- extendedWaitUntil:
+    visible:
+      id: "route-tab-mine"
+    timeout: 10000
+- tapOn:
+    id: "route-tab-mine"
+- extendedWaitUntil:
+    visible:
+      id: "route-kept-.*"
+    timeout: 20000
+- assertNotVisible:
+    id: "route-favourites-guest"
+- tapOn:
+    id: "route-kept-.*"
+- extendedWaitUntil:
+    visible:
+      id: "route-favourite"
+    timeout: 10000
+- assertVisible:
+    id: "route-favourite"
+    checked: true
+- tapOn:
+    id: "route-favourite"
+- assertVisible:
+    id: "route-favourite"
+    checked: false
+- tapOn:
+    id: "route-favourite"
+- assertVisible:
+    id: "route-favourite"
+    checked: true
+- back
+- assertVisible:
+    id: "route-kept-.*"
+- tapOn:
+    id: "map-finder-close"
+
+# Logged out, the device shows nothing of the account's.
+- runFlow: steps/open-account.yaml
+- scrollUntilVisible:
+    element:
+      id: "account-logout"
+- tapOn:
+    id: "account-logout"
+- extendedWaitUntil:
+    visible:
+      id: "account-login"
+    timeout: 20000
+- back
+- extendedWaitUntil:
+    visible:
+      id: "map-dock"
+    timeout: 20000
+- tapOn:
+    id: "map-find"
+- extendedWaitUntil:
+    visible:
+      id: "route-tab-mine"
+    timeout: 10000
+- tapOn:
+    id: "route-tab-mine"
+- extendedWaitUntil:
+    visible:
+      id: "map-finder-mine-view"
+    timeout: 10000
+- assertNotVisible:
+    id: "map-finder-favourites"
+- tapOn:
+    id: "map-finder-close"
+
+# Logged in again, it is read from the server, and nothing is asked: the device has none of its own.
+- runFlow: steps/open-account.yaml
+- tapOn:
+    id: "account-field-email"
+- inputText: ${output.username + '@example.test'}
+- tapOn:
+    id: "account-field-password"
+- inputText: ${output.password}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "account-submit"
+- tapOn:
+    id: "account-submit"
+- extendedWaitUntil:
+    visible:
+      id: "map-note-welcome"
+    timeout: 20000
+- assertNotVisible:
+    id: "map-adopt"
+- tapOn:
+    id: "map-find"
+- extendedWaitUntil:
+    visible:
+      id: "route-tab-mine"
+    timeout: 10000
+- tapOn:
+    id: "route-tab-mine"
+- extendedWaitUntil:
+    visible:
+      id: "route-kept-.*"
+    timeout: 20000
+- tapOn:
+    id: "map-finder-close"
+
+# The throwaway account goes, and its favourites with it.
+- runFlow: steps/open-account.yaml
+- scrollUntilVisible:
+    element:
+      id: "account-delete"
+- tapOn:
+    id: "account-delete"
+- tapOn:
+    id: "account-delete-password"
+- inputText: ${output.password}
+- hideKeyboard
+- tapOn:
+    id: "account-delete-confirm"
+- extendedWaitUntil:
+    visible:
+      id: "account-login"
+    timeout: 20000

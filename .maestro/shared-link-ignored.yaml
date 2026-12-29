@@ -1,0 +1,16 @@
+# A link that is not exactly the site's own `/t/{code}` (Phase 10b, R28): the app is not taken anywhere. Not run alone: scripts/e2e-sharing.sh
+# opens the menu with `shared-link-arm.yaml`, starts the app with the link, and this flow shows the menu is **still open** (a positive
+# proof: a taken link would have replaced the screen with the shared page) and that no shared page or "unavailable" came.
+appId: no.turlink.app
+---
+- assertVisible:
+    id: "map-menu-dialog"
+- extendedWaitUntil:
+    notVisible:
+      id: "shared-page"
+    timeout: 5000
+- assertNotVisible:
+    id: "shared-unavailable"
+- assertVisible:
+    id: "map-menu-dialog"
+- pressKey: back

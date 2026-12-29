@@ -1,0 +1,70 @@
+# The second half of the recording's end-to-end run (Phase 9b), after record-start.yaml and while scripts/e2e-record.sh has fed the
+# synthetic route: pause and continue, finish with a name, find the trip in the list. The server's side (the name, and that no
+# point lies inside the zone) is checked by the script afterwards, over the API.
+appId: no.turlink.app
+env:
+  NAME: "Maestro tur"
+---
+- assertVisible:
+    id: "map-numbers"
+- assertVisible:
+    id: "map-controller"
+
+# Pause: the button says Continue; the clock and the distance stop.
+- tapOn:
+    id: "map-pause"
+- assertVisible: "Fortsett"
+- assertVisible:
+    id: "map-status"
+    text: "På pause"
+- tapOn:
+    id: "map-pause"
+- assertVisible: "Pause"
+
+# Finish: the dialog has the numbers and a name field; the name is typed, and the trip is saved.
+- tapOn:
+    id: "map-finish"
+- assertVisible:
+    id: "map-finish-dialog"
+- assertVisible:
+    id: "map-finish-time"
+- tapOn:
+    id: "map-finish-name"
+- inputText: ${NAME}
+- hideKeyboard
+- tapOn:
+    id: "map-finish-save"
+- extendedWaitUntil:
+    visible:
+      id: "map-note-saved"
+    timeout: 20000
+# The panes of an idle map are back, the ones of a recording are gone.
+- assertVisible:
+    id: "map-dock"
+- assertNotVisible:
+    id: "map-numbers"
+
+# The trip is in "Mine spor" (D48), with the name that was typed, and is on the map. Its eye takes it off, the switch puts all back.
+- runFlow: steps/open-mine.yaml
+- assertVisible:
+    id: "map-mine"
+- assertVisible: ${NAME}
+- assertVisible:
+    id: "map-tracks"
+    checked: true
+- tapOn:
+    id: "map-trip-show-.*"
+- assertVisible:
+    id: "map-tracks"
+    checked: false
+- assertVisible:
+    id: "map-mine"
+- tapOn:
+    id: "map-tracks"
+- assertVisible:
+    id: "map-tracks"
+    checked: true
+- tapOn:
+    id: "map-mine-close"
+- assertVisible:
+    id: "map-dock"

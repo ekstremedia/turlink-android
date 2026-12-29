@@ -1,0 +1,55 @@
+# The offer after a walk that ends in a drive (R45): the note, its button once the walk is sent, and the trimmer with the end's handle where
+# the drive begins. Needs NAME. The script checks the server and this phone's own copy afterwards.
+appId: no.turlink.app
+env:
+  NAME: ${MAESTRO_NAME}
+---
+- tapOn:
+    id: "map-finish"
+- tapOn:
+    id: "map-finish-name"
+- inputText: ${NAME}
+- hideKeyboard
+- tapOn:
+    id: "map-finish-save"
+- extendedWaitUntil:
+    visible:
+      id: "map-note-trim"
+    timeout: 20000
+- assertVisible: "Det ser ut som du kjørte på slutten."
+- extendedWaitUntil:
+    visible:
+      id: "map-note-trim-open"
+      enabled: true
+    timeout: 60000
+- takeScreenshot: trim-offer
+- tapOn:
+    id: "map-note-trim-open"
+- extendedWaitUntil:
+    visible:
+      id: "map-trim"
+    timeout: 20000
+- assertNotVisible:
+    id: "map-note-trim"
+- assertVisible:
+    id: "trim-lost-to"
+    text: "Kuttes: .*"
+- assertVisible:
+    id: "trim-lost-from"
+    text: "Ingenting kuttes"
+- takeScreenshot: trim-suggested
+- tapOn:
+    id: "map-trim-save"
+- assertVisible:
+    id: "map-trim-kept-here"
+- tapOn:
+    id: "map-trim-confirm-yes"
+- extendedWaitUntil:
+    visible:
+      id: "map-note-trimmed"
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: "map-review-controller"
+    timeout: 10000
+- takeScreenshot: trim-done

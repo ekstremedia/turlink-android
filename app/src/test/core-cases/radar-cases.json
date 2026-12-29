@@ -1,0 +1,86 @@
+{
+    "about": "Cases for the pure rules of the precipitation radar (`resources/js/radar/model.ts`, R54), read by `tests/unit/radar.test.ts`. The Android app keeps a copy (its `scripts/sync-core-cases.sh`) and is held to the same ones.",
+    "how": [
+        "Every group is a list of cases for the function of its name. All times are ISO 8601 in UTC. A place is `[lon, lat]`, a box has its edges in degrees, and a part is in a picture's pixels. The answers are made up.",
+        "parseList: `expect` is the answer as it is read, with its pictures' times, or null where it is refused.",
+        "stateOf: `state` is what the server said and `newest` the time of the newest picture, null where there is none.",
+        "at, part, corners and leaves are of the server's own pictures: 1526 by 1874 pixels over [4.1, 57.498099, 31.516582, 71.6]. The first three places of `at` are pinned by the server's tests too (`tests/radar_picture.rs`). corners (from the upper left and with the clock) and withNear hold to a millionth of a degree.",
+        "read: a picture of `all`, but for the `spots`, read from pixel 100 to 139 across and 200 to 239 down. `view` is what the map shows, null where that is outside the pictures, and `leaves` whether it reaches outside them. light, moderate and heavy are precipitation; unseen is the veil, and unknown is outside Norway."
+    ],
+    "parseList": [
+        {"name": "a whole answer", "answer": {"state": "ok", "pictures": [{"time": "2026-12-26T02:00:00.000Z", "url": "/api/radar/20261226T020000Z.png"}, {"time": "2026-12-26T02:05:00.000Z", "url": "/api/radar/20261226T020500Z.png"}], "bounds": [4.1, 57.498099, 31.516582, 71.6], "next": "2026-12-26T02:11:02.000Z"}, "expect": {"state": "ok", "pictures": [{"time": "2026-12-26T02:00:00.000Z", "url": "/api/radar/20261226T020000Z.png"}, {"time": "2026-12-26T02:05:00.000Z", "url": "/api/radar/20261226T020500Z.png"}], "bounds": [4.1, 57.498099, 31.516582, 71.6], "next": "2026-12-26T02:11:02.000Z", "out": []}},
+        {"name": "a radar that is out, and one that nobody knows the place of", "answer": {"state": "ok", "pictures": [{"time": "2026-12-26T02:00:00.000Z", "url": "/api/radar/20261226T020000Z.png"}, {"time": "2026-12-26T02:05:00.000Z", "url": "/api/radar/20261226T020500Z.png"}], "bounds": [4.1, 57.498099, 31.516582, 71.6], "next": "2026-12-26T02:11:02.000Z", "out": [{"name": "Made up", "at": [5.5, 62]}, {"name": "noxyz"}]}, "expect": {"state": "ok", "pictures": [{"time": "2026-12-26T02:00:00.000Z", "url": "/api/radar/20261226T020000Z.png"}, {"time": "2026-12-26T02:05:00.000Z", "url": "/api/radar/20261226T020500Z.png"}], "bounds": [4.1, 57.498099, 31.516582, 71.6], "next": "2026-12-26T02:11:02.000Z", "out": [{"name": "Made up", "at": [5.5, 62]}, {"name": "noxyz"}]}},
+        {"name": "not available: no pictures, and still when to ask again", "answer": {"state": "unavailable", "bounds": [4.1, 57.498099, 31.516582, 71.6], "next": "2026-12-26T02:11:02.000Z"}, "expect": {"state": "unavailable", "pictures": [], "bounds": [4.1, 57.498099, 31.516582, 71.6], "next": "2026-12-26T02:11:02.000Z", "out": []}},
+        {"name": "a picture whose time cannot be read is left out", "answer": {"state": "ok", "pictures": [{"time": "soon", "url": "/api/radar/20261226T020000Z.png"}, {"time": "2026-12-26T02:05:00.000Z", "url": "/api/radar/20261226T020500Z.png"}], "bounds": [4.1, 57.498099, 31.516582, 71.6], "next": "2026-12-26T02:11:02.000Z"}, "expect": {"state": "ok", "pictures": [{"time": "2026-12-26T02:05:00.000Z", "url": "/api/radar/20261226T020500Z.png"}], "bounds": [4.1, 57.498099, 31.516582, 71.6], "next": "2026-12-26T02:11:02.000Z", "out": []}},
+        {"name": "nothing", "answer": null, "expect": null},
+        {"name": "an empty answer", "answer": {}, "expect": null},
+        {"name": "a state that is none", "answer": {"state": "fine", "pictures": [{"time": "2026-12-26T02:00:00.000Z", "url": "/api/radar/20261226T020000Z.png"}, {"time": "2026-12-26T02:05:00.000Z", "url": "/api/radar/20261226T020500Z.png"}], "bounds": [4.1, 57.498099, 31.516582, 71.6], "next": "2026-12-26T02:11:02.000Z"}, "expect": null},
+        {"name": "no word of when to ask again", "answer": {"state": "ok", "pictures": [{"time": "2026-12-26T02:00:00.000Z", "url": "/api/radar/20261226T020000Z.png"}, {"time": "2026-12-26T02:05:00.000Z", "url": "/api/radar/20261226T020500Z.png"}], "bounds": [4.1, 57.498099, 31.516582, 71.6]}, "expect": null},
+        {"name": "a time to ask again that is none", "answer": {"state": "ok", "pictures": [{"time": "2026-12-26T02:00:00.000Z", "url": "/api/radar/20261226T020000Z.png"}, {"time": "2026-12-26T02:05:00.000Z", "url": "/api/radar/20261226T020500Z.png"}], "bounds": [4.1, 57.498099, 31.516582, 71.6], "next": "soon"}, "expect": null},
+        {"name": "no bounds", "answer": {"state": "ok", "pictures": [{"time": "2026-12-26T02:00:00.000Z", "url": "/api/radar/20261226T020000Z.png"}, {"time": "2026-12-26T02:05:00.000Z", "url": "/api/radar/20261226T020500Z.png"}], "next": "2026-12-26T02:11:02.000Z"}, "expect": null},
+        {"name": "half the bounds", "answer": {"state": "ok", "pictures": [{"time": "2026-12-26T02:00:00.000Z", "url": "/api/radar/20261226T020000Z.png"}, {"time": "2026-12-26T02:05:00.000Z", "url": "/api/radar/20261226T020500Z.png"}], "bounds": [4.1, 57.5], "next": "2026-12-26T02:11:02.000Z"}, "expect": null}
+    ],
+    "stateOf": [
+        {"name": "as new as the server says", "state": "ok", "newest": "2026-12-26T02:05:00.000Z", "now": "2026-12-26T02:12:00.000Z", "expect": "ok"},
+        {"name": "at its limit", "state": "ok", "newest": "2026-12-26T02:05:00.000Z", "now": "2026-12-26T02:25:00.000Z", "expect": "ok"},
+        {"name": "past twenty minutes", "state": "ok", "newest": "2026-12-26T02:05:00.000Z", "now": "2026-12-26T02:25:01.000Z", "expect": "old"},
+        {"name": "at forty minutes", "state": "ok", "newest": "2026-12-26T02:05:00.000Z", "now": "2026-12-26T02:45:00.000Z", "expect": "old"},
+        {"name": "past forty minutes", "state": "ok", "newest": "2026-12-26T02:05:00.000Z", "now": "2026-12-26T02:45:01.000Z", "expect": "unavailable"},
+        {"name": "old, as the server says, though our clock does not", "state": "old", "newest": "2026-12-26T02:05:00.000Z", "now": "2026-12-26T02:12:00.000Z", "expect": "old"},
+        {"name": "not available, as the server says", "state": "unavailable", "newest": "2026-12-26T02:05:00.000Z", "now": "2026-12-26T02:12:00.000Z", "expect": "unavailable"},
+        {"name": "no picture", "state": "ok", "newest": null, "now": "2026-12-26T02:12:00.000Z", "expect": "unavailable"}
+    ],
+    "at": [
+        {"place": [10.7522, 59.9139], "expect": {"x": 370, "y": 1615}},
+        {"place": [7.0467, 57.9826], "expect": {"x": 164, "y": 1823}},
+        {"place": [31.1096, 70.3706], "expect": {"x": 1503, "y": 210}},
+        {"place": [4, 60], "expect": {"x": -6, "y": 1605}},
+        {"place": [10, 72], "expect": {"x": 328, "y": -72}}
+    ],
+    "part": [
+        {"name": "what a view touches, in whole pixels", "box": {"west": 10, "south": 59, "east": 12, "north": 61}, "more": 0, "expect": {"x": 328, "y": 1492, "width": 112, "height": 224}},
+        {"name": "with half a view more on each side", "box": {"west": 10, "south": 59, "east": 12, "north": 61}, "more": 0.5, "expect": {"x": 272, "y": 1381, "width": 224, "height": 446}},
+        {"name": "cut at the edge of the pictures", "box": {"west": 3, "south": 57, "east": 6, "north": 59}, "more": 0, "expect": {"x": 0, "y": 1715, "width": 106, "height": 159}},
+        {"name": "all of the country", "box": {"west": -20, "south": 40, "east": 50, "north": 80}, "more": 1, "expect": {"x": 0, "y": 0, "width": 1526, "height": 1874}},
+        {"name": "outside the pictures", "box": {"west": 33, "south": 59, "east": 34, "north": 60}, "more": 0, "expect": null}
+    ],
+    "corners": [
+        {"part": {"x": 328, "y": 1492, "width": 112, "height": 224}, "expect": [[9.992948163, 61.003446779], [12.005174364, 61.003446779], [12.005174364, 58.991799571], [9.992948163, 58.991799571]]},
+        {"part": {"x": 0, "y": 0, "width": 1526, "height": 1874}, "expect": [[4.1, 71.6], [31.516582, 71.6], [31.516582, 57.498099], [4.1, 57.498099]]}
+    ],
+    "leaves": [
+        {"box": {"west": 10, "south": 59, "east": 11, "north": 60}, "expect": false},
+        {"box": {"west": 4, "south": 59, "east": 11, "north": 60}, "expect": true},
+        {"box": {"west": 10, "south": 57, "east": 11, "north": 60}, "expect": true},
+        {"box": {"west": 10, "south": 59, "east": 32, "north": 60}, "expect": true},
+        {"box": {"west": 10, "south": 59, "east": 11, "north": 72}, "expect": true}
+    ],
+    "withNear": [
+        {"name": "a view that shows less than what is near", "box": {"west": 9.9, "south": 59.9, "east": 10.1, "north": 60.1}, "middle": [10, 60], "expect": {"west": 8.920863309, "south": 59.460431655, "east": 11.079136691, "north": 60.539568345}},
+        {"name": "a view that shows more", "box": {"west": 0, "south": 50, "east": 30, "north": 70}, "middle": [10, 60], "expect": {"west": 0, "south": 50, "east": 30, "north": 70}},
+        {"name": "wider than high", "box": {"west": 5, "south": 59.9, "east": 15, "north": 60.1}, "middle": [10, 60], "expect": {"west": 5, "south": 59.460431655, "east": 15, "north": 60.539568345}}
+    ],
+    "outIn": [
+        {"name": "one in view", "out": [{"name": "Made up", "at": [10.5, 59.5]}], "box": {"west": 10, "south": 59, "east": 11, "north": 60}, "expect": ["Made up"]},
+        {"name": "one 222 km north of the view", "out": [{"name": "Made up", "at": [10.5, 62]}], "box": {"west": 10, "south": 59, "east": 11, "north": 60}, "expect": ["Made up"]},
+        {"name": "one 245 km north of the view", "out": [{"name": "Made up", "at": [10.5, 62.2]}], "box": {"west": 10, "south": 59, "east": 11, "north": 60}, "expect": []},
+        {"name": "one 226 km west of the view", "out": [{"name": "Made up", "at": [6, 59.5]}], "box": {"west": 10, "south": 59, "east": 11, "north": 60}, "expect": ["Made up"]},
+        {"name": "one 254 km west of the view", "out": [{"name": "Made up", "at": [5.5, 59.5]}], "box": {"west": 10, "south": 59, "east": 11, "north": 60}, "expect": []},
+        {"name": "one that nobody knows the place of is out everywhere", "out": [{"name": "noxyz"}], "box": {"west": 10, "south": 59, "east": 11, "north": 60}, "expect": ["noxyz"]}
+    ],
+    "read": [
+        {"name": "dry", "all": "dry", "spots": [], "view": {"x": 115, "y": 215, "width": 10, "height": 10}, "middle": {"x": 120, "y": 220}, "leaves": false, "expect": {"wet": false, "near": false, "blind": false, "middle": false}},
+        {"name": "precipitation in the last pixel of the view", "all": "dry", "spots": [{"is": "light", "x": 124, "y": 224, "width": 1, "height": 1}], "view": {"x": 115, "y": 215, "width": 10, "height": 10}, "middle": {"x": 120, "y": 220}, "leaves": false, "expect": {"wet": true, "near": true, "blind": false, "middle": false}},
+        {"name": "precipitation just outside the view", "all": "dry", "spots": [{"is": "light", "x": 125, "y": 224, "width": 1, "height": 1}], "view": {"x": 115, "y": 215, "width": 10, "height": 10}, "middle": {"x": 120, "y": 220}, "leaves": false, "expect": {"wet": false, "near": true, "blind": false, "middle": false}},
+        {"name": "moderate and heavy are precipitation too", "all": "dry", "spots": [{"is": "moderate", "x": 115, "y": 215, "width": 1, "height": 1}, {"is": "heavy", "x": 130, "y": 230, "width": 1, "height": 1}], "view": {"x": 115, "y": 215, "width": 10, "height": 10}, "middle": {"x": 120, "y": 220}, "leaves": false, "expect": {"wet": true, "near": true, "blind": false, "middle": false}},
+        {"name": "one column of the view is not seen", "all": "dry", "spots": [{"is": "unseen", "x": 124, "y": 200, "width": 1, "height": 40}], "view": {"x": 115, "y": 215, "width": 10, "height": 10}, "middle": {"x": 120, "y": 220}, "leaves": false, "expect": {"wet": false, "near": false, "blind": true, "middle": false}},
+        {"name": "what is not seen outside the view says nothing of it", "all": "dry", "spots": [{"is": "unseen", "x": 126, "y": 200, "width": 14, "height": 40}], "view": {"x": 115, "y": 215, "width": 10, "height": 10}, "middle": {"x": 120, "y": 220}, "leaves": false, "expect": {"wet": false, "near": false, "blind": false, "middle": false}},
+        {"name": "nothing is seen", "all": "unseen", "spots": [], "view": {"x": 115, "y": 215, "width": 10, "height": 10}, "middle": {"x": 120, "y": 220}, "leaves": false, "expect": {"wet": false, "near": false, "blind": true, "middle": true}},
+        {"name": "nobody knows whether it is seen: neither dry nor not seen", "all": "unknown", "spots": [], "view": {"x": 115, "y": 215, "width": 10, "height": 10}, "middle": {"x": 120, "y": 220}, "leaves": false, "expect": {"wet": false, "near": false, "blind": true, "middle": false}},
+        {"name": "the view reaches outside the pictures", "all": "dry", "spots": [], "view": {"x": 115, "y": 215, "width": 10, "height": 10}, "middle": {"x": 120, "y": 220}, "leaves": true, "expect": {"wet": false, "near": false, "blind": true, "middle": false}},
+        {"name": "no view in the pictures", "all": "dry", "spots": [], "view": null, "middle": {"x": 120, "y": 220}, "leaves": false, "expect": {"wet": false, "near": false, "blind": true, "middle": false}},
+        {"name": "three pixels from the middle it is seen", "all": "dry", "spots": [{"is": "unseen", "x": 100, "y": 200, "width": 23, "height": 40}], "view": {"x": 115, "y": 215, "width": 10, "height": 10}, "middle": {"x": 120, "y": 220}, "leaves": false, "expect": {"wet": false, "near": false, "blind": true, "middle": false}},
+        {"name": "nothing within three pixels of the middle is seen", "all": "dry", "spots": [{"is": "unseen", "x": 100, "y": 200, "width": 24, "height": 40}], "view": {"x": 115, "y": 215, "width": 10, "height": 10}, "middle": {"x": 120, "y": 220}, "leaves": false, "expect": {"wet": false, "near": false, "blind": true, "middle": true}},
+        {"name": "precipitation in the middle of what is not seen", "all": "unseen", "spots": [{"is": "light", "x": 120, "y": 220, "width": 1, "height": 1}], "view": {"x": 115, "y": 215, "width": 10, "height": 10}, "middle": {"x": 120, "y": 220}, "leaves": false, "expect": {"wet": true, "near": true, "blind": true, "middle": false}}
+    ]
+}

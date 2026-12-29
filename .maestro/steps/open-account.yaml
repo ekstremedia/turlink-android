@@ -1,0 +1,19 @@
+# The account screen, from the map: the menu's Log in row when nobody is signed in, its profile row otherwise.
+appId: no.turlink.app
+---
+- tapOn:
+    id: "map-menu"
+- runFlow:
+    when:
+      visible:
+        id: "map-menu-login"
+    commands:
+      - tapOn:
+          id: "map-menu-login"
+- runFlow:
+    when:
+      visible:
+        id: "map-menu-profile"
+    commands:
+      - tapOn:
+          id: "map-menu-profile"

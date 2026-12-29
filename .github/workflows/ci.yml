@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  # A maintainer opts in with the ci label. Updates run while the label remains.
+  pull_request:
+    types: [labeled, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}-${{ (github.event_name == 'pull_request' && !((github.event.action == 'labeled' && github.event.label.name == 'ci') || (github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'ci')))) && github.run_id || 'test' }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    name: Android
+    if: >-
+      github.event_name == 'pull_request' &&
+      ((github.event.action == 'labeled' && github.event.label.name == 'ci') ||
+      (github.event.action == 'synchronize' && contains(github.event.pull_request.labels.*.name, 'ci')))
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 22
+
+      - name: Script, CI gate, and translation checks
+        run: node --test scripts/__tests__/*.test.mjs
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+
+      - name: Kotlin style, Android lint, unit tests, and debug APK
+        run: ./gradlew ktlintCheck lintDebug testDebugUnitTest assembleDebug --no-daemon

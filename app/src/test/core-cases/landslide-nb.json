@@ -1,0 +1,335 @@
+[
+  {
+    "LandSlideTypeList": [],
+    "EventId": "523913",
+    "Id": "525520",
+    "MasterId": "524321",
+    "Version": 3,
+    "LangKey": 1,
+    "CapStatus": "actual",
+    "MetId": null,
+    "MetName": null,
+    "CountyList": [
+      {
+        "Id": "33",
+        "Name": "Buskerud",
+        "MunicipalityList": null,
+        "HighestActivityLevel": null
+      },
+      {
+        "Id": "32",
+        "Name": "Akershus",
+        "MunicipalityList": null,
+        "HighestActivityLevel": null
+      }
+    ],
+    "MunicipalityList": [
+      {
+        "Id": "3305",
+        "Name": "Ringerike",
+        "WarningList": null
+      },
+      {
+        "Id": "3230",
+        "Name": "Gjerdrum",
+        "WarningList": null
+      },
+      {
+        "Id": "3209",
+        "Name": "Ullensaker",
+        "WarningList": null
+      }
+    ],
+    "MunicipalityCsvString": "3305;3230;3209;",
+    "MunicipalityCsvStringBefore2024": "3007;3032;3033;",
+    "MunicipalityCsvStringBefore2020": null,
+    "ActivityLevel": "4",
+    "ActivityLevelName": null,
+    "DangerType": "5",
+    "DangerTypeName": "Jord- og flomskredfare",
+    "ValidFrom": "2023-08-08T07:00:00",
+    "ValidTo": "2023-08-09T06:59:00",
+    "NextWarningTime": "2023-08-08T15:30:00",
+    "PublishTime": "2023-08-08T11:44:00",
+    "FirstPublishTime": "2023-08-06T12:49:00",
+    "CreatedTime": "2023-08-08T10:31:00",
+    "DangerIncreaseDateTime": "2023-08-07T11:00:00",
+    "DangerDecreaseDateTime": "2023-08-11T12:00:00",
+    "MainText": "Varsel om jord- og flomskredfare, rødt nivå for Deler av Sør-Norge",
+    "WarningText": "Dette er er en svært alvorlig situasjon som kan føre til omfattende konsekvenser og skader. Bratte skråninger, samt bekker og elveløp med stor vannføring er spesielt utsatt. Det ventes fortsatt regn, opptil 50-70mm på 24 timer. Lokalt kan det komme mer. \nNedbørmengden og nedbørens plassering er noe usikker. Skredfaren er størst der bygene treffer. Følg værradar.",
+    "AdviceText": "Hold deg oppdatert om utviklingen av været, skred- og flomsituasjonen, og følg med på værradaren. Hold deg unna bratte skråninger, samt bekker og elveløp med stor vannføring. Hold stikkrenner, kummer og andre vannveier fri for grus, søppel, kvist og løv. Tette vannveier med oppdemmet vann kan forårsake skred. Beredskapsmyndigheter må være forberedt på at også bebyggelse og infrastruktur for øvrig kan bli utsatt for alvorlige hendelser. Kraftig erosjon i vassdrag kan stedvis utløse mindre utglidninger, som kan redusere stabiliteten langs vassdraget. Vær spesielt oppmerksom på slike utglidninger i områder hvor det er kartlagt kvikkleire, og i områder med marine avsetninger. Varsle beredskapsansvarlig i kommunen ved observasjon av slike hendelser.",
+    "ConsequenceText": "Svært mange skredhendelser ventes. Flere kan få store konsekvenser. Store hendelser kan nå bebyggelse, veg eller jernbane og forårsake vesentlig redusert fremkommelighet. Flomskred har lang rekkevidde og kan gå ned i dalbunnen selv om det løses ut høyt i terrenget.",
+    "LevelMeaningText": "Ekstrem situasjon som forekommer svært sjelden, krever tett oppfølging og kan medføre store skader. Rødt nivå er det høyeste av våre varslingsnivåer.",
+    "CauseText": "",
+    "Area": "Deler av Sør-Norge",
+    "ExposedHeightType": 0,
+    "ExposedHeightValue": 0,
+    "ExposedHeightValue2": 2000,
+    "ExposedClimateType": 0,
+    "CauseList": [
+      {
+        "Id": 1,
+        "Name": "Regn"
+      },
+      {
+        "Id": 6,
+        "Name": "Vannmetning (i jord)"
+      }
+    ],
+    "MicroBlogPostList": [],
+    "StationList": [],
+    "ImageUrlList": []
+  },
+  {
+    "LandSlideTypeList": [],
+    "EventId": "524322",
+    "Id": "525514",
+    "MasterId": "524322",
+    "Version": 4,
+    "LangKey": 1,
+    "CapStatus": "actual",
+    "MetId": null,
+    "MetName": null,
+    "CountyList": [
+      {
+        "Id": "03",
+        "Name": "Oslo",
+        "MunicipalityList": null,
+        "HighestActivityLevel": null
+      },
+      {
+        "Id": "33",
+        "Name": "Buskerud",
+        "MunicipalityList": null,
+        "HighestActivityLevel": null
+      }
+    ],
+    "MunicipalityList": [
+      {
+        "Id": "0301",
+        "Name": "Oslo",
+        "WarningList": null
+      },
+      {
+        "Id": "3301",
+        "Name": "Drammen",
+        "WarningList": null
+      },
+      {
+        "Id": "3303",
+        "Name": "Kongsberg",
+        "WarningList": null
+      }
+    ],
+    "MunicipalityCsvString": "0301;3301;3303;",
+    "MunicipalityCsvStringBefore2024": "0301;3005;3006;",
+    "MunicipalityCsvStringBefore2020": null,
+    "ActivityLevel": "3",
+    "ActivityLevelName": null,
+    "DangerType": "5",
+    "DangerTypeName": "Jord- og flomskredfare",
+    "ValidFrom": "2023-08-08T07:00:00",
+    "ValidTo": "2023-08-09T06:59:00",
+    "NextWarningTime": "2023-08-08T15:30:00",
+    "PublishTime": "2023-08-08T11:44:00",
+    "FirstPublishTime": "2023-08-06T12:43:00",
+    "CreatedTime": "2023-08-08T10:19:00",
+    "DangerIncreaseDateTime": "2023-08-07T11:00:00",
+    "DangerDecreaseDateTime": null,
+    "MainText": "Varsel om jord- og flomskredfare, oransje nivå for Deler av Sør-Norge",
+    "WarningText": "Dette er en sjelden situasjon som kan føre til alvorlige skader. Bratte skråninger, samt bekker og elveløp med stor vannføring er spesielt utsatt. Det ventes fortsatt regn, opptil 50-70mm på 24 timer. Lokalt kan det komme mer. \n\n Grunnvannstanden og vannmetningsgraden i bakken er stedvis svært høy. Nedbørmengden og nedbørens plassering er noe usikker. Skredfaren er størst der bygene treffer.",
+    "AdviceText": "Hold deg oppdatert om utviklingen av været, skred- og flomsituasjonen, og følg med på værradaren. Hold deg unna bratte skråninger, samt bekker og elveløp med stor vannføring. Hold stikkrenner, kummer og andre vannveier fri for grus, søppel, kvist og løv. Tette vannveier med oppdemmet vann kan forårsake skred. Beredskapsmyndigheter skal vurdere fortløpende behov for beredskap og forebyggende tiltak. Kraftig erosjon i vassdrag kan stedvis utløse mindre utglidninger, som kan redusere stabiliteten langs vassdraget. Vær spesielt oppmerksom på slike utglidninger i områder hvor det er kartlagt kvikkleire, og i områder med marine avsetninger. Varsle beredskapsansvarlig i kommunen ved observasjon av slike hendelser.",
+    "ConsequenceText": "Flere skredhendelser ventes. Noen kan få store konsekvenser. Utsatt bebyggelse kan bli berørt. Framkommelighet på veg eller jernbane kan bli redusert. Flomskred har lang rekkevidde og kan gå ned i dalbunnen selv om det løses ut høyt i terrenget.",
+    "LevelMeaningText": "Alvorlig situasjon som forekommer sjelden, krever beredskapsmessige forberedelser og kan medføre alvorlige skader. Oransje nivå er det nest høyeste av våre varslingsnivåer.",
+    "CauseText": "",
+    "Area": "Deler av Sør-Norge",
+    "ExposedHeightType": 0,
+    "ExposedHeightValue": 0,
+    "ExposedHeightValue2": 2000,
+    "ExposedClimateType": 0,
+    "CauseList": [
+      {
+        "Id": 1,
+        "Name": "Regn"
+      },
+      {
+        "Id": 6,
+        "Name": "Vannmetning (i jord)"
+      }
+    ],
+    "MicroBlogPostList": [],
+    "StationList": [],
+    "ImageUrlList": []
+  },
+  {
+    "LandSlideTypeList": [],
+    "EventId": "524322",
+    "Id": "525515",
+    "MasterId": "524324",
+    "Version": 4,
+    "LangKey": 1,
+    "CapStatus": "actual",
+    "MetId": null,
+    "MetName": null,
+    "CountyList": [
+      {
+        "Id": "15",
+        "Name": "Møre og Romsdal",
+        "MunicipalityList": null,
+        "HighestActivityLevel": null
+      },
+      {
+        "Id": "34",
+        "Name": "Innlandet",
+        "MunicipalityList": null,
+        "HighestActivityLevel": null
+      }
+    ],
+    "MunicipalityList": [
+      {
+        "Id": "1506",
+        "Name": "Molde",
+        "WarningList": null
+      },
+      {
+        "Id": "1525",
+        "Name": "Stranda",
+        "WarningList": null
+      },
+      {
+        "Id": "1539",
+        "Name": "Rauma",
+        "WarningList": null
+      }
+    ],
+    "MunicipalityCsvString": "1506;1525;1539;",
+    "MunicipalityCsvStringBefore2024": "1506;1525;1539;",
+    "MunicipalityCsvStringBefore2020": null,
+    "ActivityLevel": "2",
+    "ActivityLevelName": null,
+    "DangerType": "5",
+    "DangerTypeName": "Jord- og flomskredfare",
+    "ValidFrom": "2023-08-08T07:00:00",
+    "ValidTo": "2023-08-09T06:59:00",
+    "NextWarningTime": "2023-08-08T15:30:00",
+    "PublishTime": "2023-08-08T11:44:00",
+    "FirstPublishTime": "2023-08-06T12:43:00",
+    "CreatedTime": "2023-08-08T10:19:00",
+    "DangerIncreaseDateTime": "2023-08-07T11:00:00",
+    "DangerDecreaseDateTime": null,
+    "MainText": "Varsel om jord- og flomskredfare, gult nivå for Deler av Sør-Norge",
+    "WarningText": "Bratte skråninger, samt bekker og elveløp med stor vannføring er spesielt utsatt. Det ventes fortsatt regn. Grunnvannstanden og vannmetningsgraden i bakken er stedvis høy. Nedbørmengden og nedbørens plassering er noe usikker. Skredfaren er størst der bygene treffer. Følg værradar.",
+    "AdviceText": "Hold deg oppdatert om utviklingen av været, skred- og flomsituasjonen, og følg med på værradaren. Hold deg unna bratte skråninger, samt bekker og elveløp med stor vannføring. Hold stikkrenner, kummer og andre vannveier fri for grus, søppel, kvist og løv. Tette vannveier med oppdemmet vann kan forårsake skred. Kraftig erosjon i vassdrag kan stedvis utløse mindre utglidninger, som kan redusere stabiliteten langs vassdraget. Vær spesielt oppmerksom på slike utglidninger i områder hvor det er kartlagt kvikkleire, og i områder med marine avsetninger. Varsle beredskapsansvarlig i kommunen ved observasjon av slike hendelser.",
+    "ConsequenceText": "Skredhendelser kan forekomme. Utsatte bane- og vegstrekninger kan bli stengt. Flomskred har lang rekkevidde og kan gå ned i dalbunnen selv om det løses ut høyt i terrenget.",
+    "LevelMeaningText": "Situasjon som krever oppfølging og kan medføre skader lokalt. Gult nivå er det laveste av våre varslingsnivåer.",
+    "CauseText": "",
+    "Area": "deler av Sør-Norge",
+    "ExposedHeightType": 0,
+    "ExposedHeightValue": 0,
+    "ExposedHeightValue2": 2000,
+    "ExposedClimateType": 0,
+    "CauseList": [
+      {
+        "Id": 1,
+        "Name": "Regn"
+      },
+      {
+        "Id": 6,
+        "Name": "Vannmetning (i jord)"
+      }
+    ],
+    "MicroBlogPostList": [],
+    "StationList": [],
+    "ImageUrlList": []
+  },
+  {
+    "LandSlideTypeList": [],
+    "EventId": "523913",
+    "Id": "525914",
+    "MasterId": "524719",
+    "Version": 8,
+    "LangKey": 1,
+    "CapStatus": "actual",
+    "MetId": null,
+    "MetName": null,
+    "CountyList": [
+      {
+        "Id": "33",
+        "Name": "Buskerud",
+        "MunicipalityList": null,
+        "HighestActivityLevel": null
+      },
+      {
+        "Id": "32",
+        "Name": "Akershus",
+        "MunicipalityList": null,
+        "HighestActivityLevel": null
+      }
+    ],
+    "MunicipalityList": [
+      {
+        "Id": "3305",
+        "Name": "Ringerike",
+        "WarningList": null
+      },
+      {
+        "Id": "3310",
+        "Name": "Hole",
+        "WarningList": null
+      },
+      {
+        "Id": "3320",
+        "Name": "Flå",
+        "WarningList": null
+      }
+    ],
+    "MunicipalityCsvString": "3305;3310;3320;",
+    "MunicipalityCsvStringBefore2024": "3007;3038;3039;",
+    "MunicipalityCsvStringBefore2020": null,
+    "ActivityLevel": "4",
+    "ActivityLevelName": null,
+    "DangerType": "5",
+    "DangerTypeName": "Jord- og flomskredfare",
+    "ValidFrom": "2023-08-09T07:00:00",
+    "ValidTo": "2023-08-10T06:59:00",
+    "NextWarningTime": "2023-08-09T15:30:00",
+    "PublishTime": "2023-08-09T14:40:00",
+    "FirstPublishTime": "2023-08-07T15:15:00",
+    "CreatedTime": "2023-08-09T10:11:00",
+    "DangerIncreaseDateTime": "2023-08-07T11:00:00",
+    "DangerDecreaseDateTime": "2023-08-11T12:00:00",
+    "MainText": "Varsel om jord- og flomskredfare, rødt nivå for Deler av Sør-Norge",
+    "WarningText": "Dette er er en svært alvorlig værsituasjon som kan føre til omfattende konsekvenser og skader. Bratte skråninger, samt bekker og elveløp med stor vannføring er spesielt utsatt. Det ventes fortsatt nedbør onsdag, omlag 20-30 mm fram til onsdag kveld. Nedbørmengden og nedbørens plassering er noe usikker. Skredfaren er størst der bygene treffer. Følg værradar.",
+    "AdviceText": "Hold deg oppdatert om utviklingen av været, skred- og flomsituasjonen, og følg med på værradaren. Hold deg unna bratte skråninger, samt bekker og elveløp med stor vannføring. Tette vannveier med oppdemmet vann kan forårsake skred. Beredskapsmyndigheter må være forberedt på at også bebyggelse og infrastruktur for øvrig kan bli utsatt for alvorlige hendelser. Kraftig erosjon i vassdrag kan stedvis utløse mindre utglidninger, som kan redusere stabiliteten langs vassdraget. Vær spesielt oppmerksom på slike utglidninger i områder hvor det er kartlagt kvikkleire, og i områder med marine avsetninger. Varsle beredskapsansvarlig i kommunen ved observasjon av slike hendelser.",
+    "ConsequenceText": "Flere skredhendelser er ventet. Noen kan få store konsekvenser. Utsatt bebyggelse kan bli berørt. Framkommelighet på veg eller jernbane kan bli redusert. Langs vassdrag i flomområdene kan stor vannføring føre til utgraving av masser ved foten av skråninger. Rask senkning av vannstanden etter flom kan også forårsake lokale utglidninger. Flomskred har lang rekkevidde og kan gå ned i dalbunnen selv om det løses ut høyt i terrenget.",
+    "LevelMeaningText": "Ekstrem situasjon som forekommer svært sjelden, krever tett oppfølging og kan medføre store skader. Rødt nivå er det høyeste av våre varslingsnivåer.",
+    "CauseText": "",
+    "Area": "Deler av Sør-Norge",
+    "ExposedHeightType": 0,
+    "ExposedHeightValue": 0,
+    "ExposedHeightValue2": 2000,
+    "ExposedClimateType": 0,
+    "CauseList": [
+      {
+        "Id": 1,
+        "Name": "Regn"
+      },
+      {
+        "Id": 6,
+        "Name": "Vannmetning (i jord)"
+      }
+    ],
+    "MicroBlogPostList": [
+      {
+        "Id": 193628,
+        "WarningId": 525914,
+        "EventId": 523913,
+        "Version": 1,
+        "DateTime": "2023-08-09T12:18:00",
+        "Text": "Stor Elvdal er nedgradert til gult farenivå."
+      }
+    ],
+    "StationList": [],
+    "ImageUrlList": []
+  }
+]

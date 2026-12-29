@@ -1,0 +1,10 @@
+# On the settings screen: chooses Bokmål, so that the texts a flow asserts are the same whatever language the phone speaks (D46). The
+# language is a row that opens its choices (D47).
+appId: no.turlink.app
+---
+- tapOn:
+    id: "map-setting-language"
+- tapOn:
+    id: "map-setting-language-nb"
+- assertNotVisible:
+    id: "map-setting-language-nb"

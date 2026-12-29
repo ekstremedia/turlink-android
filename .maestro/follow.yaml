@@ -1,0 +1,105 @@
+# Following a route, the first half (Phase 10a): the finished trip of scripts/e2e-follow.sh is opened from the finder (a row with its
+# drawing), reviewed, and Follow is pressed. The emulator stands where the walk began, which the hidden zone left out of the route, so
+# the person is off the route from the first fix: the bar says how far it is to it. Then its sheet: a goal is chosen and taken away, and
+# the person asks to be told if they leave the route. Not run alone: scripts/e2e-follow.sh records the trip first and feeds the route
+# afterwards (follow-midway.yaml, follow-end.yaml). Needs the variable NAME (the trip's name).
+appId: no.turlink.app
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "map-dock"
+    timeout: 20000
+
+# The finder lists the trip with its name; a press opens the review (the drawing is part of the row).
+- tapOn:
+    id: "map-find"
+- assertVisible:
+    id: "map-finder"
+- tapOn:
+    id: "route-tab-mine"
+# The emulator stands at the route's start, so the trip is within 10 km: it is among the own trips nearby (R39), with a drawing.
+- extendedWaitUntil:
+    visible:
+      id: "map-finder-nearby"
+    timeout: 20000
+- tapOn: ${NAME}
+- extendedWaitUntil:
+    visible:
+      id: "map-review-controller"
+    timeout: 20000
+- assertVisible:
+    id: "map-review"
+- assertVisible:
+    id: "map-review-title"
+- assertVisible:
+    id: "map-review-distance"
+- assertVisible:
+    id: "map-review-profile"
+- assertVisible:
+    id: "map-review-handle"
+- assertVisible:
+    id: "map-review-play"
+- assertVisible:
+    id: "map-review-record"
+# The pencil is not ready yet (R40).
+- tapOn:
+    id: "map-review-edit"
+- assertVisible:
+    id: "map-note-not-ready"
+
+# Follow: the route is kept on the device and the service starts; the review ends, and the bar of two halves takes the actions' place.
+- tapOn:
+    id: "map-review-follow"
+- runFlow:
+    when:
+      visible: "While using the app"
+    commands:
+      - tapOn: "While using the app"
+- runFlow:
+    when:
+      visible: "Allow"
+    commands:
+      - tapOn: "Allow"
+- extendedWaitUntil:
+    visible:
+      id: "map-pair"
+    timeout: 20000
+- assertNotVisible:
+    id: "map-review"
+- assertVisible:
+    id: "map-record"
+
+# Standing where the zone hides the route: off it, and how far it is to it.
+- extendedWaitUntil:
+    visible:
+      id: "map-follow-state"
+      text: ".*(til ruten|to the route)"
+    timeout: 60000
+
+# The route's half opens its sheet.
+- tapOn:
+    id: "map-pair-route"
+- assertVisible:
+    id: "map-route-sheet"
+- tapOn:
+    id: "map-goal-end"
+- extendedWaitUntil:
+    visible:
+      id: "map-goal-clear"
+    timeout: 5000
+- tapOn:
+    id: "map-goal-clear"
+- extendedWaitUntil:
+    notVisible:
+      id: "map-goal-clear"
+    timeout: 5000
+- tapOn:
+    id: "map-follow-tell"
+- takeScreenshot: follow-sheet
+- tapOn:
+    id: "map-pair-route"
+- extendedWaitUntil:
+    notVisible:
+      id: "map-route-sheet"
+    timeout: 5000

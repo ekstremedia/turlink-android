@@ -1,0 +1,12 @@
+# Following a route, the middle (Phase 10a, the fix round): run by scripts/e2e-follow.sh while the route is still being fed to the
+# emulator's GPS and the app has no way to the backend (the script took the port forward away). The person is back on the route, and the
+# bar says that and no distance: nobody has chosen a goal.
+appId: no.turlink.app
+---
+- assertVisible:
+    id: "map-pair"
+- extendedWaitUntil:
+    visible:
+      id: "map-follow-state"
+      text: "(På ruten|On the route)"
+    timeout: 5000

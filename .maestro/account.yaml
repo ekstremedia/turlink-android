@@ -1,0 +1,394 @@
+# The whole account, with no browser tab (Phase 8): register, log out, log in, a wrong password,
+# edit (the name, and an address with its password), the signed-in devices, two settings (and that they were saved), delete the account with its password. The wipe of
+# the device is the next file, remove-everything.yaml.
+#
+# It needs the Docker backend (`make up` in the web project, http://10.0.2.2:8140 from the emulator) and
+# makes a throwaway account with a unique name that the last steps delete again, so the shared dev
+# database stays as it was. Synthetic data only: nothing here is a real person or a real track.
+# The ids are the contract's (docs/map-screen.md in the web project) and the ones this flow proposes
+# to add there (docs/decisions.md D12).
+appId: no.turlink.app
+---
+- evalScript: ${output.username = 'maestro_' + new Date().getTime()}
+- evalScript: ${output.password = 'test-9-' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)}
+
+# Language: Bokmål, so the texts asserted below are the same on every machine (the language is a
+# setting now: map-setting-language, on the settings screen).
+- launchApp:
+    clearState: true
+- runFlow: steps/open-settings.yaml
+- runFlow: steps/choose-bokmal.yaml
+- tapOn:
+    id: "settings-back"
+
+# Register.
+- runFlow: steps/open-account.yaml
+- assertVisible:
+    id: "account-login"
+# The local site can send mail, so it has its page for a forgotten password; the browser is not opened here (D56).
+- scrollUntilVisible:
+    element:
+      id: "account-forgot"
+- scrollUntilVisible:
+    element:
+      id: "account-register-open"
+- tapOn:
+    id: "account-register-open"
+- assertVisible:
+    id: "account-register"
+- tapOn:
+    id: "account-field-name"
+- inputText: "Maestro Tester"
+- tapOn:
+    id: "account-field-username"
+- inputText: ${output.username}
+- tapOn:
+    id: "account-field-email"
+- inputText: ${output.username + '@example.test'}
+- tapOn:
+    id: "account-field-password"
+- inputText: ${output.password}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "account-submit"
+- tapOn:
+    id: "account-submit"
+# A new account sees its profile first, with the one offer of a passkey (`account-passkey-offer`). "Not now" is the way on.
+- extendedWaitUntil:
+    visible:
+      id: "account-passkey-offer"
+    timeout: 20000
+- assertVisible: "Logg inn raskere neste gang"
+- tapOn:
+    id: "account-passkey-offer-later"
+# A sign-in ends on the map with the welcome (`map-note-welcome`, D41): the first name only, and the account screen is closed.
+- extendedWaitUntil:
+    visible:
+      id: "map-note-welcome"
+    timeout: 20000
+# The note's text is a child of its tagged pane, so the text is its own assertion.
+- assertVisible: "Velkommen, Maestro"
+- assertVisible:
+    id: "map-dock"
+- assertNotVisible:
+    id: "account-profile"
+- runFlow: steps/open-account.yaml
+- extendedWaitUntil:
+    visible:
+      id: "account-profile"
+    timeout: 20000
+# Answered, the offer is not made again.
+- assertNotVisible:
+    id: "account-passkey-offer"
+# A new account says no line of its own on the profile: the welcome was the map's.
+- assertNotVisible:
+    id: "account-notice"
+- assertVisible:
+    id: "account-name"
+    text: "Maestro Tester"
+
+# Log out, then log in again with the password.
+- scrollUntilVisible:
+    element:
+      id: "account-logout"
+- tapOn:
+    id: "account-logout"
+- extendedWaitUntil:
+    visible:
+      id: "account-login"
+    timeout: 20000
+- tapOn:
+    id: "account-field-email"
+- inputText: ${output.username + '@example.test'}
+- tapOn:
+    id: "account-field-password"
+- inputText: ${output.password}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "account-submit"
+- tapOn:
+    id: "account-submit"
+# A sign-in ends on the map with the welcome (`map-note-welcome`, D41): the first name only, and the account screen is closed.
+- extendedWaitUntil:
+    visible:
+      id: "map-note-welcome"
+    timeout: 20000
+# The note's text is a child of its tagged pane, so the text is its own assertion.
+- assertVisible: "Velkommen, Maestro"
+- assertVisible:
+    id: "map-dock"
+- assertNotVisible:
+    id: "account-profile"
+- runFlow: steps/open-account.yaml
+- extendedWaitUntil:
+    visible:
+      id: "account-profile"
+    timeout: 20000
+
+# A wrong password is refused with a translated line, never the server's key.
+- scrollUntilVisible:
+    element:
+      id: "account-logout"
+- tapOn:
+    id: "account-logout"
+- extendedWaitUntil:
+    visible:
+      id: "account-login"
+    timeout: 20000
+- tapOn:
+    id: "account-field-email"
+- inputText: ${output.username + '@example.test'}
+- tapOn:
+    id: "account-field-password"
+- inputText: "not-the-password"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "account-submit"
+- tapOn:
+    id: "account-submit"
+- extendedWaitUntil:
+    visible:
+      id: "account-error"
+    timeout: 20000
+- assertVisible: "E-postadressen eller passordet stemmer ikke."
+# Never the server's key: neither `account.error.credentials` nor any `api.error.*` is on screen
+# (Maestro matches the whole text as a regular expression).
+- assertNotVisible: ".*(account|api)\\.error\\..*"
+- clearState
+- launchApp
+- runFlow: steps/open-settings.yaml
+- runFlow: steps/choose-bokmal.yaml
+- tapOn:
+    id: "settings-back"
+
+# The device forgot the login (the state was cleared), so log in once more, then edit the name.
+- runFlow: steps/open-account.yaml
+- tapOn:
+    id: "account-field-email"
+- inputText: ${output.username + '@example.test'}
+- tapOn:
+    id: "account-field-password"
+- inputText: ${output.password}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "account-submit"
+- tapOn:
+    id: "account-submit"
+# A sign-in ends on the map with the welcome (`map-note-welcome`, D41): the first name only, and the account screen is closed.
+- extendedWaitUntil:
+    visible:
+      id: "map-note-welcome"
+    timeout: 20000
+# The note's text is a child of its tagged pane, so the text is its own assertion.
+- assertVisible: "Velkommen, Maestro"
+- assertVisible:
+    id: "map-dock"
+- assertNotVisible:
+    id: "account-profile"
+- runFlow: steps/open-account.yaml
+- extendedWaitUntil:
+    visible:
+      id: "account-profile"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "account-edit-open"
+- tapOn:
+    id: "account-edit-open"
+- assertVisible:
+    id: "account-edit"
+# The password is changed on the site, in the browser; the button is not pressed here.
+- scrollUntilVisible:
+    element:
+      id: "account-password-change"
+- scrollUntilVisible:
+    direction: UP
+    element:
+      id: "account-field-name"
+- tapOn:
+    id: "account-field-name"
+- eraseText: 40
+- inputText: "Maestro Renamed"
+- hideKeyboard
+# A new address opens the field for the password, and needs it (D56).
+- assertNotVisible:
+    id: "account-field-current-password"
+- tapOn:
+    id: "account-field-email"
+- eraseText: 60
+# The first tap lands in the middle of a long address, and erasing takes only what is before the cursor. The second is at the
+# field's end, after whatever is left.
+- tapOn:
+    id: "account-field-email"
+    point: "95%,70%"
+- eraseText: 60
+- inputText: ${output.username + '_new@example.test'}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "account-field-current-password"
+- tapOn:
+    id: "account-field-current-password"
+- inputText: ${output.password}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "account-submit"
+- tapOn:
+    id: "account-submit"
+- extendedWaitUntil:
+    visible:
+      id: "account-profile"
+    timeout: 20000
+- assertVisible:
+    id: "account-name"
+    text: "Maestro Renamed"
+- assertVisible:
+    id: "account-email-address"
+    text: ${output.username + '_new@example.test'}
+
+# A setting of Sharing saves itself where it stands, and says so.
+- scrollUntilVisible:
+    element:
+      id: "map-setting-share-gpx"
+- tapOn:
+    id: "map-setting-share-gpx"
+- extendedWaitUntil:
+    visible: "Lagret"
+    timeout: 20000
+- assertNotVisible:
+    id: "map-setting-share-gpx-error"
+- scrollUntilVisible:
+    direction: UP
+    element:
+      id: "account-name"
+
+# The signed-in devices: this one, and a login from somewhere else. The other one is ended.
+- runScript: steps/login-elsewhere.js
+- scrollUntilVisible:
+    element:
+      id: "account-sign-ins-open"
+- tapOn:
+    id: "account-sign-ins-open"
+- extendedWaitUntil:
+    visible: "Denne enheten.*"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "account-sign-ins-end-others"
+- tapOn:
+    id: "account-sign-ins-end-others"
+- tapOn:
+    id: "account-sign-ins-end-others-confirm"
+- extendedWaitUntil:
+    visible: "Alle andre enheter er logget ut."
+    timeout: 20000
+- assertNotVisible:
+    id: "account-sign-ins-end-others"
+- assertVisible: "Denne enheten.*"
+- scrollUntilVisible:
+    direction: UP
+    element:
+      id: "account-back"
+- tapOn:
+    id: "account-back"
+
+# The account's settings (decision 26), from the settings screen.
+- runFlow: steps/open-settings.yaml
+- assertVisible:
+    id: "map-settings"
+# The "saved" line of the profile stays on the profile: it does not follow the person to the settings.
+- assertNotVisible:
+    id: "account-notice"
+- extendedWaitUntil:
+    visible:
+      id: "map-setting-share-hide-ends"
+    timeout: 20000
+# A row shows what the account holds, as the server last answered; its choices are behind a tap (D47).
+- tapOn:
+    id: "map-setting-share-hide-ends"
+- tapOn:
+    id: "map-setting-share-hide-ends-500"
+- extendedWaitUntil:
+    visible: "500 m"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "map-setting-share-days"
+- tapOn:
+    id: "map-setting-share-days"
+- tapOn:
+    id: "map-setting-share-days-7"
+- extendedWaitUntil:
+    visible: "7 dager"
+    timeout: 20000
+- assertVisible:
+    id: "map-setting-friend-requests"
+# Saved on the server, not only shown: a new start asks the server again and finds the same choices.
+- stopApp
+- launchApp
+# A start with a stored login is not a sign-in: the map shows and says no welcome (D41).
+- extendedWaitUntil:
+    visible:
+      id: "map-dock"
+    timeout: 20000
+- assertNotVisible:
+    id: "map-note-welcome"
+- runFlow: steps/open-settings.yaml
+- extendedWaitUntil:
+    visible: "500 m"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "map-setting-share-days"
+- assertVisible: "7 dager"
+- scrollUntilVisible:
+    element:
+      id: "map-remove-all"
+- assertVisible:
+    id: "map-credits-open"
+- pressKey: back
+
+# Delete the account: asks for the password, and leaves nothing of the account behind.
+- runFlow: steps/open-account.yaml
+- scrollUntilVisible:
+    element:
+      id: "account-delete"
+- tapOn:
+    id: "account-delete"
+- assertVisible:
+    id: "account-delete-page"
+- tapOn:
+    id: "account-delete-password"
+- inputText: ${output.password}
+- hideKeyboard
+- tapOn:
+    id: "account-delete-confirm"
+- extendedWaitUntil:
+    visible:
+      id: "account-login"
+    timeout: 20000
+- assertVisible:
+    id: "account-notice"
+
+# The deleted account cannot log in any more.
+- tapOn:
+    id: "account-field-email"
+- inputText: ${output.username + '_new@example.test'}
+- tapOn:
+    id: "account-field-password"
+- inputText: ${output.password}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "account-submit"
+- tapOn:
+    id: "account-submit"
+- extendedWaitUntil:
+    visible:
+      id: "account-error"
+    timeout: 20000

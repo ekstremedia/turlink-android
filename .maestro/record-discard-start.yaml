@@ -1,0 +1,10 @@
+# The first half of the discard run (scripts/e2e-record.sh): start a second walk (no zone offer now, and the permissions are given) and
+# wait for its clock; the script then feeds a few synthetic fixes and runs record-discard.yaml.
+appId: no.turlink.app
+---
+- tapOn:
+    id: "map-record"
+- extendedWaitUntil:
+    visible:
+      id: "map-numbers"
+    timeout: 20000

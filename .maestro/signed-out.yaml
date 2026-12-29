@@ -1,0 +1,21 @@
+# The app with nobody signed in (Phase 10b), scripts/e2e-sharing.sh: the state is cleared, the language is Bokmål, and the menu offers Log in, so
+# what the link flows then show was read with no account at all. Not run on its own with the link: the script starts the app with the link next.
+appId: no.turlink.app
+---
+- launchApp:
+    clearState: true
+- runFlow: steps/open-settings.yaml
+- runFlow: steps/choose-bokmal.yaml
+- pressKey: back
+- extendedWaitUntil:
+    visible:
+      id: "map-menu"
+    timeout: 20000
+- assertNotVisible:
+    id: "map-friends"
+- tapOn:
+    id: "map-menu"
+- assertVisible:
+    id: "map-menu-login"
+# The menu closed again: the link flows look at the map.
+- pressKey: back

@@ -1,0 +1,103 @@
+# Both recording and following tests start here. The calling script creates a disposable
+# account and sets the first synthetic GPS fix before this flow creates the hidden zone.
+appId: no.turlink.app
+env:
+  USERNAME: ${MAESTRO_USERNAME}
+  PASSWORD: ${MAESTRO_PASSWORD}
+---
+- launchApp:
+    clearState: true
+- runFlow: steps/open-settings.yaml
+- runFlow: steps/choose-bokmal.yaml
+- scrollUntilVisible:
+    element:
+      id: "map-setting-interval"
+- tapOn:
+    id: "map-setting-interval"
+- tapOn:
+    id: "map-setting-interval-2"
+- assertVisible: "Hvert 2. sekund"
+- pressKey: back
+
+- runFlow: steps/open-account.yaml
+- tapOn:
+    id: "account-field-email"
+- inputText: ${USERNAME + '@example.test'}
+- tapOn:
+    id: "account-field-password"
+- inputText: ${PASSWORD}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "account-submit"
+- tapOn:
+    id: "account-submit"
+# A sign-in lands on the map with the welcome (D41): no profile to wait for, and no Back to press.
+- extendedWaitUntil:
+    visible:
+      id: "map-note-welcome"
+    timeout: 20000
+
+# Record: the system asks for the location while the app is in use, then (once) for the optional extras. Refusing the extras
+# never stops a recording; here they are allowed so that the points carry steps.
+- tapOn:
+    id: "map-record"
+- runFlow:
+    when:
+      visible: "While using the app"
+    commands:
+      - tapOn: "While using the app"
+- runFlow:
+    when:
+      visible: "Allow"
+    commands:
+      - tapOn: "Allow"
+- runFlow:
+    when:
+      visible: "Allow"
+    commands:
+      - tapOn: "Allow"
+
+# The first Record offers a hidden zone: place it where the person stands (the crosshair is at the middle of the map, where the
+# position is when the map follows), and the walk starts when it is placed.
+- extendedWaitUntil:
+    visible:
+      id: "map-zone-offer"
+    timeout: 15000
+- tapOn:
+    id: "map-zone-offer-add"
+- extendedWaitUntil:
+    visible:
+      id: "map-zone-controls"
+    timeout: 10000
+# The map flies to the position first: the circle is made where the crosshair is when the camera has landed.
+- waitForAnimationToEnd:
+    timeout: 8000
+- tapOn:
+    id: "map-zone-confirm"
+
+- extendedWaitUntil:
+    visible:
+      id: "map-numbers"
+    timeout: 20000
+- assertVisible:
+    id: "map-controller"
+# The bar's actions have traded places with the walk's: no dock stays.
+- assertNotVisible:
+    id: "map-dock"
+
+# The map follows the walk, so the next press on Locate turns it with the person, and the compass puts north up again (D49).
+- assertNotVisible:
+    id: "map-compass"
+- tapOn:
+    id: "map-locate"
+- extendedWaitUntil:
+    visible:
+      id: "map-compass"
+    timeout: 5000
+- tapOn:
+    id: "map-compass"
+- extendedWaitUntil:
+    notVisible:
+      id: "map-compass"
+    timeout: 5000

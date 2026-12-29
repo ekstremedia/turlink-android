@@ -1,0 +1,1185 @@
+package no.turlink.app.sync
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import no.turlink.app.recording.Clock
+import no.turlink.app.recording.DeviceSettings
+import no.turlink.app.recording.LiveEnd
+import no.turlink.app.recording.LiveShare
+import no.turlink.app.recording.LiveState
+import no.turlink.app.recording.Owner
+import no.turlink.app.recording.UploadMode
+import no.turlink.app.recording.UploadQueue
+import no.turlink.app.recording.Walk
+import no.turlink.app.recording.WalkStore
+import no.turlink.app.recording.Zone
+import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
+
+/** Where the sharing of the person's own walk stands, as the person is told it. */
+enum class SharePhase {
+    /** Nobody sees the walk. */
+    OFF,
+
+    /** The choice is on its way. */
+    STARTING,
+
+    /** The server's last answer still covers this moment. */
+    SHARING,
+
+    /** A sharing stands that cannot be verified now: friends may or may not see the walk. */
+    UNVERIFIED,
+
+    /** Stop was sent for, and has no `204` yet: friends may still see the walk. */
+    STOPPING,
+}
+
+/** Why a choice cannot be made now. */
+enum class ShareBlock {
+    /** Uploads are not "While I record", or the network is one the person does not allow. */
+    UPLOAD,
+
+    /** The walk has not had its first upload yet. */
+    NOT_UPLOADED,
+
+    /** The walk had its first upload without a secret: it cannot be shared. */
+    NEVER,
+
+    /** The hidden zones changed after the walk started. */
+    ZONES,
+}
+
+/** How a choice ended. */
+enum class ShareResult {
+    SHARED,
+
+    /** The friends or the walk moved on: look again and choose again. */
+    CHANGED,
+
+    /** Nothing was sent: no connection, or the walk is not all the way up yet. */
+    OFFLINE,
+
+    /** It was sent and no answer came: it is being stopped. */
+    UNCONFIRMED,
+
+    /** This walk cannot be shared now, or Stop was pressed meanwhile. */
+    UNAVAILABLE,
+
+    /** The server will never take a choice for this walk again: the section says so ([ShareBlock.NEVER]). */
+    NEVER,
+
+    FAILED,
+}
+
+/** One friendship the walk is shared with. */
+data class SharedWith(
+    val id: Int,
+    /** A friend request with the walk offered, not yet answered. */
+    val pending: Boolean,
+)
+
+/** What the screens, the notification and the service read. No secret, no place, no name. */
+data class SharingState(
+    /** The walk this is about: the one being recorded, or an ended one whose Stop is not through. Null when there is neither. */
+    val uuid: String? = null,
+    /** The walk is being recorded or is paused: it can be shared. */
+    val running: Boolean = false,
+    val phase: SharePhase = SharePhase.OFF,
+    val block: ShareBlock? = null,
+    /** Who the server's last answer named. */
+    val audience: List<SharedWith> = emptyList(),
+    /** When the eight hours end, on the device's clock. */
+    val untilMs: Long? = null,
+    /** Why the sharing stopped by itself, until the person has seen it. */
+    val ended: LiveEnd? = null,
+    /** A choice is being made. */
+    val working: Boolean = false,
+    /** On the monotonic clock: when this stops being true by itself. Null when only an answer changes it. */
+    val changesAt: Long? = null,
+    /** A Stop is owed and friends may still see the walk: the lease has not run out by its margin. */
+    val stopping: Boolean = false,
+    /** The same of another walk than [uuid]: an earlier one's Stop, which a new walk must not hide. */
+    val earlierStopping: Boolean = false,
+) {
+    /** A sharing stands or is being made. */
+    val standing: Boolean get() = phase == SharePhase.STARTING || phase == SharePhase.SHARING || phase == SharePhase.UNVERIFIED
+
+    /** The phone has to run on time: a sharing stands, or a Stop has not got through yet. */
+    val awake: Boolean get() = standing || stopping || earlierStopping
+
+    /** What the signs without words of their own stand for (full screen, the notification): anybody who may see counts. */
+    val sign: SharePhase get() = if (phase == SharePhase.OFF && earlierStopping) SharePhase.STOPPING else phase
+
+    /**
+     * The reason to say now. Every reason but one says that sharing **has** stopped, which is said only once nobody can see:
+     * until then the phase says where the Stop stands. "Could not confirm, so it is being stopped" is true at once.
+     */
+    val endedToTell: LiveEnd? get() = ended?.takeIf { phase == SharePhase.OFF || it == LiveEnd.UNCONFIRMED }
+}
+
+/** What live sharing needs from its surroundings. */
+class SharingDeps(
+    val walks: WalkStore,
+    val queue: UploadQueue,
+    val api: LiveOwnerApi,
+    val login: LoginSource,
+    val clock: Clock,
+    /** Milliseconds on a clock that never jumps and counts sleep: leases are measured on it. */
+    val elapsed: () -> Long,
+    val settings: () -> DeviceSettings,
+    /** The phone is online, on a network the person does not let uploads use ("Wi-Fi only" on mobile data). */
+    val barred: () -> Boolean = { false },
+    /** The hidden zones as stored now; null when they cannot be read, and then nothing is shared. */
+    val zones: suspend () -> List<Zone>?,
+    val uuid: () -> String,
+    /** A token the server refused: the account deals with it (D14, D15). */
+    val refused: (Owner, accountDeleted: Boolean) -> Unit = { _, _ -> },
+    /** A Stop is owed: asks the system for a round as soon as there is any network ([UploadScheduler.kickStop]). */
+    val stopOwed: () -> Unit = {},
+    val io: CoroutineDispatcher = Dispatchers.IO,
+)
+
+/**
+ * Sharing the person's own walk live with chosen friends (D72; `docs/app-api.md`, "Sharing my own walk" and "Hidden zones"). The
+ * positions themselves go up with the upload ([Uploader]), which puts the walk's secret, its revision and `live_epoch` on each
+ * batch; this makes the choice, renews the lease and stops.
+ *
+ * The rules that keep a person from being seen when they did not mean to be:
+ *
+ *  - off for every walk until [share], and nothing starts it again;
+ *  - every request that could let somebody see more goes under the upload's lock, after the walk's record is read again: a walk
+ *    whose zones have changed ([Walk.zonesChanged]) is never confirmed or renewed;
+ *  - a Stop is written on the walk first, which takes `live_epoch` off the next batch, and is then repeated until the server's
+ *    `204`, also from the background rounds;
+ *  - a lost reply to a choice is never guessed at: the sharing is stopped.
+ *
+ * [state] says what the person is told, and errs towards "may be seen": only an answer of the server that still covers the moment
+ * says [SharePhase.SHARING], and [SharePhase.OFF] waits for the `204` or for the lease to have run out by a whole lease's margin.
+ */
+class LiveSharing(
+    private val deps: SharingDeps,
+    private val uploader: Uploader,
+) {
+    private val mutable = MutableStateFlow(SharingState())
+
+    val state: StateFlow<SharingState> = mutable.asStateFlow()
+
+    /** What the server last said of a walk's sharing, and the times that follow from it. Never stored. */
+    private class Seen(
+        var lapsesAt: Long,
+    ) {
+        var owner: OwnerState? = null
+        var verifiedUntil: Long? = null
+        var renewSentAt: Long? = null
+        var waitUntil = 0L
+
+        /** A Stop the server refused, once nobody can see: not before this, and each refusal in a row puts it further off. */
+        var stopAt = 0L
+        var refusals = 0
+
+        /** How long the walk's queue was, and when it was first that long (monotonic), for the points not yet sent. */
+        val unsent = ArrayDeque<Pair<Int, Long>>()
+    }
+
+    /** A Stop as memory holds it, so that it stands also when the walk's record cannot be written (or read). */
+    private class Held(
+        val owner: Owner,
+        @Volatile var why: LiveEnd?,
+    ) {
+        /** The server holds no sharing any more: only the walk's record is left to say so. */
+        @Volatile
+        var through = false
+    }
+
+    private val seen = mutableMapOf<String, Seen>()
+    private val held = ConcurrentHashMap<String, Held>()
+    private val publishing = Mutex()
+
+    /** The walk the published state is about, and its owner: what a Stop can hold without reading anything. */
+    @Volatile
+    private var shown: Pair<String, Owner>? = null
+
+    /** That walk as last read, and the ended ones that may still be seen, to say the state again when its time runs out. Guarded by [publishing]. */
+    private var shownWalk: Walk? = null
+    private var earlierWalks: List<Walk> = emptyList()
+
+    /** The token a `401` refused: no Stop is tried with it again, nor is one work for the system until there is another. */
+    @Volatile
+    private var refusedToken: String? = null
+
+    /** Counts the presses of Stop: a choice that was being prepared when one came is not sent. */
+    @Volatile
+    private var stops = 0
+
+    /**
+     * Whether a Stop of the walk is held here, whatever its record says: nothing is renewed, and no batch carries `live_epoch`
+     * (the upload asks this before each batch).
+     */
+    fun holdsStop(uuid: String): Boolean = held.containsKey(uuid)
+
+    private fun seen(uuid: String): Seen = synchronized(seen) { seen.getOrPut(uuid) { Seen(deps.elapsed() + 2 * LEASE_MS) } }
+
+    private fun forget(uuid: String) {
+        synchronized(seen) { seen.remove(uuid) }
+    }
+
+    private suspend fun login(): Login? = withContext(deps.io) { deps.login.current() }
+
+    private fun owe() {
+        runCatching { deps.stopOwed() }
+    }
+
+    /**
+     * One request as [login]. It is not made once somebody else is signed in (or nobody), and a `401` for a token that is no
+     * longer the current one says nothing about the account: both read as no answer.
+     */
+    private suspend fun ask(
+        login: Login,
+        request: suspend (token: String) -> Reply,
+    ): Reply {
+        if (login()?.token != login.token) return Reply(0)
+        val reply = request(login.token)
+        return if (reply.status == 401 && login()?.token != login.token) Reply(0) else reply
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------
+    // The walks, with what memory holds laid over them
+
+    private suspend fun walksOf(owner: Owner): List<Walk> = deps.walks.walks(owner).map { asHeld(it) }
+
+    private suspend fun walk(uuid: String): Walk? = deps.walks.walk(uuid)?.let(::asHeld)
+
+    /** The walks of [owner], or none when they cannot be read: a Stop held in memory is sent without them. */
+    private suspend fun readableWalksOf(owner: Owner): List<Walk> =
+        try {
+            walksOf(owner)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            emptyList()
+        }
+
+    /** A Stop held here has its own reason, none included, whatever an answer that came later wrote on the walk. */
+    private fun asHeld(walk: Walk): Walk {
+        val hold = held[walk.uuid] ?: return walk
+        val live = walk.live ?: return walk
+        return walk.copy(
+            live =
+                when {
+                    hold.through -> live.copy(share = null, stop = false, ended = hold.why)
+                    live.share != null -> live.copy(stop = true, ended = hold.why)
+                    else -> live
+                },
+        )
+    }
+
+    /** Changes the walk's record; false when it could not be written, and then memory goes on holding what it said. */
+    private suspend fun write(
+        uuid: String,
+        change: (LiveState) -> LiveState,
+    ): Boolean =
+        try {
+            deps.walks.updateWalk(uuid) { walk -> walk.live?.let { walk.copy(live = change(it)) } ?: walk }
+            true
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            false
+        }
+
+    // The reason is read as the write is made: the person's Stop may have taken it away meanwhile.
+    private fun stopped(hold: Held): (LiveState) -> LiveState = { if (it.share == null) it else it.copy(stop = true, ended = hold.why) }
+
+    private fun nothingStands(hold: Held): (LiveState) -> LiveState = { it.copy(share = null, stop = false, ended = hold.why) }
+
+    /** What memory holds and the records do not yet say is written again. */
+    private suspend fun writeHeld() {
+        for ((uuid, hold) in held) {
+            if (!hold.through) {
+                write(uuid, stopped(hold))
+            } else if (write(uuid, nothingStands(hold))) {
+                held.remove(uuid)
+            }
+        }
+    }
+
+    /**
+     * The Stop memory holds of the walk, made with [why] when there is none. One that is already written on the walk keeps its
+     * own reason, none included: it may have been the person's.
+     */
+    private suspend fun holdFor(
+        uuid: String,
+        owner: Owner,
+        why: LiveEnd?,
+    ): Held {
+        held[uuid]?.let { return it }
+        var written: LiveState? = null
+        guarded {
+            written =
+                deps.walks
+                    .walk(uuid)
+                    ?.live
+                    ?.takeIf { it.stop }
+        }
+        val own = written
+        return held.getOrPut(uuid) { Held(owner, if (own != null) own.ended else why) }
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------
+    // What the person is told
+
+    /**
+     * Reads the walks again and says where the sharing stands. Sends nothing, and never throws (but for a cancellation): a read
+     * that fails leaves what was said, and nothing that follows a press of Stop is skipped for it.
+     */
+    suspend fun refresh() {
+        guarded { publish() }
+    }
+
+    private suspend fun publish() {
+        publishing.withLock {
+            val login = login()
+            val walks = login?.let { walksOf(it.owner) }.orEmpty()
+            val walk =
+                walks.firstOrNull { it.running }
+                    ?: walks.firstOrNull { it.live?.share != null && phaseOf(it) != SharePhase.OFF }
+            shown = walk?.let { it.uuid to it.owner }
+            shownWalk = walk
+            earlierWalks = walks.filter { !it.running && it.uuid != walk?.uuid && it.live?.share != null }
+            mutable.update { said(walk, earlierWalks, it.working) }
+        }
+    }
+
+    /** The state of [walk], with what the ended walks [earlier] still add to it. */
+    private fun said(
+        walk: Walk?,
+        earlier: List<Walk>,
+        working: Boolean,
+    ): SharingState {
+        val over = walk == null || (!walk.running && phaseOf(walk) == SharePhase.OFF)
+        val state = if (walk == null || over) SharingState(working = working) else stateOf(walk, working)
+        // Said until the lease has run out by its margin, whatever the new walk does.
+        val open =
+            earlier
+                .filter { it.live?.share != null }
+                .map { seen(it.uuid).lapsesAt }
+                .filter { deps.elapsed() < it }
+        if (open.isEmpty()) return state
+        return state.copy(earlierStopping = true, changesAt = (open + listOfNotNull(state.changesAt)).min())
+    }
+
+    /**
+     * Says the state again when its own time runs out ([SharingState.changesAt]), whether or not a beat or a request is under way:
+     * "sharing" never outlasts what the server's last answer covers. Never returns.
+     */
+    suspend fun watch() {
+        state.map { it.changesAt }.distinctUntilChanged().collectLatest { at ->
+            if (at == null) return@collectLatest
+            while (deps.elapsed() < at) delay(at - deps.elapsed())
+            reassess()
+        }
+    }
+
+    /** From memory alone: no read and no request. */
+    private suspend fun reassess() {
+        publishing.withLock {
+            val walk = shownWalk?.let(::asHeld)
+            val earlier = earlierWalks.map(::asHeld)
+            mutable.update { said(walk, earlier, it.working) }
+        }
+    }
+
+    private fun stateOf(
+        walk: Walk,
+        working: Boolean,
+    ): SharingState {
+        val live = walk.live
+        val share = live?.share
+        val phase = phaseOf(walk)
+        val times = synchronized(seen) { seen[walk.uuid] }
+        val lapsesAt = times?.lapsesAt?.takeIf { deps.elapsed() < it }
+        return SharingState(
+            uuid = walk.uuid,
+            running = walk.running,
+            phase = phase,
+            block = if (walk.running) blockOf(walk) else null,
+            audience = if (phase == SharePhase.OFF) emptyList() else times?.owner?.audience.orEmpty(),
+            untilMs = share?.untilMs?.takeIf { phase != SharePhase.OFF },
+            ended = live?.ended,
+            working = working,
+            changesAt =
+                when (phase) {
+                    SharePhase.SHARING -> times?.verifiedUntil
+                    SharePhase.UNVERIFIED, SharePhase.STOPPING -> lapsesAt
+                    else -> null
+                },
+            stopping = phase == SharePhase.STOPPING && lapsesAt != null,
+        )
+    }
+
+    private fun phaseOf(walk: Walk): SharePhase {
+        val live = walk.live ?: return SharePhase.OFF
+        val share = live.share ?: return SharePhase.OFF
+        val seen = seen(walk.uuid)
+        // A choice that was never answered has no known start: only the server's own word ends it.
+        if (!share.pending && deps.elapsed() >= seen.lapsesAt) return SharePhase.OFF
+        return when {
+            live.stop -> SharePhase.STOPPING
+            share.pending -> SharePhase.STARTING
+            seen.verifiedUntil?.let { deps.elapsed() < it } == true -> SharePhase.SHARING
+            else -> SharePhase.UNVERIFIED
+        }
+    }
+
+    private fun blockOf(walk: Walk): ShareBlock? =
+        when {
+            walk.zonesChanged -> ShareBlock.ZONES
+            deps.settings().upload != UploadMode.LIVE || deps.barred() -> ShareBlock.UPLOAD
+            walk.putSent && walk.live?.secret == null -> ShareBlock.NEVER
+            !walk.created || walk.live?.secret == null || walk.live.generation == null -> ShareBlock.NOT_UPLOADED
+            else -> null
+        }
+
+    /** The person has seen why it stopped. */
+    suspend fun dismiss() {
+        guarded {
+            val owner = login()?.owner ?: return@guarded
+            walksOf(owner).filter { it.live?.ended != null }.forEach { walk ->
+                held[walk.uuid]?.why = null
+                write(walk.uuid) { it.copy(ended = null) }
+            }
+        }
+        refresh()
+    }
+
+    /**
+     * Whether a Stop of the signed-in account has no `204` yet, held here or written on a walk. It is work of its own: the
+     * system's rounds are asked for until it is through, whatever the upload's mode.
+     */
+    suspend fun owesStop(): Boolean {
+        var owes = false
+        guarded {
+            val login = login() ?: return@guarded
+            // A refused token sends nothing: work for the system again when there is another.
+            if (login.token == refusedToken) return@guarded
+            owes = held.values.any { it.owner == login.owner && !it.through } ||
+                walksOf(login.owner).any { it.live?.share != null && (it.live.stop || !it.running) }
+        }
+        return owes
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------
+    // The beat
+
+    /**
+     * The service's beat: renews a sharing that stands (about every 15 s, paused or not), ends one that may not stand any longer,
+     * and repeats a Stop that has no `204`. A walk with no sharing costs one read of the device's own database.
+     */
+    suspend fun beat() {
+        guarded {
+            val owner = login()?.owner ?: return@guarded
+            if (held.isNotEmpty() || walksOf(owner).any { it.live?.share != null }) {
+                // Read again under the lock: the account may have changed while this waited for it.
+                uploader.exclusive { login()?.let { maintain(it) } }
+            }
+        }
+        refresh()
+    }
+
+    /** A friend was removed or blocked here, or the list moved: the audience is asked about at once. */
+    suspend fun friendsChanged() {
+        synchronized(seen) {
+            seen.values.forEach {
+                it.owner = null
+                it.renewSentAt = null
+            }
+        }
+        beat()
+    }
+
+    /** A store that fails is a beat that did nothing, never a crash of the service: the lease then runs out by itself. */
+    private suspend fun guarded(work: suspend () -> Unit) {
+        try {
+            work()
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            // Nothing to do: the next beat tries again.
+        }
+    }
+
+    private suspend fun maintain(login: Login) {
+        writeHeld()
+        for (walk in readableWalksOf(login.owner)) {
+            val live = walk.live ?: continue
+            val share = live.share ?: continue
+            if (live.stop) continue
+            val why = if (walk.running) reasonToStop(walk, share) else null
+            if (walk.running && why == null) renew(walk.uuid, login) else fence(walk.uuid, login.owner, why)
+        }
+        // The Stops last, the ones just decided among them.
+        deliverAll(login)
+    }
+
+    private suspend fun reasonToStop(
+        walk: Walk,
+        share: LiveShare,
+    ): LiveEnd? =
+        when {
+            walk.failed != null -> LiveEnd.FAILED
+            walk.zonesChanged || deps.zones() == null -> LiveEnd.ZONES
+            deps.settings().upload != UploadMode.LIVE || deps.barred() -> LiveEnd.UPLOAD
+            // Only a choice whose answer never came is still pending here: the request holds the lock while it is out.
+            share.pending -> LiveEnd.UNCONFIRMED
+            deps.clock.now() >= share.untilMs -> LiveEnd.EXPIRED
+            deps.elapsed() >= seen(walk.uuid).lapsesAt -> LiveEnd.LAPSED
+            // Points that do not get through would leave friends an old place shown as live.
+            staleUpload(walk) -> LiveEnd.LAPSED
+            else -> null
+        }
+
+    /**
+     * Whether a point has waited too long to be sent. The wait is measured on the monotonic clock, from when the queue was first
+     * seen to hold it: the fix's own time is the wall clock's, and the positioning's, and either may be far off.
+     */
+    private suspend fun staleUpload(walk: Walk): Boolean {
+        val length = deps.queue.length(walk.uuid)
+        val now = deps.elapsed()
+        val marks = seen(walk.uuid).unsent
+        // Points can be cut from the queue again (a stretch of standing still taken back): what is left keeps the time it waited.
+        var since: Long? = null
+        while ((marks.lastOrNull()?.first ?: 0) > length) since = marks.removeLast().second
+        if (length > walk.nextSeq && marks.lastOrNull()?.first != length) marks.addLast(length to (since ?: now))
+        while (marks.isNotEmpty() && marks.first().first <= walk.nextSeq) marks.removeFirst()
+        return marks.isNotEmpty() && now - marks.first().second >= STALE_MS
+    }
+
+    /**
+     * Takes `live_epoch` off the walk's next batch and asks for the Stop: held in memory first, then written. A write that fails
+     * changes nothing of that. The first reason stays.
+     */
+    private suspend fun fence(
+        uuid: String,
+        owner: Owner,
+        why: LiveEnd?,
+    ) {
+        val hold = holdFor(uuid, owner, why)
+        owe()
+        write(uuid, stopped(hold))
+    }
+
+    /** The server holds no sharing of this walk: nothing is left to stop. */
+    private suspend fun done(
+        uuid: String,
+        owner: Owner,
+        why: LiveEnd? = null,
+    ) {
+        val hold = holdFor(uuid, owner, why)
+        hold.through = true
+        forget(uuid)
+        if (write(uuid, nothingStands(hold))) held.remove(uuid)
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------
+    // Renewal
+
+    private suspend fun renew(
+        uuid: String,
+        login: Login,
+    ) {
+        val seen = seen(uuid)
+        if (deps.elapsed() < seen.waitUntil) return
+        var walk = walk(uuid) ?: return
+        // A batch without its answer, or a rename, leaves the revision unknown: that is settled first (one at a time).
+        if (walk.maybeSentTo != null || walk.live?.revision == null) {
+            uploader.sendHeld(uuid)
+            walk = walk(uuid) ?: return
+            if (walk.maybeSentTo != null || walk.live?.revision == null) return
+        }
+        val share = walk.live.share ?: return
+        val sent = seen.renewSentAt
+        if (seen.owner != null && sent != null && deps.elapsed() - sent < RENEW_MS) return
+        val state = seen.owner ?: read(uuid, login) ?: return
+        fault(state, share)?.let { return fence(uuid, login.owner, it) }
+
+        // Looked at last, after the state it names was read.
+        val fresh = walk(uuid) ?: return
+        if (fresh.zonesChanged) return fence(uuid, login.owner, LiveEnd.ZONES)
+        if (holdsStop(uuid) || fresh.live?.stop != false) return
+        val proof = proof(fresh, state) ?: return fence(uuid, login.owner, LiveEnd.FAILED)
+        val sentAt = deps.elapsed()
+        seen.renewSentAt = sentAt
+        val reply = ask(login) { deps.api.liveRenew(it, uuid, proof, state.pulse) }
+        when (reply.status) {
+            200 -> {
+                uploader.reached()
+                val next = OwnerState.of(reply) ?: return
+                accept(uuid, next, sentAt)
+                fault(next, share)?.let { fence(uuid, login.owner, it) }
+            }
+            412 -> {
+                // Something moved: a friend accepted or left, or a renewal whose answer was lost.
+                val next = read(uuid, login) ?: return
+                val why = fault(next, share)
+                if (why != null) {
+                    fence(uuid, login.owner, why)
+                } else if (next.version == state.version && next.pulse == state.pulse) {
+                    // Nothing that can be seen moved: the walk's revision is no longer the server's.
+                    fence(uuid, login.owner, LiveEnd.FAILED)
+                } else {
+                    seen.renewSentAt = null
+                }
+            }
+            404 -> done(uuid, login.owner, LiveEnd.FAILED)
+            401, 429 -> troubled(reply, login, uuid)
+            // Any other refusal would be refused again.
+            in 400..499 -> fence(uuid, login.owner, LiveEnd.FAILED)
+            // A lost answer or a fault of the server: the next beat tries again, well inside the lease.
+            else -> seen.renewSentAt = null
+        }
+    }
+
+    private suspend fun end(
+        uuid: String,
+        login: Login,
+        why: LiveEnd,
+    ) {
+        fence(uuid, login.owner, why)
+        deliver(uuid, login)
+    }
+
+    /** Why [state] may not be renewed for what the person chose, or null when it may. */
+    private fun fault(
+        state: OwnerState,
+        share: LiveShare,
+    ): LiveEnd? =
+        when {
+            state.audience.isEmpty() -> LiveEnd.NOBODY
+            state.consentEpoch != share.epoch -> LiveEnd.FAILED
+            !state.active ->
+                when {
+                    state.sourceUntilMs == null || state.sourceUntilMs <= state.serverMs -> LiveEnd.LAPSED
+                    state.grantUntilMs == null || state.grantUntilMs <= state.serverMs -> LiveEnd.EXPIRED
+                    else -> LiveEnd.FAILED
+                }
+            state.audience.any { it.id !in share.friends } -> LiveEnd.FAILED
+            else -> null
+        }
+
+    private fun proof(
+        walk: Walk,
+        state: OwnerState,
+    ): ShareProof? {
+        val live = walk.live ?: return null
+        if (walk.maybeSentTo != null || live.generation != state.generation) return null
+        return ShareProof(
+            secret = live.secret ?: return null,
+            generation = live.generation,
+            revision = live.revision ?: return null,
+            nextSeq = walk.nextSeq,
+            epoch = state.epoch,
+            version = state.version,
+        )
+    }
+
+    /** `GET trips/{uuid}/live`, taken in; null when there was no state to take. A walk with nothing to share is done with. */
+    private suspend fun read(
+        uuid: String,
+        login: Login,
+    ): OwnerState? {
+        val sentAt = deps.elapsed()
+        val reply = ask(login) { deps.api.liveState(it, uuid) }
+        if (reply.status == 404 || reply.status == 412) {
+            done(uuid, login.owner, LiveEnd.FAILED)
+            return null
+        }
+        if (reply.status != 200) {
+            troubled(reply, login, uuid)
+            return null
+        }
+        uploader.reached()
+        return OwnerState.of(reply)?.also { accept(uuid, it, sentAt) }
+    }
+
+    /** Verified for as long as the server said, counted from when the request was sent. */
+    private fun accept(
+        uuid: String,
+        state: OwnerState,
+        sentAt: Long,
+    ) {
+        val seen = seen(uuid)
+        seen.owner = state
+        val until = listOfNotNull(state.sourceUntilMs, state.grantUntilMs).takeIf { it.size == 2 }?.min()
+        seen.verifiedUntil =
+            until?.takeIf { state.active }?.let { sentAt + (it - state.serverMs).coerceIn(0, LEASE_MS) }
+        seen.verifiedUntil?.let { seen.lapsesAt = it + LEASE_MS }
+    }
+
+    private suspend fun troubled(
+        reply: Reply,
+        login: Login,
+        uuid: String,
+    ) {
+        when (reply.status) {
+            401 -> {
+                refusedToken = login.token
+                if (walk(uuid)?.live?.share != null) fence(uuid, login.owner, LiveEnd.FAILED)
+                deps.refused(login.owner, reply.message == Uploader.ACCOUNT_DELETED)
+            }
+            429 -> seen(uuid).waitUntil = deps.elapsed() + (reply.retryAfterS ?: DEFAULT_RETRY_AFTER_S) * 1000
+            // A lost answer or a fault of the server: the next beat asks again.
+            else -> Unit
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------
+    // Stop
+
+    /**
+     * The person's Stop, and a log out's: written on the walk first, which holds whatever happens next, then sent. A Stop that
+     * does not get its `204` is repeated by the beat and the upload's rounds.
+     */
+    suspend fun stop() {
+        stops++
+        // Memory first, from what is on the screen: the Stop holds whatever the store does next.
+        val about = mutable.value
+        shown?.let { (uuid, owner) ->
+            if (about.uuid == uuid && (about.phase != SharePhase.OFF || about.working)) {
+                // The person's own Stop needs no reason told, whatever stood there.
+                held.getOrPut(uuid) { Held(owner, null) }.why = null
+                atOnce(uuid)
+                owe()
+                if (about.phase != SharePhase.OFF) mutable.update { it.copy(phase = SharePhase.STOPPING, stopping = true) }
+            }
+        }
+        guarded {
+            val login = login() ?: return@guarded
+            for (walk in readableWalksOf(login.owner).filter { it.live?.share != null }) {
+                held.getOrPut(walk.uuid) { Held(login.owner, null) }.why = null
+                atOnce(walk.uuid)
+                owe()
+                write(walk.uuid) { it.copy(stop = it.share != null, ended = null) }
+            }
+            refresh()
+            uploader.exclusive { login()?.let { deliverAll(it) } }
+        }
+        refresh()
+    }
+
+    /** The upload round's part, under its lock: the Stops that are owed. */
+    suspend fun stopHeld() {
+        guarded {
+            val login = login() ?: return@guarded
+            writeHeld()
+            readableWalksOf(login.owner)
+                .filter { !it.running && it.live?.share != null && !it.live.stop }
+                .forEach { fence(it.uuid, login.owner, null) }
+            deliverAll(login)
+        }
+        refresh()
+    }
+
+    /** Every Stop that is owed: the ones the walks' records say, and the ones only memory holds. */
+    private suspend fun deliverAll(login: Login) {
+        val written = readableWalksOf(login.owner).filter { it.live?.share != null && it.live.stop }.map { it.uuid }
+        val kept = held.filterValues { it.owner == login.owner && !it.through }.keys
+        (written + kept).distinct().forEach { deliver(it, login) }
+    }
+
+    /** `DELETE` on a state just read, until it has its `204`. A `412` waits for the next beat, which reads again. */
+    private suspend fun deliver(
+        uuid: String,
+        login: Login,
+    ) {
+        if (login.token == refusedToken) return
+        val times = seen(uuid)
+        if (deps.elapsed() < maxOf(times.waitUntil, times.stopAt)) return
+        val reply = ask(login) { deps.api.liveState(it, uuid) }
+        if (reply.status == 404 || reply.status == 412) return done(uuid, login.owner)
+        if (reply.status != 200) return stopTroubled(reply, login, uuid)
+        uploader.reached()
+        val state = OwnerState.of(reply) ?: return
+        val stopped = ask(login) { deps.api.liveStop(it, uuid, state.generation, state.epoch) }
+        if (stopped.status == 204 || stopped.status == 404) {
+            done(uuid, login.owner)
+        } else {
+            stopTroubled(stopped, login, uuid)
+        }
+    }
+
+    private fun stopTroubled(
+        reply: Reply,
+        login: Login,
+        uuid: String,
+    ) {
+        if (reply.status == 401) {
+            refusedToken = login.token
+            deps.refused(login.owner, reply.message == Uploader.ACCOUNT_DELETED)
+            return
+        }
+        owe()
+        val times = seen(uuid)
+        if (reply.status == 429) {
+            times.waitUntil = deps.elapsed() + (reply.retryAfterS ?: DEFAULT_RETRY_AFTER_S) * 1000
+        } else if (reply.status > 0 && deps.elapsed() >= times.lapsesAt) {
+            // The server refuses, and nobody can see any more: asked less and less often. While somebody may, and for a lost
+            // answer (status 0), the next beat tries again.
+            times.stopAt = deps.elapsed() + minOf(STOP_BACKOFF_MS shl times.refusals, STOP_BACKOFF_MAX_MS)
+            times.refusals = minOf(times.refusals + 1, STOP_BACKOFF_STEPS)
+        }
+    }
+
+    /** A new press of Stop is tried at once, however often the last was refused. */
+    private fun atOnce(uuid: String) {
+        seen(uuid).apply {
+            stopAt = 0
+            refusals = 0
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------
+    // The choice
+
+    /** Sends what is queued, so that the walk has its first upload when the person looks at who may see it. */
+    suspend fun prepare() {
+        guarded {
+            uploader.exclusive {
+                val owner = login()?.owner ?: return@exclusive
+                walksOf(owner).firstOrNull { it.running }?.let { uploader.sendHeld(it.uuid) }
+            }
+        }
+        beat()
+    }
+
+    /**
+     * The person's choice: share the walk being recorded with exactly the friendships [friends] ([all]: they are every accepted
+     * friend). It replaces whatever was chosen before.
+     */
+    suspend fun share(
+        uuid: String,
+        friends: List<Int>,
+        all: Boolean,
+    ): ShareResult {
+        val asked = stops
+        mutable.update { it.copy(working = true) }
+        return try {
+            uploader.exclusive { confirm(uuid, friends.distinct().sorted(), all, asked) }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            ShareResult.FAILED
+        } finally {
+            mutable.update { it.copy(working = false) }
+            refresh()
+        }
+    }
+
+    private suspend fun confirm(
+        uuid: String,
+        friends: List<Int>,
+        all: Boolean,
+        asked: Int,
+    ): ShareResult {
+        if (friends.isEmpty()) return ShareResult.UNAVAILABLE
+        val login = login() ?: return ShareResult.UNAVAILABLE
+        // The walk the person was shown, and no other: it may have ended while this waited for the upload.
+        var walk = walksOf(login.owner).firstOrNull { it.running && it.uuid == uuid } ?: return ShareResult.UNAVAILABLE
+        // A new choice waits until a Stop is through, and written down.
+        if (holdsStop(uuid) || walk.live?.stop == true) {
+            // A press: the Stop is tried now, however often it was refused. A wait the server asked for still stands.
+            atOnce(uuid)
+            deliver(uuid, login)
+            writeHeld()
+            walk = walk(uuid) ?: return ShareResult.UNAVAILABLE
+            if (holdsStop(uuid) || walk.live?.stop == true) return ShareResult.OFFLINE
+        }
+        if (blockOf(walk).let { it != null && it != ShareBlock.NOT_UPLOADED }) return ShareResult.UNAVAILABLE
+        uploader.sendHeld(uuid)
+        walk = walk(uuid) ?: return ShareResult.UNAVAILABLE
+        blockOf(walk)?.let { return if (it == ShareBlock.NOT_UPLOADED) ShareResult.OFFLINE else ShareResult.UNAVAILABLE }
+        if (walk.maybeSentTo != null || walk.live?.revision == null) return ShareResult.OFFLINE
+
+        val readAt = deps.elapsed()
+        val answer = ask(login) { deps.api.liveState(it, uuid) }
+        if (answer.status != 200) {
+            troubled(answer, login, uuid)
+            return if (answer.status == 404 || answer.status == 412) ShareResult.UNAVAILABLE else ShareResult.OFFLINE
+        }
+        uploader.reached()
+        val state = OwnerState.of(answer) ?: return ShareResult.FAILED
+        accept(uuid, state, readAt)
+
+        // The last look: the zones and the Stop, after the state the choice names was read.
+        walk = walk(uuid) ?: return ShareResult.UNAVAILABLE
+        if (walk.zonesChanged || deps.zones() == null) {
+            if (walk.live?.share != null) fence(uuid, login.owner, LiveEnd.ZONES)
+            return ShareResult.UNAVAILABLE
+        }
+        if (stops != asked || holdsStop(uuid)) return ShareResult.UNAVAILABLE
+        val proof = proof(walk, state) ?: return ShareResult.OFFLINE
+        val previous = walk.live?.share
+        val attempt = LiveShare(state.epoch + 1, friends, deps.clock.now() + EIGHT_HOURS_MS, pending = true)
+        // Written down before it goes: a kill or a lost reply leaves a sharing to stop, never one to renew.
+        val stored =
+            deps.walks.updateWalk(uuid) {
+                val live = it.live
+                val free = stops == asked && !holdsStop(uuid)
+                if (free && it.running && !it.zonesChanged && live != null && !live.stop && live.share == previous) {
+                    it.copy(live = live.copy(share = attempt, ended = null))
+                } else {
+                    it
+                }
+            }
+        if (stored?.live?.share != attempt) return ShareResult.UNAVAILABLE
+        // From here the choice may stand on the server: until it is answered, friends may see for as long as a lease made now
+        // could last, however long ago the last one was.
+        val times = seen(uuid)
+        val lapsed = times.lapsesAt
+        times.lapsesAt = maxOf(lapsed, deps.elapsed() + 2 * LEASE_MS)
+        atOnce(uuid)
+        refresh()
+
+        val sentAt = deps.elapsed()
+        val eligible = if (walk.nextSeq > 0) "0-${walk.nextSeq - 1}" else null
+        val operation = deps.uuid()
+        val reply = ask(login) { deps.api.liveConfirm(it, uuid, proof, all, friends, eligible, operation) }
+        return when {
+            reply.status == 200 -> confirmed(uuid, login, state, attempt, OwnerState.of(reply), sentAt, asked)
+            // Refused: the server changed nothing, and what stood before stands.
+            reply.status in 400..499 -> {
+                // A write that fails leaves the attempt pending, and a pending choice is stopped at the next beat.
+                write(uuid) { if (it.share != attempt) it else it.copy(share = previous, stop = previous != null && it.stop) }
+                times.lapsesAt = lapsed
+                troubled(reply, login, uuid)
+                if (reply.status == 412) {
+                    seen(uuid).owner = null
+                    if (lostToRename(uuid, login, state)) ShareResult.NEVER else ShareResult.CHANGED
+                } else {
+                    ShareResult.FAILED
+                }
+            }
+            // No answer: what the server holds is unknown.
+            else -> {
+                end(uuid, login, LiveEnd.UNCONFIRMED)
+                ShareResult.UNCONFIRMED
+            }
+        }
+    }
+
+    /**
+     * Whether a choice refused with `412` was refused for good: a rename went past a batch in doubt without an answer
+     * ([LiveState.renameUnsure]) and nothing that can be seen has moved since [before] was read, so the revision the server has
+     * is not the one the batch went under. The walk's secret is then dropped.
+     */
+    private suspend fun lostToRename(
+        uuid: String,
+        login: Login,
+        before: OwnerState,
+    ): Boolean {
+        val live = walk(uuid)?.live ?: return false
+        if (!live.renameUnsure || live.share != null) return false
+        val now = read(uuid, login) ?: return false
+        if (now.version != before.version || now.pulse != before.pulse) return false
+        return write(uuid) { LiveState(ended = it.ended) }
+    }
+
+    private suspend fun confirmed(
+        uuid: String,
+        login: Login,
+        before: OwnerState,
+        attempt: LiveShare,
+        next: OwnerState?,
+        sentAt: Long,
+        asked: Int,
+    ): ShareResult {
+        // The server took the proof: whatever a rename may have done, the revision held is the right one.
+        write(uuid) { it.copy(renameUnsure = false) }
+        val asChosen =
+            next != null &&
+                next.generation == before.generation &&
+                next.consentEpoch == attempt.epoch &&
+                next.active &&
+                next.audience.none { it.pending } &&
+                next.audience.map { it.id }.sorted() == attempt.friends
+        if (!asChosen) {
+            end(uuid, login, LiveEnd.UNCONFIRMED)
+            return ShareResult.UNCONFIRMED
+        }
+        val left = next.grantUntilMs?.let { it - next.serverMs }
+        val until = left?.let { minOf(attempt.untilMs, deps.clock.now() + it) } ?: attempt.untilMs
+        uploader.reached()
+        val written =
+            write(uuid) { if (it.share != attempt) it else it.copy(share = attempt.copy(pending = false, untilMs = until)) }
+        accept(uuid, next, sentAt)
+        seen(uuid).renewSentAt = sentAt
+        val after = walk(uuid)
+        return when {
+            after?.zonesChanged == true -> {
+                end(uuid, login, LiveEnd.ZONES)
+                ShareResult.UNAVAILABLE
+            }
+            // Stop was pressed while the choice was out. Its own look may have been too early to mark it on the walk.
+            stops != asked || holdsStop(uuid) || after?.live?.stop != false -> {
+                fence(uuid, login.owner, null)
+                deliver(uuid, login)
+                ShareResult.UNAVAILABLE
+            }
+            // A choice that cannot be written down would be taken for an unanswered one later.
+            !written -> {
+                end(uuid, login, LiveEnd.UNCONFIRMED)
+                ShareResult.UNCONFIRMED
+            }
+            else -> ShareResult.SHARED
+        }
+    }
+
+    // ------------------------------------------------------------------------------------------------------------------
+    // A rename
+
+    /**
+     * A rename changes the walk's revision (`docs/app-api.md`, step 5): one of the walk being recorded waits its turn with the
+     * batches, after any whose reply was lost, and the revision is read again before anything else is sent. [send] is the rename.
+     * A batch in doubt that may not be sent (uploads switched off, a network the person does not allow) does not hold the name
+     * back for ever: see [pastDoubt].
+     */
+    suspend fun renaming(
+        uuid: String,
+        send: suspend () -> Reply,
+    ): Reply {
+        // A walk that cannot be read may be a shared one: the rename is not sent, and reads as no connection.
+        var reply = Reply(0)
+        guarded {
+            val first = deps.walks.walk(uuid)
+            reply =
+                if (first == null || !first.running || first.live?.secret == null) {
+                    send()
+                } else {
+                    uploader.exclusive {
+                        if (deps.walks.walk(uuid)?.maybeSentTo != null) uploader.sendHeld(uuid)
+                        val now = walk(uuid)
+                        if (now?.maybeSentTo != null) {
+                            pastDoubt(now, send)
+                        } else {
+                            deps.walks.updateWalk(uuid) { it.copy(live = it.live?.copy(revision = null)) }
+                            send()
+                        }
+                    }
+                }
+        }
+        return reply
+    }
+
+    /**
+     * The rename of a walk with a batch in doubt. While that batch may go, the name waits for it. While it may not: a shared walk
+     * keeps the name waiting until its sharing has stopped; one that is not shared gets the name, and, once the server has taken
+     * it, can never be shared again, since its batch can no longer be sent under the revision it names. A name that gets no
+     * answer may have been taken: that is written down, and a later refused choice then settles it ([lostToRename]).
+     */
+    private suspend fun pastDoubt(
+        walk: Walk,
+        send: suspend () -> Reply,
+    ): Reply {
+        val mayGo = deps.settings().upload == UploadMode.LIVE && !deps.barred()
+        if (mayGo) return Reply(0)
+        if (walk.live?.share != null) return Reply(RENAME_WHILE_SHARED)
+        // Written down before the name goes, so that a kill or a lost reply cannot forget it.
+        if (!write(walk.uuid) { it.copy(renameUnsure = true) }) return Reply(0)
+        val reply = send()
+        when (reply.status) {
+            200 -> write(walk.uuid) { LiveState(ended = it.ended) }
+            // Refused: this name was not taken. What was unsure before stays so.
+            in 400..499 -> write(walk.uuid) { it.copy(renameUnsure = walk.live?.renameUnsure == true) }
+        }
+        return reply
+    }
+
+    companion object {
+        /**
+         * Not a status of the server: [renaming] did not send the name, because a batch is in doubt that may not be sent while the
+         * walk is shared. It goes once the sharing has stopped.
+         */
+        const val RENAME_WHILE_SHARED = -2
+
+        /** A renewal this long after the last: with the service's beat of 5 s it goes every 15 to 20 s. */
+        const val RENEW_MS = 15_000L
+
+        /** The server's source lease. */
+        const val LEASE_MS = 60_000L
+
+        /** A choice holds this long (the server's grant). */
+        const val EIGHT_HOURS_MS = 8 * 60 * 60_000L
+
+        /** A point that has waited this long ends the sharing: friends would see an old place as live. */
+        const val STALE_MS = 90_000L
+
+        private const val DEFAULT_RETRY_AFTER_S = 60L
+
+        /** The first pause after a refused Stop that nobody can see by any more, doubled each time up to the longest. */
+        private const val STOP_BACKOFF_MS = 30_000L
+        private const val STOP_BACKOFF_MAX_MS = 15 * 60_000L
+        private const val STOP_BACKOFF_STEPS = 5
+    }
+}
+
+/** The owner state of `GET trips/{uuid}/live`, read strictly: anything short of it is no state. */
+internal data class OwnerState(
+    val generation: String,
+    val epoch: Long,
+    val consentEpoch: Long,
+    val version: String,
+    val pulse: Long,
+    val active: Boolean,
+    val audience: List<SharedWith>,
+    val serverMs: Long,
+    val grantUntilMs: Long?,
+    val sourceUntilMs: Long?,
+) {
+    companion object {
+        fun of(reply: Reply): OwnerState? {
+            val body = reply.body ?: return null
+
+            fun text(key: String) = (body.opt(key) as? String)?.takeIf { it.isNotEmpty() }
+
+            fun number(
+                from: JSONObject,
+                key: String,
+            ) = (from.opt(key) as? Number)?.toLong()
+            val audience = body.optJSONArray("audience") ?: return null
+            val people =
+                (0 until audience.length()).map { at ->
+                    val one = audience.optJSONObject(at) ?: return null
+                    val pending =
+                        when (one.opt("state")) {
+                            "accepted" -> false
+                            "pending" -> true
+                            else -> return null
+                        }
+                    SharedWith((one.opt("id") as? Number)?.toInt() ?: return null, pending)
+                }
+            return OwnerState(
+                generation = text("generation") ?: return null,
+                epoch = number(body, "epoch") ?: return null,
+                consentEpoch = number(body, "consent_epoch") ?: return null,
+                version = text("version") ?: return null,
+                pulse = number(body, "pulse") ?: return null,
+                active = body.opt("active") as? Boolean ?: return null,
+                audience = people,
+                serverMs = number(body, "server_ms") ?: return null,
+                grantUntilMs = number(body, "grant_until_ms"),
+                sourceUntilMs = number(body, "source_until_ms"),
+            )
+        }
+    }
+}

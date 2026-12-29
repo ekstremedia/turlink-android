@@ -1,0 +1,117 @@
+# "Trim turen" of a trip that only the server has (map-screen R44), run by scripts/e2e-trim.sh: sign in, open the trip, set both ends, leave
+# without cutting, then cut and save. Needs USERNAME, PASSWORD and NAME (the trip's). The script reads what is left over the API afterwards.
+appId: no.turlink.app
+env:
+  USERNAME: ${MAESTRO_USERNAME}
+  PASSWORD: ${MAESTRO_PASSWORD}
+  NAME: ${MAESTRO_NAME}
+---
+- launchApp:
+    clearState: true
+    permissions:
+      all: allow
+- runFlow: steps/open-settings.yaml
+- runFlow: steps/choose-bokmal.yaml
+- pressKey: back
+- runFlow: steps/sign-in.yaml
+
+- runFlow: steps/open-mine.yaml
+- extendedWaitUntil:
+    visible: ${NAME}
+    timeout: 20000
+- tapOn: ${NAME}
+- extendedWaitUntil:
+    visible:
+      id: "map-review-controller"
+    timeout: 20000
+- tapOn:
+    id: "map-trip-menu-.*"
+- tapOn:
+    id: "map-trip-trim-.*"
+- extendedWaitUntil:
+    visible:
+      id: "map-trim"
+    timeout: 20000
+
+# Nothing is cut yet, so there is nothing to save. The trimmer has the controller's place, and the card's numbers are away.
+- assertVisible:
+    id: "trim-lost-from"
+    text: "Ingenting kuttes"
+- assertVisible:
+    id: "map-trim-save"
+    enabled: false
+- assertNotVisible:
+    id: "map-review-controller"
+- assertNotVisible:
+    id: "map-review-distance"
+
+# A step on, and a step back again: not cut.
+- tapOn:
+    id: "trim-from-on"
+- assertVisible:
+    id: "trim-lost-from"
+    text: "Kuttes: .*"
+- assertVisible:
+    id: "map-trim-save"
+    enabled: true
+- tapOn:
+    id: "trim-from-back"
+- assertVisible:
+    id: "map-trim-save"
+    enabled: false
+
+# The end is dragged a good way in. Back cuts nothing and gives the review back.
+- swipe:
+    from:
+      id: "trim-handle-to"
+    direction: LEFT
+    duration: 1200
+- assertVisible:
+    id: "trim-lost-to"
+    text: "Kuttes: .*"
+- takeScreenshot: trim-cut
+- back
+- extendedWaitUntil:
+    visible:
+      id: "map-review-controller"
+    timeout: 5000
+- assertVisible:
+    id: "map-review-distance"
+
+# Once more, and now it is saved: the question says what goes, and that it cannot be undone.
+- tapOn:
+    id: "map-trip-menu-.*"
+- tapOn:
+    id: "map-trip-trim-.*"
+- extendedWaitUntil:
+    visible:
+      id: "map-trim"
+    timeout: 20000
+- repeat:
+    times: 3
+    commands:
+      - tapOn:
+          id: "trim-from-on"
+- repeat:
+    times: 5
+    commands:
+      - tapOn:
+          id: "trim-to-back"
+- tapOn:
+    id: "map-trim-save"
+- assertVisible: "Det som kuttes, slettes for godt. Det kan ikke angres."
+# This phone did not record it: nothing is said of a recording it keeps.
+- assertNotVisible:
+    id: "map-trim-kept-here"
+- tapOn:
+    id: "map-trim-confirm-yes"
+- extendedWaitUntil:
+    visible:
+      id: "map-note-trimmed"
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: "map-review-controller"
+    timeout: 10000
+- tapOn:
+    id: "map-review-close"

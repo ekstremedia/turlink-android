@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="512" height="512">
+  <!-- Source SVG for the TurLink adaptive icon. Visible elements stay inside 22..86 (central 66%). -->
+  <rect width="108" height="108" rx="24" fill="#163828" />
+  <path d="M28 72 L45 42 L55 56 L66 36 L80 72 Z" fill="#E9F3EC" />
+  <path d="M38 76 C48 68 58 72 68 62" fill="none" stroke="#6EE7A8" stroke-width="4.5" stroke-linecap="round" />
+  <circle cx="66" cy="30" r="3.5" fill="#6EE7A8" />
+</svg>

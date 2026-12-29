@@ -1,0 +1,186 @@
+package no.turlink.app.ui.map
+
+import android.Manifest
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import no.turlink.app.recording.Owners
+import no.turlink.app.routes.FakeRoutesApi
+import no.turlink.app.routes.HERE
+import no.turlink.app.routes.PathHit
+import no.turlink.app.routes.RoutePaths
+import no.turlink.app.routes.THERE
+import no.turlink.app.routes.linesBody
+import no.turlink.app.routes.previewBody
+import no.turlink.app.routes.routeBody
+import no.turlink.app.routes.searchBody
+import no.turlink.app.sync.Reply
+import no.turlink.app.trips.Box
+import no.turlink.app.trips.LonLatPoint
+import no.turlink.app.trips.MemoryTripsCache
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Find routes, through the real pane and model with the camera's rests and the catalogue supplied by the test. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "nb-w360dp-h800dp")
+class RouteSelectionTest : WarningPanesHarness() {
+    private val api = FakeRoutesApi()
+
+    override fun routesApi() = api
+
+    private val cache = MemoryTripsCache()
+
+    override fun tripsCache() = cache
+
+    private fun find() {
+        screen()
+        press("map-find")
+        change { model.routes.groundSeen(HERE) }
+        settle()
+    }
+
+    private fun move() = runBlocking { withTimeoutOrNull(150) { model.commands.first() } }
+
+    @Test
+    fun `widen moves the map one level and searches the newly visible ground once`() {
+        val wider = Box(9.85, 59.9, 10.45, 60.3)
+        api.searchReply = { query -> Reply(200, searchBody(if (query.box == HERE) emptyList() else listOf(routeBody("a")))) }
+        find()
+        press("route-widen")
+        val zoom = move() as? MapCommand.ZoomTo
+        assertEquals(13.0, zoom?.zoom)
+        assertTrue(zoom!!.aboutVisible)
+        assertEquals(listOf(HERE), api.searches.map { it.box })
+        change { model.routes.groundSeen(wider) }
+        settle()
+        assertEquals(listOf(HERE, wider), api.searches.map { it.box })
+        here("route-row-a")
+        gone("route-widen")
+    }
+
+    @Test
+    fun `closing a listed route keeps the line and its name beside the weather until cleared`() {
+        weatherServed()
+        find()
+        rest()
+        press("route-row-a")
+        settle()
+        val line =
+            model.routes.state.value.open!!
+                .lines
+        assertTrue(line.isNotEmpty())
+        assertTrue(move() is MapCommand.Fit)
+        press("map-finder-close")
+        gone("map-finder")
+        here("route-selected-open", "route-selected-clear", "map-weather")
+        val weather = bounds("map-weather")
+        val route = bounds("route-selected-open")
+        assertTrue(route.left >= weather.right + 7.dp)
+        assertTrue(route.top < weather.bottom && route.bottom > weather.top)
+        assertTrue(route.width >= 48.dp)
+        assertTrue(bounds("route-selected-clear").width >= 48.dp)
+        compose.onNodeWithTag("route-selected-open").assertTextEquals("Rute a")
+        compose.onNodeWithTag("route-selected-clear").assertContentDescriptionEquals("Fjern valgt rute")
+        change { model.routes.groundSeen(THERE) }
+        settle()
+        val selected = RoutePaths.of(model.routes.state.value, near = true, metresPerDp = 5.0, selectedOnly = true)
+        assertEquals(line, selected.chosen)
+        assertTrue(selected.dots.isEmpty() && !selected.near)
+        assertNull(selected.tiles)
+        press("map-credits-button")
+        here("map-credits-routes")
+        press("map-credits-ok")
+        press("route-selected-open")
+        here("route-preview-title")
+        gone("route-selected-open")
+        assertEquals(1, api.previews.size)
+        assertEquals(1, api.searches.size)
+        assertNull(move())
+        press("map-finder-close")
+        press("route-selected-clear")
+        gone("route-selected-open", "route-selected-clear", "map-finder")
+        assertNull(model.routes.state.value.open)
+        assertNull(move())
+    }
+
+    @Test
+    fun `a name with a hyphen in it may go to the next line there, beside the weather as in the panel`() {
+        api.previewReply = { Reply(200, previewBody(routeBody(it) { put("name", "Juvvasshytta-Styggebrean") })) }
+        find()
+        press("route-row-a")
+        settle()
+        press("map-finder-close")
+        compose.onNodeWithTag("route-selected-open").assertTextEquals("Juvvasshytta-\u200BStyggebrean")
+    }
+
+    /** Where each line begins is all that keeps them apart on the device. */
+    @Test
+    fun `a route that branches is kept to be followed as its lines, without a length`() {
+        val lines =
+            listOf(
+                listOf(LonLatPoint(10.15, 60.15), LonLatPoint(10.12, 60.12), LonLatPoint(10.1, 60.1)),
+                listOf(LonLatPoint(10.15, 60.15), LonLatPoint(10.2, 60.2)),
+                listOf(LonLatPoint(10.1, 60.2), LonLatPoint(10.15, 60.15)),
+            )
+        api.previewReply =
+            { Reply(200, previewBody(routeBody(it) { put("shape", "network").put("follow", false).put("follow_lines", true) })) }
+        api.geometryReply = { Reply(200, linesBody(it, lines)) }
+        // Nothing is followed without the position.
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+        find()
+        press("route-row-a")
+        settle()
+        compose.onNodeWithTag("route-follow").assertExists()
+        change { model.routes.finder.follow() }
+        settle()
+        val kept = runBlocking { cache.followed(Owners.GUEST) }!!
+        assertEquals(lines.flatten(), kept.track.lon.zip(kept.track.lat, ::LonLatPoint))
+        assertEquals(listOf(0, 3, 5), kept.track.starts)
+        assertTrue(kept.marked!!.ways)
+        assertNull(kept.distanceM)
+    }
+
+    @Test
+    fun `an unavailable preview leaves no selection when dismissed`() {
+        api.previewReply = { Reply(404) }
+        find()
+        press("route-row-a")
+        settle()
+        here("route-preview-state")
+        press("map-finder-close")
+        gone("map-finder", "route-selected-open", "route-selected-clear")
+        assertNull(model.routes.state.value.open)
+    }
+
+    @Test
+    fun `a route picked on the map reopens from Find routes and Back still returns to the list`() {
+        find()
+        change { model.routes.press(listOf(PathHit("b", 1.0, name = "Rute b"))) }
+        settle()
+        press("map-finder-close")
+        compose.onNodeWithTag("route-selected-open").assertTextEquals("Rute b")
+        press("map-find")
+        compose.onNodeWithTag("route-preview-title").assertTextEquals("Rute b")
+        press("route-back")
+        here("route-row-a")
+        // Sooner than this the finder takes it for the second half of a double press on Back.
+        compose.mainClock.advanceTimeBy(400)
+        press("map-finder-close")
+        gone("map-finder", "route-selected-open")
+        assertEquals(1, api.previews.size)
+    }
+}

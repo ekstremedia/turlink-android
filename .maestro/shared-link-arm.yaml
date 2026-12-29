@@ -1,0 +1,12 @@
+# Puts the app in a state a taken link would visibly leave (Phase 10b), scripts/e2e-sharing.sh: the menu is open. The script then sends a link
+# that is not the site's own shape, and `shared-link-ignored.yaml` proves the menu is still open and no page came. No `launchApp`: the app runs.
+appId: no.turlink.app
+---
+- extendedWaitUntil:
+    visible:
+      id: "map-menu"
+    timeout: 20000
+- tapOn:
+    id: "map-menu"
+- assertVisible:
+    id: "map-menu-dialog"

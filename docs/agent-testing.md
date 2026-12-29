@@ -1,0 +1,52 @@
+# Test a walk
+
+Use a disposable ARM64 emulator and a local [development server](dev-environment.md).
+The Maestro flows reset app data and create test accounts. Keep test output in
+`.emu/` and use only the [synthetic route](../scripts/routes/walk-jotunheimen-synthetic.txt).
+
+## Record a simulated hike
+
+1. Run `make dev`. Allow precise location, then run `make location LAT=61.6215 LON=8.2810`.
+2. Tap **Record a trip**. Run `make route-walk SPEED=5 EVERY=2` to send a fix every
+   two seconds at 5 km/h. Increase `SPEED` for a quicker check.
+3. Pause, resume and finish. Save the trip and inspect its line and elevation profile.
+   Confirm there is a break where you paused.
+
+## Check the interface
+
+```sh
+make anim-off
+make ui                                  # Compose tags and coordinates
+scripts/emu.sh tap --id map-menu
+make shot                                # Save a PNG in .emu/
+python3 -I scripts/walk.py --size phone,letters --part map
+make anim-on
+```
+
+Inspect the images under `.emu/walk/` for overlap, clipping, alignment and small targets.
+Run the walk without arguments for all sizes. Check forms, sharing, hidden zones,
+warnings and trimming separately. Use `scripts/emu.sh help` for device controls.
+
+## Run the flows
+
+Install Maestro and run `make e2e` for smoke, account, erase, recording, following,
+sharing, trimming and marked routes. The route flows need a populated catalogue.
+For a quick check after `make dev`, run `maestro test .maestro/smoke.yaml`.
+
+On a signed phone build, check saved password suggestions only appear at sign-in,
+register a passkey and sign back in with it. Verify App Links separately with
+`adb shell pm get-app-links no.turlink.app`. Avoid real accounts and recordings.
+
+## Private walking statistics
+
+Run `make e2e-stats` with the local statistics API. It creates twelve synthetic walking
+dates, checks a peak, a record and missing steps, then excludes a walk and expects
+eleven dates. Cleanup deletes the test account and clears the emulator app.
+
+For screenshots, the first command below sets synthetic measurements and runs
+`scripts/walk.py --part stats` before cleanup. The second uses a different server port.
+
+```sh
+STATS_WALK_SIZES=phone,small,dark,letters,side make e2e-stats
+ORG_GRADLE_PROJECT_TURLINK_API_BASE_URL=http://10.0.2.2:8152/api API_PORT=8152 make e2e-stats
+```

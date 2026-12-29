@@ -1,0 +1,18 @@
+# Off a route that branches: the bar says how far it is to the nearest of its lines ("to", as nothing is recorded),
+# and Stop ends it.
+appId: no.turlink.app
+---
+- extendedWaitUntil:
+    visible:
+      id: "map-follow-state"
+      text: ".*(til ruten|to the route)"
+    timeout: 30000
+- takeScreenshot: branching-route-off
+- tapOn:
+    id: "map-pair-route"
+- tapOn:
+    id: "map-follow-stop"
+- extendedWaitUntil:
+    notVisible:
+      id: "map-pair"
+    timeout: 5000

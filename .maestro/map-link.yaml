@@ -1,0 +1,21 @@
+# A link of the map opened the app (#321): `/map#…&find`. Not run alone: scripts/e2e-sharing.sh starts the app with
+# `adb shell am start -a android.intent.action.VIEW -d <link> -p no.turlink.app` first and this flow looks at what it shows, so there is
+# no `launchApp` here. The link's `find` opens the finder over the map, with the tools and Share this view beside it.
+appId: no.turlink.app
+---
+- extendedWaitUntil:
+    visible:
+      id: "map-finder"
+    timeout: 30000
+- assertVisible:
+    id: "map-view-share"
+- assertNotVisible:
+    id: "shared-page"
+- tapOn:
+    id: "map-finder-close"
+- extendedWaitUntil:
+    notVisible:
+      id: "map-finder"
+    timeout: 10000
+- assertVisible:
+    id: "map-draw"

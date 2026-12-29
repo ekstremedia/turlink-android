@@ -1,0 +1,135 @@
+# "Remove everything from this device" (map-screen R23), with an account signed in: it asks first,
+# forgets the login at once, and says so. The files themselves (databases, preferences, caches, the
+# Keystore key) are checked in unit tests and by hand with `adb shell run-as no.turlink.app ls -R`
+# (docs/agent-testing.md); this flow is the screens' half.
+#
+# Needs the Docker backend. Makes a throwaway account with a unique name, and the last steps delete it
+# again (the wipe ends the token, not the account), so the shared dev database stays as it was.
+appId: no.turlink.app
+---
+- evalScript: ${output.username = 'maestro_' + new Date().getTime()}
+- evalScript: ${output.password = 'test-9-' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)}
+
+- launchApp:
+    clearState: true
+- runFlow: steps/open-settings.yaml
+- runFlow: steps/choose-bokmal.yaml
+- tapOn:
+    id: "settings-back"
+
+# Register (signs in).
+- runFlow: steps/open-account.yaml
+- tapOn:
+    id: "account-register-open"
+- tapOn:
+    id: "account-field-name"
+- inputText: "Maestro Wipe"
+- tapOn:
+    id: "account-field-username"
+- inputText: ${output.username}
+- tapOn:
+    id: "account-field-email"
+- inputText: ${output.username + '@example.test'}
+- tapOn:
+    id: "account-field-password"
+- inputText: ${output.password}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "account-submit"
+- tapOn:
+    id: "account-submit"
+# Registering shows the profile with its offer of a passkey; "Not now" lands on the map with the welcome (D41, D64).
+- extendedWaitUntil:
+    visible:
+      id: "account-passkey-offer-later"
+    timeout: 20000
+- tapOn:
+    id: "account-passkey-offer-later"
+- extendedWaitUntil:
+    visible:
+      id: "map-note-welcome"
+    timeout: 20000
+
+# Cancelling the confirmation removes nothing.
+- runFlow: steps/open-settings.yaml
+# The button is the last thing on the screen (D47).
+- scrollUntilVisible:
+    element:
+      id: "map-remove-all"
+- tapOn:
+    id: "map-remove-all"
+- extendedWaitUntil:
+    visible:
+      id: "map-remove-all-confirm"
+    timeout: 10000
+- tapOn:
+    id: "map-remove-all-cancel"
+- assertNotVisible:
+    id: "map-remove-all-confirm"
+- assertNotVisible:
+    id: "settings-signed-out"
+
+# Confirming does: signed out at once, with the line that says everything is gone.
+- tapOn:
+    id: "map-remove-all"
+- extendedWaitUntil:
+    visible:
+      id: "map-remove-all-confirm"
+    timeout: 10000
+- tapOn:
+    id: "map-remove-all-confirm"
+# The screen changes height when the account's part goes: let it settle, or the scroll below stops at a layout that is gone.
+- waitForAnimationToEnd:
+    timeout: 5000
+# The settings screen is long now (the device's settings are on it): the line is above where the person was looking.
+- scrollUntilVisible:
+    element: "Alt er fjernet fra denne enheten."
+    direction: UP
+    timeout: 20000
+- assertVisible:
+    id: "settings-signed-out"
+
+# The account screen no longer knows who it was.
+- pressKey: back
+- runFlow: steps/open-account.yaml
+- assertVisible:
+    id: "account-login"
+
+# The account is on the server: logging in again works, and then it is deleted.
+- tapOn:
+    id: "account-field-email"
+- inputText: ${output.username + '@example.test'}
+- tapOn:
+    id: "account-field-password"
+- inputText: ${output.password}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "account-submit"
+- tapOn:
+    id: "account-submit"
+- extendedWaitUntil:
+    visible:
+      id: "map-note-welcome"
+    timeout: 20000
+- runFlow: steps/open-account.yaml
+- extendedWaitUntil:
+    visible:
+      id: "account-profile"
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: "account-delete"
+- tapOn:
+    id: "account-delete"
+- tapOn:
+    id: "account-delete-password"
+- inputText: ${output.password}
+- hideKeyboard
+- tapOn:
+    id: "account-delete-confirm"
+- extendedWaitUntil:
+    visible:
+      id: "account-login"
+    timeout: 20000

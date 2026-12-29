@@ -1,0 +1,55 @@
+# The friend's side of sharing (Phase 10b), scripts/e2e-sharing.sh: the other account signs in, sees the badge on the menu, finds the trip
+# under "Shared with me" with the sharer's name, and reviews it: "Shared by ...", and no Share, Open page, rename, delete or pencil (the
+# share has no GPX either, so the trip's menu is not there at all). Needs USERNAME and PASSWORD (the friend's) and NAME (the trip's name).
+appId: no.turlink.app
+env:
+  USERNAME: ${MAESTRO_USERNAME}
+  PASSWORD: ${MAESTRO_PASSWORD}
+  NAME: ${MAESTRO_NAME}
+---
+- launchApp:
+    clearState: true
+- runFlow: steps/open-settings.yaml
+- runFlow: steps/choose-bokmal.yaml
+- pressKey: back
+- runFlow: steps/sign-in.yaml
+
+# One trip is new: the badge on Find routes in the bar says 1. The header has the Friends button.
+- extendedWaitUntil:
+    visible:
+      id: "map-find-badge"
+    timeout: 30000
+- assertVisible:
+    id: "map-find-badge"
+    text: "1"
+- assertVisible:
+    id: "map-friends"
+- tapOn:
+    id: "map-find"
+- tapOn:
+    id: "route-tab-mine"
+- extendedWaitUntil:
+    visible:
+      id: "map-finder-shared"
+    timeout: 30000
+- assertVisible: ${NAME}
+- assertVisible: "Delt av.*"
+# Opening the list marked it seen: the badge is gone once the trip is open.
+- tapOn: ${NAME}
+- extendedWaitUntil:
+    visible:
+      id: "map-review-controller"
+    timeout: 30000
+- assertVisible:
+    id: "map-review-owner"
+- assertVisible: "Delt av.*"
+- assertVisible:
+    id: "map-review-distance"
+- assertNotVisible:
+    id: "map-review-edit"
+- assertNotVisible:
+    id: "map-trip-menu-.*"
+- assertNotVisible:
+    id: "map-trip-share-.*"
+- assertNotVisible:
+    id: "map-find-badge"

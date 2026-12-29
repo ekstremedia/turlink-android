@@ -1,0 +1,1278 @@
+package no.turlink.app.sync
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.test.runTest
+import no.turlink.app.recording.DeviceSettings
+import no.turlink.app.recording.Fix
+import no.turlink.app.recording.LiveEnd
+import no.turlink.app.recording.LiveShare
+import no.turlink.app.recording.MemoryStores
+import no.turlink.app.recording.Owner
+import no.turlink.app.recording.Owners
+import no.turlink.app.recording.QueueEntry
+import no.turlink.app.recording.TestClock
+import no.turlink.app.recording.UploadMode
+import no.turlink.app.recording.Walk
+import no.turlink.app.recording.WalkStore
+import no.turlink.app.recording.Zone
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Sharing one's own walk live (D72; `docs/app-api.md`, "Sharing my own walk" and "Hidden zones"): the walk's secret and revision
+ * through the upload, the choice, the lease, Stop, and everything that must end it. The server is [FakeServer], the clock is the
+ * test's, and the points are made up.
+ */
+class LiveSharingTest {
+    @Suppress("ktlint:standard:function-signature")
+    private class Rig {
+        /** The choice for the walk the tests record. */
+        suspend fun LiveSharing.share(friends: List<Int>, all: Boolean) = share("w1", friends, all)
+
+        val stores = MemoryStores()
+        val clock = TestClock()
+        val server = FakeServer().also { it.now = { clock.now() } }
+        var login: Login? = Login("tok-a1", "a1")
+        var settings = DeviceSettings()
+        var network = true
+        var barred = false
+        var zones: List<Zone>? = emptyList()
+        val refused = mutableListOf<Owner>()
+
+        /** How often the sharing has asked for a round to deliver a Stop. */
+        var asked = 0
+        private var uuids = 0
+        private val lock = Mutex()
+        lateinit var uploader: Uploader
+        lateinit var sharing: LiveSharing
+
+        /** When set, the next read of an account's walks by the sharing answers with this older one. */
+        var stale: List<Walk>? = null
+
+        /** The sharing's own writes, or reads, of the walks fail: a full disk, a broken database. */
+        var failWrites = false
+        var failReads = false
+
+        private val walksAsSeen =
+            object : WalkStore by stores.walks {
+                override suspend fun walks(owner: Owner): List<Walk> {
+                    check(!failReads) { "cannot read" }
+                    return stale?.also { stale = null } ?: stores.walks.walks(owner)
+                }
+
+                override suspend fun walk(uuid: String): Walk? {
+                    check(!failReads) { "cannot read" }
+                    return stores.walks.walk(uuid)
+                }
+
+                override suspend fun updateWalk(
+                    uuid: String,
+                    change: (Walk) -> Walk,
+                ): Walk? {
+                    check(!failWrites) { "disk full" }
+                    return stores.walks.updateWalk(uuid, change)
+                }
+            }
+
+        init {
+            start()
+        }
+
+        /** A new process over the same stores and server: what was only in memory is gone. */
+        fun start() {
+            uploader =
+                Uploader(
+                    UploaderDeps(
+                        walks = stores.walks,
+                        queue = stores.queue,
+                        api = server,
+                        login = { login },
+                        clock = clock,
+                        uuid = { "new-${++uuids}" },
+                        settings = { settings },
+                        zones = { zones },
+                        network = { network },
+                        io = Dispatchers.Unconfined,
+                        lock = lock,
+                        sharing = { sharing.state.value.standing },
+                        stops = { sharing.stopHeld() },
+                        stopped = { sharing.holdsStop(it) },
+                    ),
+                )
+            sharing =
+                LiveSharing(
+                    SharingDeps(
+                        walks = walksAsSeen,
+                        queue = stores.queue,
+                        api = server,
+                        login = { login },
+                        clock = clock,
+                        elapsed = { clock.now() - TestClock.START },
+                        settings = { settings },
+                        barred = { barred },
+                        zones = { zones },
+                        uuid = { "confirmation-${++uuids}" },
+                        refused = { owner, _ -> refused += owner },
+                        stopOwed = { asked++ },
+                        io = Dispatchers.Unconfined,
+                    ),
+                    uploader,
+                )
+        }
+
+        /** A walk being recorded, with [points] queued. */
+        suspend fun record(
+            points: Int = 3,
+            owner: Owner = "a1",
+        ) {
+            stores.walks.putWalk(
+                Walk("w1", owner, TestClock.START, running = true, utcOffsetS = 3_600, lang = "nb"),
+            )
+            move(points)
+        }
+
+        /** [points] more fixes, made now. */
+        suspend fun move(points: Int = 1) {
+            repeat(points) {
+                val n = stores.queue.length("w1")
+                stores.queue.append("w1", QueueEntry(n, Fix(t = clock.now(), lat = 60.0 + n / 10_000.0, lon = 10.0)))
+            }
+        }
+
+        /** A recording walk that is up on the server and shared with the friendships 7 and 9. */
+        suspend fun shared() {
+            record()
+            uploader.flush()
+            assertEquals(ShareResult.SHARED, sharing.share(listOf(9, 7), all = false))
+        }
+
+        /** The service's beat, every 5 s for [seconds]. */
+        suspend fun beat(seconds: Int) {
+            repeat(seconds / 5) {
+                clock.advance(5_000)
+                uploader.tick()
+                sharing.beat()
+            }
+        }
+
+        suspend fun walk() = stores.walks.walk("w1")!!
+
+        val trip get() = server.trips.getValue("w1")
+
+        fun batches() = server.callsOf("points").map { it.live as LiveBatch? }
+
+        val state get() = sharing.state.value
+
+        suspend fun hide() = stores.walks.putZone(Zone(0, 59.0, 9.0, 200.0, shiftBearing = 10.0, shiftFraction = 0.4))
+    }
+
+    private fun rig(block: suspend Rig.() -> Unit) = runTest { Rig().block() }
+
+    // ------------------------------------------------------------------------------------------------------------------
+    // A refused Stop, a rename that cannot wait, an earlier walk's Stop, and whose Stop it was
+
+    @Test
+    fun `a Stop the server keeps refusing goes at the beat while friends may see, then less and less often`() =
+        rig {
+            shared()
+            server.fail("liveStop", Reply(422), times = 1_000)
+            sharing.stop()
+
+            fun tries() = server.callsOf("liveStop").size
+            val first = tries()
+            beat(60)
+            assertTrue("every beat while friends may see", tries() - first >= 12)
+            beat(120)
+            val after = tries()
+            beat(600)
+            assertTrue("backed off: ${tries() - after} tries in ten minutes", tries() - after in 1..6)
+            // A new press of Stop goes at once.
+            val before = tries()
+            sharing.stop()
+            assertTrue(tries() > before)
+        }
+
+    @Test
+    fun `after a 401 the Stop is not tried again with that token, nor is it work for the system`() =
+        rig {
+            shared()
+            server.fail("liveStop", Reply(401), times = 1_000)
+            sharing.stop()
+            assertEquals(1, server.callsOf("liveStop").size)
+            beat(60)
+            assertEquals(1, server.callsOf("liveStop").size)
+            assertFalse(sharing.owesStop())
+            // A new sign-in of the account tries again.
+            server.clearFailures()
+            login = Login("tok-a2", "a1")
+            assertTrue(sharing.owesStop())
+            sharing.beat()
+            assertEquals(2, server.callsOf("liveStop").size)
+            assertFalse(sharing.owesStop())
+        }
+
+    /** A recording walk with a batch whose reply was lost. */
+    private suspend fun Rig.lostBatch() {
+        move(1)
+        server.loseReply("points")
+        clock.advance(20_000)
+        uploader.tick()
+        assertNotNull(walk().maybeSentTo)
+    }
+
+    @Test
+    fun `a rename goes through when the batch in doubt may not be sent and nothing is shared, and ends shareability`() =
+        rig {
+            record()
+            uploader.flush()
+            lostBatch()
+            settings = DeviceSettings(upload = UploadMode.AFTER)
+            var renamed = false
+            val reply =
+                sharing.renaming("w1") {
+                    renamed = true
+                    Reply(200)
+                }
+            assertEquals(200, reply.status)
+            assertTrue(renamed)
+            assertNull(walk().live?.secret)
+            settings = DeviceSettings()
+            uploader.flush()
+            assertNull("the batch sent again carries none of the fields", batches().last())
+            sharing.refresh()
+            assertEquals(ShareBlock.NEVER, state.block)
+        }
+
+    @Test
+    fun `a rename of a shared walk whose batch may not be sent says that sharing has to stop first`() =
+        rig {
+            shared()
+            lostBatch()
+            barred = true
+            network = false
+            var renamed = false
+            val reply =
+                sharing.renaming("w1") {
+                    renamed = true
+                    Reply(200)
+                }
+            assertEquals(LiveSharing.RENAME_WHILE_SHARED, reply.status)
+            assertFalse(renamed)
+            assertNotNull(walk().live!!.secret)
+        }
+
+    @Test
+    fun `an unanswered choice long after a refused one has its Stop tried at every beat`() =
+        rig {
+            record()
+            uploader.flush()
+            server.fail("liveConfirm", Reply(422))
+            assertEquals(ShareResult.FAILED, sharing.share(listOf(9, 7), all = false))
+            clock.advance(10 * 60_000)
+            server.loseReply("liveConfirm")
+            server.fail("liveStop", Reply(422), times = 1_000)
+            assertEquals(ShareResult.UNCONFIRMED, sharing.share(listOf(9, 7), all = false))
+            val first = server.callsOf("liveStop").size
+            beat(60)
+            assertTrue("every beat while friends may see", server.callsOf("liveStop").size - first >= 12)
+            assertTrue(state.stopping)
+        }
+
+    @Test
+    fun `a press of Share tries a Stop that has been backed off at once`() =
+        rig {
+            shared()
+            server.fail("liveStop", Reply(422), times = 1_000)
+            sharing.stop()
+            beat(600)
+            server.clearFailures()
+            assertEquals(ShareResult.SHARED, sharing.share(listOf(7), all = false))
+        }
+
+    @Test
+    fun `a press of Share still waits as long as a 429 asked for`() =
+        rig {
+            shared()
+            server.fail("liveStop", Reply(429, retryAfterS = 600))
+            sharing.stop()
+            val tries = server.callsOf("liveStop").size
+            assertEquals(ShareResult.OFFLINE, sharing.share(listOf(7), all = false))
+            assertEquals(tries, server.callsOf("liveStop").size)
+        }
+
+    /** A batch that never arrived, then a rename past it whose reply is lost; [landed]: the server took the name. */
+    private suspend fun Rig.lostRename(landed: Boolean) {
+        record()
+        uploader.flush()
+        move(1)
+        server.fail("points", Reply(0))
+        clock.advance(20_000)
+        uploader.tick()
+        assertNotNull(walk().maybeSentTo)
+        settings = DeviceSettings(upload = UploadMode.AFTER)
+        sharing.renaming("w1") {
+            if (landed) trip.sharing.revision++
+            Reply(0)
+        }
+        settings = DeviceSettings()
+        assertNotNull(walk().live?.secret)
+        // The app may be gone and back before the person chooses.
+        start()
+    }
+
+    @Test
+    fun `a choice refused after a rename that may have landed says the walk can no longer be shared`() =
+        rig {
+            lostRename(landed = true)
+            assertEquals(ShareResult.NEVER, sharing.share(listOf(7), all = false))
+            assertNull(walk().live?.secret)
+            sharing.refresh()
+            assertEquals(ShareBlock.NEVER, state.block)
+        }
+
+    @Test
+    fun `a rename with a lost reply that had not landed leaves the walk shareable`() =
+        rig {
+            lostRename(landed = false)
+            assertEquals(ShareResult.SHARED, sharing.share(listOf(7), all = false))
+            // Settled: a later refusal is an ordinary one again.
+            assertFalse(walk().live!!.renameUnsure)
+            server.fail("liveConfirm", Reply(412))
+            assertEquals(ShareResult.CHANGED, sharing.share(listOf(9), all = false))
+            assertNotNull(walk().live?.secret)
+        }
+
+    @Test
+    fun `a refusal over something that moved does not give the walk up, whatever the rename did`() =
+        rig {
+            lostRename(landed = false)
+            server.fail("liveConfirm", Reply(412))
+            var confirming = false
+            server.onCall = {
+                if (it.op == "liveConfirm") confirming = true
+                // A friend answered while the choice was out: the version the person saw is not the server's any more.
+                if (it.op == "liveState" && confirming) trip.sharing.version++
+            }
+            assertEquals(ShareResult.CHANGED, sharing.share(listOf(7), all = false))
+            assertNotNull(walk().live?.secret)
+        }
+
+    /** The walk ends as the recorder ends it, and another starts. */
+    private suspend fun Rig.nextWalk() {
+        stores.walks.updateWalk("w1") { it.copy(running = false, endedAtMs = clock.now(), live = it.live?.walkOver()) }
+        stores.walks.putWalk(Walk("w2", "a1", clock.now(), running = true, utcOffsetS = 3_600, lang = "nb"))
+    }
+
+    @Test
+    fun `a new walk does not hide the unconfirmed Stop of the one before`() =
+        runTest {
+            Rig().run {
+                shared()
+                backgroundScope.launch { sharing.watch() }
+                testScheduler.runCurrent()
+                server.fail("liveState", Reply(0), times = 1_000)
+                nextWalk()
+                sharing.refresh()
+                testScheduler.runCurrent()
+                assertEquals("w2", state.uuid)
+                assertEquals(SharePhase.OFF, state.phase)
+                assertTrue(state.earlierStopping)
+                assertTrue(state.awake)
+                assertEquals(SharePhase.STOPPING, state.sign)
+
+                // Past the lease's margin it is no longer said, and it is still owed.
+                clock.advance(180_000)
+                testScheduler.advanceTimeBy(180_001)
+                testScheduler.runCurrent()
+                assertFalse(state.earlierStopping)
+                assertFalse(state.awake)
+                assertTrue(sharing.owesStop())
+            }
+        }
+
+    @Test
+    fun `the person's own Stop is never told as stopped by itself, whatever answer comes after the press`() =
+        runTest {
+            for (answer in listOf("nobody left", "404", "422")) {
+                Rig().run {
+                    shared()
+                    clock.advance(20_000)
+                    var pressed: Job? = null
+                    if (answer == "404") server.fail("liveRenew", Reply(404))
+                    if (answer == "422") server.fail("liveRenew", Reply(422))
+                    server.onCall = {
+                        if (it.op == "liveRenew" && pressed == null) {
+                            if (answer == "nobody left") trip.sharing.audience.clear()
+                            pressed = launch(start = CoroutineStart.UNDISPATCHED) { sharing.stop() }
+                        }
+                    }
+                    sharing.beat()
+                    pressed!!.join()
+                    sharing.beat()
+                    assertNull(answer, state.ended)
+                    assertNull(answer, walk().live!!.ended)
+                }
+            }
+        }
+
+    // ------------------------------------------------------------------------------------------------------------------
+    // What is said follows its own time, a store that fails, an owed Stop, the account, the clocks
+
+    @Test
+    fun `what is said runs out by itself, without a beat`() =
+        runTest {
+            Rig().run {
+                shared()
+                backgroundScope.launch { sharing.watch() }
+                testScheduler.runCurrent()
+                assertEquals(SharePhase.SHARING, state.phase)
+
+                suspend fun pass(ms: Long) {
+                    clock.advance(ms)
+                    testScheduler.advanceTimeBy(ms + 1)
+                    testScheduler.runCurrent()
+                }
+                pass(60_000)
+                assertEquals(SharePhase.UNVERIFIED, state.phase)
+                pass(60_000)
+                assertEquals(SharePhase.OFF, state.phase)
+                assertFalse(state.awake)
+                assertTrue(server.callsOf("liveRenew").isEmpty())
+            }
+        }
+
+    @Test
+    fun `walks that cannot be read fail nothing that asks about them`() =
+        rig {
+            shared()
+            failReads = true
+            sharing.refresh()
+            sharing.dismiss()
+            sharing.prepare()
+            sharing.stopHeld()
+            beat(20)
+            assertEquals(false, sharing.owesStop())
+            var renamed = false
+            val reply =
+                sharing.renaming("w1") {
+                    renamed = true
+                    Reply(200)
+                }
+            assertEquals(0, reply.status)
+            assertEquals(false, renamed)
+        }
+
+    @Test
+    fun `a Stop that is not through is owed work, and keeps the phone awake while friends may see`() =
+        rig {
+            shared()
+            settings = DeviceSettings(upload = UploadMode.NEVER)
+            server.fail("liveState", Reply(0), times = 100)
+            val before = asked
+            sharing.stop()
+            assertEquals(SharePhase.STOPPING, state.phase)
+            assertTrue(state.awake)
+            assertTrue(sharing.owesStop())
+            assertTrue(asked > before)
+
+            // The lease has run out by its margin: nobody can see, the phone may sleep, and the Stop is still owed.
+            beat(180)
+            assertFalse(state.awake)
+            assertTrue(sharing.owesStop())
+            server.clearFailures()
+            sharing.beat()
+            assertFalse(sharing.owesStop())
+        }
+
+    @Test
+    fun `a beat that waited for the upload works for who is signed in then`() =
+        runTest {
+            Rig().run {
+                shared()
+                clock.advance(20_000)
+                val gate = CompletableDeferred<Unit>()
+                launch(start = CoroutineStart.UNDISPATCHED) { uploader.exclusive { gate.await() } }
+                val beating = launch(start = CoroutineStart.UNDISPATCHED) { sharing.beat() }
+                login = Login("tok-b1", "b1")
+                val before = server.calls.size
+                gate.complete(Unit)
+                beating.join()
+                assertTrue(server.calls.drop(before).none { it.token == "tok-a1" })
+            }
+        }
+
+    @Test
+    fun `a 401 for a token that is no longer the current one says nothing`() =
+        rig {
+            shared()
+            clock.advance(20_000)
+            server.fail("liveRenew", Reply(401))
+            server.onCall = { if (it.op == "liveRenew") login = Login("tok-a2", "a1") }
+            sharing.beat()
+            assertEquals(1, server.callsOf("liveRenew").size)
+            assertTrue(refused.isEmpty())
+            assertEquals(false, walk().live!!.stop)
+        }
+
+    @Test
+    fun `how long a point has waited is not read from its own time`() =
+        rig {
+            shared()
+            network = false
+            // A fix stamped an hour back: by the wall clock it would end the sharing at once.
+            stores.queue.append("w1", QueueEntry(3, Fix(t = clock.now() - 3_600_000, lat = 60.0003, lon = 10.0)))
+            beat(90)
+            assertEquals(SharePhase.SHARING, state.phase)
+            beat(5)
+            assertEquals(LiveEnd.LAPSED, state.ended)
+        }
+
+    @Test
+    fun `a point stamped ahead of the wall clock ends the sharing too when it does not get through`() =
+        rig {
+            shared()
+            network = false
+            stores.queue.append("w1", QueueEntry(3, Fix(t = clock.now() + 3_600_000, lat = 60.0003, lon = 10.0)))
+            beat(95)
+            assertEquals(LiveEnd.LAPSED, state.ended)
+        }
+
+    @Test
+    fun `points cut from the queue again are not waited for`() =
+        rig {
+            shared()
+            network = false
+            move(2)
+            beat(45)
+            stores.queue.remove("w1", (walk().nextSeq until stores.queue.length("w1")).toList())
+            network = true
+            beat(90)
+            assertEquals(SharePhase.SHARING, state.phase)
+        }
+
+    @Test
+    fun `a process killed after the zones changed and before the Stop renews nothing and stops`() =
+        rig {
+            shared()
+            hide()
+            start()
+            val before = server.calls.size
+            move(1)
+            beat(20)
+            val after = server.calls.drop(before)
+            assertTrue(after.none { it.op == "liveRenew" })
+            assertEquals(1, after.count { it.op == "liveStop" })
+            assertTrue(after.filter { it.op == "points" }.all { it.live == null })
+            assertEquals(LiveEnd.ZONES, state.ended)
+        }
+
+    @Test
+    fun `a walk that started before the zones changed sends none of the live fields`() =
+        rig {
+            shared()
+            hide()
+            move(1)
+            uploader.flush()
+            assertNull(batches().last())
+        }
+
+    @Test
+    fun `a walk marked before its first upload is put without a secret`() =
+        rig {
+            record()
+            hide()
+            uploader.flush()
+            assertNull(server.callsOf("put").single().live)
+            assertNull(walk().live?.secret)
+        }
+
+    // ------------------------------------------------------------------------------------------------------------------
+    // The review's findings 1 to 4
+
+    @Test
+    fun `opening the friends screen sends nothing of a walk whose uploads are for after the trip`() =
+        rig {
+            settings = DeviceSettings(upload = UploadMode.AFTER)
+            record()
+            sharing.prepare()
+            assertEquals(emptyList<String>(), server.calls.map { it.op })
+            assertEquals(ShareBlock.UPLOAD, state.block)
+
+            // Nothing went without its secret, so the walk can still be shared once uploading is while recording.
+            settings = DeviceSettings()
+            sharing.prepare()
+            assertNotNull((server.callsOf("put").single().live as LivePut).secret)
+            assertNull(state.block)
+        }
+
+    @Test
+    fun `a rename does not send an unanswered batch once uploads are no longer while I record`() =
+        rig {
+            record()
+            uploader.flush()
+            lostBatch()
+            settings = DeviceSettings(upload = UploadMode.AFTER)
+            val before = server.calls.size
+            sharing.renaming("w1") { Reply(200) }
+            assertEquals(before, server.calls.size)
+        }
+
+    @Test
+    fun `a choice made for one walk is never applied to the next`() =
+        runTest {
+            Rig().run {
+                record()
+                uploader.flush()
+                val gate = CompletableDeferred<Unit>()
+                launch(start = CoroutineStart.UNDISPATCHED) { uploader.exclusive { gate.await() } }
+                var result: ShareResult? = null
+                val choosing = launch(start = CoroutineStart.UNDISPATCHED) { result = sharing.share("w1", listOf(7), all = false) }
+                // While the choice waits for the upload, the walk ends and another starts.
+                stores.walks.updateWalk("w1") { it.copy(running = false, endedAtMs = clock.now(), live = it.live?.walkOver()) }
+                stores.walks.putWalk(Walk("w2", "a1", clock.now(), running = true, utcOffsetS = 3_600, lang = "nb"))
+                stores.queue.append("w2", QueueEntry(0, Fix(t = clock.now(), lat = 60.0, lon = 10.0)))
+                gate.complete(Unit)
+                choosing.join()
+                assertEquals(ShareResult.UNAVAILABLE, result)
+                assertTrue(server.callsOf("liveConfirm").isEmpty())
+            }
+        }
+
+    @Test
+    fun `Stop holds when the walk cannot be written, and is sent anyway`() =
+        rig {
+            shared()
+            failWrites = true
+            sharing.stop()
+            assertEquals(1, server.callsOf("liveStop").size)
+            assertEquals(SharePhase.OFF, state.phase)
+            move(1)
+            beat(40)
+            assertTrue(server.callsOf("liveRenew").isEmpty())
+            // The upload's own store works and still holds the sharing: it has to obey the Stop.
+            assertNull(batches().last()!!.epoch)
+            assertTrue(trip.sharing.audience.isEmpty())
+        }
+
+    @Test
+    fun `an unwritten Stop without an answer keeps the epoch off and the renewals stopped`() =
+        rig {
+            shared()
+            failWrites = true
+            server.fail("liveStop", Reply(0))
+            sharing.stop()
+            assertEquals(SharePhase.STOPPING, state.phase)
+            server.fail("liveStop", Reply(0))
+            move(1)
+            clock.advance(20_000)
+            uploader.tick()
+            assertNull(batches().last()!!.epoch)
+            sharing.beat()
+            assertTrue(server.callsOf("liveRenew").isEmpty())
+            server.clearFailures()
+            sharing.beat()
+            assertEquals(SharePhase.OFF, state.phase)
+            assertTrue(trip.sharing.audience.isEmpty())
+
+            // The disk is back: what was held in memory is written down.
+            failWrites = false
+            sharing.beat()
+            assertNull(walk().live!!.share)
+        }
+
+    @Test
+    fun `a Stop is sent also when the walks cannot be read`() =
+        rig {
+            shared()
+            failReads = true
+            sharing.stop()
+            assertEquals(1, server.callsOf("liveStop").size)
+            assertTrue(trip.sharing.audience.isEmpty())
+        }
+
+    @Test
+    fun `the phone stays awake for a Stop also when the walks cannot be read`() =
+        rig {
+            shared()
+            failReads = true
+            server.fail("liveState", Reply(0))
+            sharing.stop()
+            assertEquals(SharePhase.STOPPING, state.phase)
+            assertTrue(state.awake)
+        }
+
+    @Test
+    fun `a sharing that has to stop by itself stops also when the walk cannot be written`() =
+        rig {
+            shared()
+            failWrites = true
+            barred = true
+            beat(5)
+            assertEquals(1, server.callsOf("liveStop").size)
+            assertTrue(server.callsOf("liveRenew").isEmpty())
+        }
+
+    @Test
+    fun `a pause from before the sharing is over once a batch is answered`() =
+        rig {
+            record()
+            uploader.flush()
+            move(1)
+            server.fail("points", Reply(503), times = 5)
+            repeat(5) { uploader.flush() }
+            assertEquals(ShareResult.SHARED, sharing.share(listOf(7), all = false))
+            val sent = server.callsOf("points").size
+            move(1)
+            beat(20)
+            assertTrue("the upload goes on while friends watch", server.callsOf("points").size > sent)
+        }
+
+    @Test
+    fun `a pause from before the sharing is over once the choice is answered, with nothing left to send`() =
+        rig {
+            record()
+            uploader.flush()
+            stores.walks.queueDiscard("a1", "gone")
+            server.fail("deleteTrip", Reply(503), times = 5)
+            repeat(5) { uploader.flush() }
+            assertEquals(ShareResult.SHARED, sharing.share(listOf(7), all = false))
+            val sent = server.callsOf("points").size
+            move(1)
+            beat(20)
+            assertTrue(server.callsOf("points").size > sent)
+        }
+
+    @Test
+    fun `the wait of a 429 is not cut short by an answer`() =
+        rig {
+            shared()
+            move(1)
+            server.fail("points", Reply(429, retryAfterS = 120))
+            uploader.flush()
+            val sent = server.callsOf("points").size
+            beat(30)
+            uploader.flush()
+            assertEquals("a forced round sends, the server's wait stands for the others", sent + 1, server.callsOf("points").size)
+            move(1)
+            beat(30)
+            assertEquals(sent + 1, server.callsOf("points").size)
+        }
+
+    // ------------------------------------------------------------------------------------------------------------------
+    // The secret and the batches
+
+    @Test
+    fun `the secret is stored before the first PUT and goes with the same walk again when the PUT is lost`() =
+        rig {
+            record()
+            server.fail("put", Reply(503))
+            uploader.flush()
+            val secret = walk().live!!.secret!!
+            assertEquals("43 characters of base64url", 43, secret.length)
+            assertTrue(secret.all { it.isLetterOrDigit() || it == '-' || it == '_' })
+            assertEquals(secret, (server.callsOf("put").single().live as LivePut).secret)
+
+            uploader.flush()
+            assertEquals(secret, (server.callsOf("put").last().live as LivePut).secret)
+            assertEquals(secret, trip.sharing.secret)
+        }
+
+    @Test
+    fun `every batch carries the secret and the last revision, and no epoch until the person has chosen`() =
+        rig {
+            record()
+            uploader.flush()
+            move(2)
+            beat(30)
+            val sent = batches()
+            assertEquals(2, sent.size)
+            assertEquals(listOf("r1", "r2"), sent.map { it!!.revision })
+            assertTrue(sent.all { it!!.secret == walk().live!!.secret && it.epoch == null })
+            assertTrue("sharing starts off", server.callsOf("liveConfirm").isEmpty())
+            assertTrue(server.callsOf("liveRenew").isEmpty())
+            assertEquals(SharePhase.OFF, state.phase)
+        }
+
+    @Test
+    fun `a batch whose answer was lost goes again exactly as it was`() =
+        rig {
+            record()
+            uploader.flush()
+            move(1)
+            server.loseReply("points")
+            clock.advance(20_000)
+            uploader.tick()
+            move(2)
+            uploader.flush()
+            val calls = server.callsOf("points").drop(1)
+            assertEquals(listOf("3", "3", "4,5"), calls.map { it.detail })
+            assertEquals((calls[0].live as LiveBatch).revision, (calls[1].live as LiveBatch).revision)
+        }
+
+    @Test
+    fun `a walk that had its first upload without a secret cannot be shared`() =
+        rig {
+            record()
+            settings = DeviceSettings(upload = UploadMode.AFTER)
+            uploader.flush()
+            assertNull(walk().live)
+            settings = DeviceSettings()
+            sharing.refresh()
+            assertEquals(ShareBlock.NEVER, state.block)
+            assertEquals(ShareResult.UNAVAILABLE, sharing.share(listOf(7), all = false))
+            assertTrue(server.callsOf("liveConfirm").isEmpty())
+        }
+
+    @Test
+    fun `a rename waits for a lost batch, and the revision is read again before anything else is sent`() =
+        rig {
+            shared()
+            move(1)
+            server.loseReply("points")
+            clock.advance(20_000)
+            uploader.tick()
+            val before = server.calls.size
+
+            val reply =
+                sharing.renaming("w1") {
+                    trip.sharing.revision++
+                    Reply(200)
+                }
+            assertEquals(200, reply.status)
+            move(1)
+            uploader.flush()
+
+            assertEquals(listOf("points", "put", "points"), server.calls.drop(before).map { it.op })
+            assertEquals(server.revision(trip), walk().live!!.revision)
+            beat(20)
+            assertEquals(SharePhase.SHARING, state.phase)
+        }
+
+    @Test
+    fun `a rename is not sent while a batch stays unanswered`() =
+        rig {
+            shared()
+            move(1)
+            server.fail("points", Reply(0), times = 5)
+            clock.advance(20_000)
+            uploader.tick()
+            var sent = false
+            val reply =
+                sharing.renaming("w1") {
+                    sent = true
+                    Reply(200)
+                }
+            assertEquals(0, reply.status)
+            assertEquals(false, sent)
+        }
+
+    // ------------------------------------------------------------------------------------------------------------------
+    // The choice and the lease
+
+    @Test
+    fun `a choice names everything the server holds, and the batches that follow carry its epoch`() =
+        rig {
+            shared()
+            assertEquals("selected:7,9:0-2", server.callsOf("liveConfirm").single().detail)
+            assertEquals(SharePhase.SHARING, state.phase)
+            assertEquals(listOf(7, 9), state.audience.map { it.id })
+
+            move(1)
+            beat(15)
+            assertEquals(1L, batches().last()!!.epoch)
+            assertEquals(1, trip.sharing.publications)
+        }
+
+    @Test
+    fun `the lease is renewed every 15 to 20 seconds, paused or not, and the walk stays shared`() =
+        rig {
+            shared()
+            stores.walks.updateWalk("w1") { it.copy(pausedAtMs = clock.now()) }
+            beat(120)
+            val renewed = server.callsOf("liveRenew")
+            assertEquals(8, renewed.size)
+            assertEquals((0L..7L).map { it.toString() }, renewed.map { it.detail })
+            assertEquals(SharePhase.SHARING, state.phase)
+        }
+
+    @Test
+    fun `an answer to the choice that is lost is never guessed at, the sharing is stopped`() =
+        rig {
+            record()
+            uploader.flush()
+            server.loseReply("liveConfirm")
+            assertEquals(ShareResult.UNCONFIRMED, sharing.share(listOf(7), all = false))
+            assertTrue("the server holds no audience", trip.sharing.audience.isEmpty())
+            assertNull(walk().live!!.share)
+            assertEquals(LiveEnd.UNCONFIRMED, state.ended)
+            assertEquals(SharePhase.OFF, state.phase)
+        }
+
+    @Test
+    fun `an answer that does not show the chosen friends as accepted is stopped`() =
+        rig {
+            record()
+            uploader.flush()
+            server.notAccepted += 7
+            assertEquals(ShareResult.UNCONFIRMED, sharing.share(listOf(7), all = false))
+            assertTrue(trip.sharing.audience.isEmpty())
+        }
+
+    @Test
+    fun `a refused choice changes nothing that stood before it`() =
+        rig {
+            shared()
+            server.fail("liveConfirm", Reply(412))
+            assertEquals(ShareResult.CHANGED, sharing.share(listOf(7), all = false))
+            assertEquals(listOf(7, 9), walk().live!!.share!!.friends)
+            assertTrue(server.callsOf("liveStop").isEmpty())
+        }
+
+    // ------------------------------------------------------------------------------------------------------------------
+    // Stop
+
+    @Test
+    fun `Stop takes live_epoch off the next batch and is repeated until it has its 204`() =
+        rig {
+            shared()
+            server.fail("liveStop", Reply(0))
+            sharing.stop()
+            assertEquals(SharePhase.STOPPING, state.phase)
+
+            move(1)
+            clock.advance(20_000)
+            server.fail("liveStop", Reply(412))
+            uploader.tick()
+            assertNull(batches().last()!!.epoch)
+            assertEquals(SharePhase.STOPPING, state.phase)
+
+            sharing.beat()
+            assertEquals(SharePhase.OFF, state.phase)
+            assertNull(state.ended)
+            assertNull(walk().live!!.share)
+            assertTrue(trip.sharing.audience.isEmpty())
+            assertEquals(3, server.callsOf("liveStop").size)
+            assertTrue(server.callsOf("liveRenew").isEmpty())
+        }
+
+    @Test
+    fun `a Stop that is owed is also delivered by the upload's round, with uploads set to never`() =
+        rig {
+            shared()
+            server.fail("liveStop", Reply(0))
+            sharing.stop()
+            settings = DeviceSettings(upload = UploadMode.NEVER)
+            start()
+            uploader.tick()
+            assertNull(walk().live!!.share)
+            assertTrue(trip.sharing.audience.isEmpty())
+        }
+
+    @Test
+    fun `Stop pressed while the choice is out stops what the choice made`() =
+        runTest {
+            Rig().run {
+                record()
+                uploader.flush()
+                var pressed: Job? = null
+                server.onCall = {
+                    if (it.op == "liveConfirm") pressed = launch(start = CoroutineStart.UNDISPATCHED) { sharing.stop() }
+                }
+                assertEquals(ShareResult.UNAVAILABLE, sharing.share(listOf(7), all = false))
+                pressed!!.join()
+                assertNull(walk().live!!.share)
+                assertTrue(trip.sharing.audience.isEmpty())
+                assertEquals(SharePhase.OFF, state.phase)
+            }
+        }
+
+    @Test
+    fun `Stop counts also when it looked before the choice was written`() =
+        runTest {
+            Rig().run {
+                record()
+                uploader.flush()
+                val before = stores.walks.walks("a1")
+                var pressed: Job? = null
+                server.onCall = {
+                    if (it.op == "liveConfirm") {
+                        // The Stop's read of the walks is the one from before the choice: it finds no sharing to mark.
+                        stale = before
+                        pressed = launch(start = CoroutineStart.UNDISPATCHED) { sharing.stop() }
+                    }
+                }
+                assertEquals(ShareResult.UNAVAILABLE, sharing.share(listOf(7), all = false))
+                pressed!!.join()
+                assertNull(walk().live!!.share)
+                assertTrue(trip.sharing.audience.isEmpty())
+            }
+        }
+
+    @Test
+    fun `ending the walk stops the sharing and takes the secret away`() =
+        rig {
+            shared()
+            stores.walks.updateWalk("w1") {
+                it.copy(running = false, endedAtMs = clock.now(), live = it.live?.walkOver())
+            }
+            assertNull(walk().live!!.secret)
+            uploader.flush()
+            assertNull(walk().live)
+            assertEquals(1, server.callsOf("liveStop").size)
+            sharing.refresh()
+            assertNull(state.uuid)
+        }
+
+    // ------------------------------------------------------------------------------------------------------------------
+    // Hidden zones
+
+    @Test
+    fun `a change of the hidden zones ends the sharing for good, also after a restart`() =
+        rig {
+            shared()
+            hide()
+            assertTrue(walk().zonesChanged)
+            beat(5)
+            assertEquals(LiveEnd.ZONES, state.ended)
+            assertEquals(SharePhase.OFF, state.phase)
+            assertTrue("never renewed after the mark", server.callsOf("liveRenew").isEmpty())
+            assertEquals(1, server.callsOf("liveStop").size)
+
+            start()
+            move(1)
+            beat(20)
+            assertNull("no batch carries any of the three fields", batches().last())
+            assertEquals(ShareResult.UNAVAILABLE, sharing.share(listOf(7), all = false))
+            sharing.refresh()
+            assertEquals(ShareBlock.ZONES, state.block)
+            assertEquals(1, server.callsOf("liveConfirm").size)
+        }
+
+    @Test
+    fun `the mark is looked for after the state a confirmation names has been read`() =
+        rig {
+            record()
+            uploader.flush()
+            server.onCall = { if (it.op == "liveState") runBlocking { hide() } }
+            assertEquals(ShareResult.UNAVAILABLE, sharing.share(listOf(7), all = false))
+            assertTrue(server.callsOf("liveConfirm").isEmpty())
+        }
+
+    @Test
+    fun `the mark is looked for after the state a renewal names has been read`() =
+        rig {
+            shared()
+            server.onCall = { if (it.op == "liveState") runBlocking { hide() } }
+            // A friend changed: the state is read again before the next renewal.
+            sharing.friendsChanged()
+            assertTrue(server.callsOf("liveRenew").isEmpty())
+            assertEquals(LiveEnd.ZONES, walk().live!!.ended)
+        }
+
+    @Test
+    fun `while the zones cannot be read nothing is renewed and the sharing stops`() =
+        rig {
+            shared()
+            zones = null
+            beat(20)
+            assertTrue(server.callsOf("liveRenew").isEmpty())
+            assertEquals(1, server.callsOf("liveStop").size)
+        }
+
+    @Test
+    fun `a walk that started before the mark keeps none of the live fields, and a new walk is not marked`() =
+        rig {
+            hide()
+            record()
+            uploader.flush()
+            assertNotNull(walk().live!!.secret)
+            assertEquals(false, walk().zonesChanged)
+        }
+
+    // ------------------------------------------------------------------------------------------------------------------
+    // What else ends it
+
+    @Test
+    fun `an empty audience sends Stop`() =
+        rig {
+            shared()
+            trip.sharing.audience.clear()
+            trip.sharing.version++
+            beat(20)
+            assertEquals(LiveEnd.NOBODY, state.ended)
+            assertEquals(1, server.callsOf("liveStop").size)
+        }
+
+    @Test
+    fun `a friend who left is left out, and one the person did not choose ends the sharing`() =
+        rig {
+            shared()
+            trip.sharing.audience.remove(9)
+            trip.sharing.version++
+            beat(30)
+            assertEquals(SharePhase.SHARING, state.phase)
+            assertEquals(listOf(7), state.audience.map { it.id })
+
+            trip.sharing.audience[11] = "accepted"
+            trip.sharing.version++
+            beat(30)
+            assertEquals(LiveEnd.FAILED, state.ended)
+            assertTrue(trip.sharing.audience.isEmpty())
+        }
+
+    @Test
+    fun `a lease that ran out is not taken up again`() =
+        rig {
+            shared()
+            clock.advance(70_000)
+            sharing.refresh()
+            assertEquals(SharePhase.UNVERIFIED, state.phase)
+            sharing.beat()
+            assertEquals(LiveEnd.LAPSED, state.ended)
+            assertEquals(SharePhase.OFF, state.phase)
+            assertEquals(0L, trip.sharing.pulse)
+        }
+
+    @Test
+    fun `without a network it is never called shared, then it is said to have stopped, and Stop still goes later`() =
+        rig {
+            shared()
+            network = false
+            server.fail("liveRenew", Reply(0), times = 100)
+            server.fail("liveState", Reply(0), times = 100)
+            beat(40)
+            assertEquals(SharePhase.SHARING, state.phase)
+            beat(25)
+            assertEquals(SharePhase.UNVERIFIED, state.phase)
+            beat(60)
+            assertEquals(SharePhase.OFF, state.phase)
+            assertEquals(LiveEnd.LAPSED, state.ended)
+            assertNotNull("still owed to the server", walk().live!!.share)
+            assertTrue(server.callsOf("liveStop").isEmpty())
+
+            network = true
+            server.clearFailures()
+            sharing.beat()
+            assertNull(walk().live!!.share)
+            assertTrue(trip.sharing.audience.isEmpty())
+        }
+
+    @Test
+    fun `points that do not get through end the sharing, so that no old place is shown as live`() =
+        rig {
+            shared()
+            move(1)
+            network = false
+            beat(90)
+            assertEquals(SharePhase.SHARING, state.phase)
+            beat(5)
+            assertEquals(LiveEnd.LAPSED, state.ended)
+            assertTrue(trip.sharing.audience.isEmpty())
+        }
+
+    @Test
+    fun `a restart within the lease goes on, and a choice left unanswered by a kill is stopped`() =
+        rig {
+            shared()
+            clock.advance(20_000)
+            start()
+            sharing.beat()
+            assertEquals(SharePhase.SHARING, state.phase)
+            assertEquals(1, server.callsOf("liveRenew").size)
+
+            stores.walks.updateWalk("w1") {
+                it.copy(live = it.live!!.copy(share = LiveShare(2, listOf(7), clock.now() + 1_000_000, pending = true)))
+            }
+            start()
+            sharing.beat()
+            assertEquals(LiveEnd.UNCONFIRMED, state.ended)
+            assertEquals(1, server.callsOf("liveStop").size)
+        }
+
+    @Test
+    fun `eight hours, uploads that are not while I record, and mobile data while Wi-Fi only each end it`() =
+        rig {
+            val causes =
+                listOf<Pair<LiveEnd, suspend () -> Unit>>(
+                    LiveEnd.EXPIRED to {
+                        stores.walks.updateWalk("w1") {
+                            it.copy(live = it.live!!.copy(share = it.live.share!!.copy(untilMs = clock.now())))
+                        }
+                    },
+                    LiveEnd.UPLOAD to { settings = DeviceSettings(upload = UploadMode.AFTER) },
+                    LiveEnd.UPLOAD to { barred = true },
+                )
+            record()
+            uploader.flush()
+            causes.forEach { (why, cause) ->
+                settings = DeviceSettings()
+                barred = false
+                assertEquals(ShareResult.SHARED, sharing.share(listOf(7), all = false))
+                cause()
+                beat(5)
+                assertEquals(why, state.ended)
+                assertTrue(trip.sharing.audience.isEmpty())
+            }
+        }
+
+    @Test
+    fun `a refused token is told to the account, and nothing more is shared`() =
+        rig {
+            shared()
+            server.fail("liveRenew", Reply(401))
+            server.fail("liveState", Reply(401), times = 20)
+            beat(20)
+            assertEquals(setOf("a1"), refused.toSet())
+            assertEquals(true, walk().live!!.stop)
+            assertEquals(LiveEnd.FAILED, walk().live!!.ended)
+        }
+
+    @Test
+    fun `a 429 is waited out`() =
+        rig {
+            shared()
+            server.fail("liveRenew", Reply(429, retryAfterS = 30))
+            beat(40)
+            assertEquals(1, server.callsOf("liveRenew").size)
+            beat(10)
+            assertEquals(2, server.callsOf("liveRenew").size)
+        }
+
+    @Test
+    fun `another account and a guest are offered nothing and send nothing`() =
+        rig {
+            shared()
+            val before = server.calls.size
+            login = Login("tok-b1", "b1")
+            sharing.beat()
+            sharing.stop()
+            assertNull(state.uuid)
+            assertEquals(ShareResult.UNAVAILABLE, sharing.share(listOf(7), all = false))
+            assertEquals(before, server.calls.size)
+
+            login = null
+            stores.walks.putWalk(Walk("g1", Owners.GUEST, TestClock.START, running = true, utcOffsetS = 0, lang = "nb"))
+            sharing.beat()
+            assertNull(state.uuid)
+            assertEquals(before, server.calls.size)
+        }
+
+    @Test
+    fun `the state and its descriptions hold no secret`() =
+        rig {
+            shared()
+            val secret = walk().live!!.secret!!
+            assertEquals(false, walk().toString().contains(secret))
+            assertEquals(false, state.toString().contains(secret))
+        }
+}

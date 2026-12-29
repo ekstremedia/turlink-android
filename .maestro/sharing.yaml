@@ -1,0 +1,94 @@
+# The share sheet (Phase 10b), scripts/e2e-sharing.sh: the owner (signed in by friends-add.yaml, the other account now a friend) opens the
+# finished trip the script made over the API, makes a link and shares the trip with all friends. The system's share dialog opens on
+# Share (nothing is put on the clipboard by it). Needs NAME (the trip's name). The script reads the link's code over the API afterwards.
+appId: no.turlink.app
+env:
+  NAME: ${MAESTRO_NAME}
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "map-dock"
+    timeout: 20000
+- runFlow: steps/open-mine.yaml
+- assertVisible:
+    id: "map-mine"
+- extendedWaitUntil:
+    visible: ${NAME}
+    timeout: 20000
+- tapOn: ${NAME}
+- extendedWaitUntil:
+    visible:
+      id: "map-review-controller"
+    timeout: 20000
+
+# The owner's menu has Share and Open page besides GPX, rename and delete.
+- tapOn:
+    id: "map-trip-menu-.*"
+- assertVisible:
+    id: "map-trip-share-.*"
+- assertVisible:
+    id: "map-trip-page-.*"
+- assertVisible:
+    id: "map-trip-rename-.*"
+- assertVisible:
+    id: "map-trip-delete-.*"
+- tapOn:
+    id: "map-trip-share-.*"
+- extendedWaitUntil:
+    visible:
+      id: "share-sheet"
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: "share-make"
+    timeout: 20000
+
+# A link: the address is shown, and Share opens the system's own dialog (the clipboard is Copy's alone).
+- tapOn:
+    id: "share-make"
+- extendedWaitUntil:
+    visible:
+      id: "share-url"
+    timeout: 20000
+- assertVisible:
+    id: "share-send"
+- tapOn:
+    id: "share-send"
+# The dialog is the system's, in the system's own language: what it previews is the link itself (its text is a `/t/` address).
+- extendedWaitUntil:
+    visible: ".*/t/[A-Za-z0-9]{22}"
+    timeout: 20000
+- pressKey: back
+- assertVisible:
+    id: "share-sheet"
+- assertVisible:
+    id: "share-copy"
+
+# With all friends, for good.
+- scrollUntilVisible:
+    direction: UP
+    element:
+      id: "share-way-friends"
+- tapOn:
+    id: "share-way-friends"
+- scrollUntilVisible:
+    element:
+      id: "share-friends-every"
+- tapOn:
+    id: "share-friends-every"
+- scrollUntilVisible:
+    element:
+      id: "share-friends-make"
+- tapOn:
+    id: "share-friends-make"
+- scrollUntilVisible:
+    element:
+      id: "share-friend-shares"
+- assertVisible:
+    id: "share-change-.*"
+- assertVisible:
+    id: "share-withdraw-.*"
+- pressKey: back
+- assertVisible:
+    id: "map-review-controller"

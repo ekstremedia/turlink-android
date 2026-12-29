@@ -1,0 +1,381 @@
+package no.turlink.app.ui.social
+
+import android.text.format.DateFormat
+import androidx.annotation.StringRes
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import no.turlink.app.R
+import no.turlink.app.recording.LiveEnd
+import no.turlink.app.social.Friendship
+import no.turlink.app.sync.ShareBlock
+import no.turlink.app.sync.SharePhase
+import no.turlink.app.sync.ShareResult
+import no.turlink.app.sync.SharingState
+import no.turlink.app.ui.map.CloseCross
+import no.turlink.app.ui.theme.FramedButton
+import no.turlink.app.ui.theme.MainButton
+import no.turlink.app.ui.theme.Motion
+import no.turlink.app.ui.theme.MotionPane
+import no.turlink.app.ui.theme.Unfolding
+import java.util.Date
+
+/** The person's own live sharing as the screens use it: where it stands, and what they can ask of it (D72). */
+class OwnSharing(
+    val state: StateFlow<SharingState>,
+    /** The section was opened: the walk's first upload is made, so that it can be chosen for. */
+    val prepare: () -> Unit,
+    /** [uuid] is the walk the person was shown when they pressed. */
+    val share: suspend (uuid: String, friends: List<Int>, all: Boolean) -> ShareResult,
+    val stop: () -> Unit,
+    /** The person has read why it stopped. */
+    val dismiss: () -> Unit,
+)
+
+/** What the button of the walk and the section say of [phase]: "shared" only while the server's answer covers the moment. */
+@StringRes
+internal fun sharingWords(phase: SharePhase): Int =
+    when (phase) {
+        SharePhase.OFF -> R.string.map_live_share
+        SharePhase.SHARING -> R.string.map_live_sharing
+        SharePhase.STARTING, SharePhase.UNVERIFIED -> R.string.map_live_unverified
+        SharePhase.STOPPING -> R.string.map_live_stopping
+    }
+
+/** Why a sharing stopped by itself. */
+@StringRes
+internal fun endedWords(why: LiveEnd): Int =
+    when (why) {
+        LiveEnd.ZONES -> R.string.map_live_ended_zones
+        LiveEnd.LAPSED -> R.string.map_live_ended_lapsed
+        LiveEnd.EXPIRED -> R.string.map_live_ended_expired
+        LiveEnd.NOBODY -> R.string.map_live_ended_nobody
+        LiveEnd.UPLOAD -> R.string.map_live_ended_upload
+        LiveEnd.UNCONFIRMED -> R.string.map_live_ended_unconfirmed
+        LiveEnd.FAILED -> R.string.map_live_ended_failed
+    }
+
+/** "The walk is no longer shared, because …", with its close button (`map-live-note`, `map-live-note-close`). */
+@Composable
+internal fun ShareEndedNote(
+    why: LiveEnd,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+        shape = RoundedCornerShape(12.dp),
+        modifier = modifier.fillMaxWidth().testTag("map-live-note"),
+    ) {
+        Row(Modifier.padding(start = 14.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(endedWords(why)),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Assertive },
+            )
+            CloseCross(stringResource(R.string.map_live_close), "map-live-note-close", onClose)
+        }
+    }
+}
+
+/**
+ * The walk's sharing on the map, above the walk bar: `map-live-share` (which opens the friends screen, and says where the sharing
+ * stands), `map-live-stop` beside it while there is a sharing to stop, and the note over them when it stopped by itself.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ShareBar(
+    state: SharingState,
+    onOpen: () -> Unit,
+    onStop: () -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    /** False while a route is followed (R27): the walk's sheet has the buttons, and the notes alone are over the map. */
+    buttons: Boolean = true,
+) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        Unfolding(state.endedToTell) { Box(Modifier.padding(bottom = 6.dp)) { ShareEndedNote(it, onDismiss) } }
+        Unfolding(state.earlierStopping) { Box(Modifier.padding(bottom = 6.dp)) { EarlierStopNote() } }
+        if (!buttons) return@Column
+        // Each has half of what is between them on both its sides, so that the two stay in the middle while one comes or goes.
+        FlowRow(horizontalArrangement = Arrangement.Center, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (state.running) {
+                val standing = state.phase != SharePhase.OFF
+                FramedButton(
+                    onClick = onOpen,
+                    // Over the map it has a ground of its own, the raised one while somebody sees the walk.
+                    ground = MaterialTheme.colorScheme.run { if (standing) primaryContainer else surface },
+                    modifier = Modifier.padding(horizontal = 4.dp).heightIn(min = 48.dp).testTag("map-live-share"),
+                ) { Text(stringResource(sharingWords(state.phase))) }
+            }
+            MotionPane(
+                state.phase != SharePhase.OFF,
+                expandHorizontally(Motion.pane()) + Motion.fade(),
+                shrinkHorizontally(Motion.pane()) + Motion.fadeAway(),
+            ) { StopButton(onStop, Modifier.padding(horizontal = 4.dp).testTag("map-live-stop")) }
+        }
+    }
+}
+
+/** An earlier walk's Stop has no `204` yet and friends may still see it (`map-live-earlier`). It is repeated by itself. */
+@Composable
+private fun EarlierStopNote() {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().testTag("map-live-earlier"),
+    ) {
+        Text(
+            stringResource(R.string.map_live_stopping_earlier),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
+}
+
+/** "Stop sharing", red as on the web. */
+@Composable
+private fun StopButton(
+    onStop: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    MainButton(
+        onClick = onStop,
+        danger = true,
+        modifier = modifier.heightIn(min = 48.dp),
+    ) { Text(stringResource(R.string.map_live_stop)) }
+}
+
+/** The people icon beside the walk's circle in full screen (`map-fullscreen-live`, R38). A sign, not a button. */
+@Composable
+internal fun LiveSharingSign(
+    phase: SharePhase,
+    modifier: Modifier = Modifier,
+) {
+    val words = stringResource(sharingWords(phase))
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(50),
+        modifier = modifier.semantics { contentDescription = words }.testTag("map-fullscreen-live"),
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_web_users),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(3.dp).size(14.dp),
+        )
+    }
+}
+
+/** What a choice that did not end in "shared" says. */
+@StringRes
+internal fun resultWords(result: ShareResult): Int? =
+    when (result) {
+        // NEVER: the section's own line under it says why, from the walk's state.
+        ShareResult.SHARED, ShareResult.NEVER -> null
+        ShareResult.CHANGED -> R.string.friends_changed
+        ShareResult.OFFLINE -> R.string.friends_live_unavailable
+        ShareResult.UNCONFIRMED -> R.string.map_live_ended_unconfirmed
+        ShareResult.UNAVAILABLE, ShareResult.FAILED -> R.string.friends_live_failed
+    }
+
+@StringRes
+private fun blockWords(block: ShareBlock): Int =
+    when (block) {
+        ShareBlock.UPLOAD -> R.string.friends_live_upload
+        ShareBlock.NOT_UPLOADED -> R.string.friends_live_unavailable
+        ShareBlock.NEVER -> R.string.friends_live_never
+        ShareBlock.ZONES -> R.string.friends_live_zones
+    }
+
+/**
+ * The sharing section of the friends screen (`live-audience`), there while a walk is recorded or paused. Off until the person
+ * presses `live-confirm`, which replaces whatever was chosen before; before that it says what friends will see.
+ */
+@Composable
+internal fun ShareSection(
+    state: SharingState,
+    /** The accepted friends, in the list's order; null while the list is not read. */
+    friends: List<Friendship>?,
+    sharing: OwnSharing,
+) {
+    val scope = rememberCoroutineScope()
+    // A choice belongs to one walk: the next one starts with nothing ticked.
+    var chosen by rememberSaveable(state.uuid) { mutableStateOf(emptyList<Int>()) }
+    var all by rememberSaveable(state.uuid) { mutableStateOf(false) }
+    var seen by rememberSaveable(state.uuid) { mutableStateOf<List<Int>?>(null) }
+    var result by remember(state.uuid) { mutableStateOf<ShareResult?>(null) }
+    val ids = friends?.map { it.id }
+    // A choice is for the list it was made on: when that changes it is made again.
+    if (ids != null && ids != seen) {
+        if (seen != null && (chosen.isNotEmpty() || all)) result = ShareResult.CHANGED
+        chosen = emptyList()
+        all = false
+        seen = ids
+    }
+
+    Surface(
+        color = MaterialTheme.colorScheme.background,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().testTag("live-audience"),
+    ) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                stringResource(R.string.map_live_share),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+            state.endedToTell?.let { ShareEndedNote(it, sharing.dismiss) }
+            if (state.earlierStopping) EarlierStopNote()
+            // The web's order: what will be seen, where it stands, the choice, and Stop last.
+            if (state.running) {
+                Text(stringResource(R.string.friends_live_consent), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(R.string.friends_live_hide_ends), style = MaterialTheme.typography.bodyMedium)
+            }
+            if (state.phase != SharePhase.OFF) Standing(state, friends)
+            result?.let(::resultWords)?.let {
+                Text(
+                    stringResource(it),
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+            val block = state.block
+            if (block != null) {
+                Text(
+                    stringResource(blockWords(block)),
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            } else if (state.running && friends != null) {
+                if (friends.isEmpty()) {
+                    Text(stringResource(R.string.friends_empty))
+                } else {
+                    Text(stringResource(R.string.friends_live_replace), style = MaterialTheme.typography.bodySmall)
+                    Choice(stringResource(R.string.friends_live_all), "live-all", all) {
+                        all = it
+                        result = null
+                        chosen = if (it) friends.map { friend -> friend.id } else emptyList()
+                    }
+                    friends.forEach { friend ->
+                        val label = stringResource(R.string.share_sheet_friend_one, friend.name, friend.username)
+                        Choice(label, "live-friend-${friend.id}", friend.id in chosen) { on ->
+                            all = false
+                            result = null
+                            chosen = if (on) chosen + friend.id else chosen - friend.id
+                        }
+                    }
+                    MainButton(
+                        onClick = {
+                            val walk = state.uuid ?: return@MainButton
+                            val who = chosen
+                            val everyone = all
+                            scope.launch {
+                                val answer = sharing.share(walk, who, everyone)
+                                result = answer
+                                if (answer == ShareResult.SHARED) {
+                                    chosen = emptyList()
+                                    all = false
+                                }
+                            }
+                        },
+                        enabled = chosen.isNotEmpty() && !state.working,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("live-confirm"),
+                    ) { Text(stringResource(R.string.friends_live_confirm)) }
+                }
+            }
+            // Also while a choice is on its way: pressed then, nothing is sent, or what was sent is stopped.
+            if (state.phase != SharePhase.OFF || state.working) StopButton(sharing.stop, Modifier.fillMaxWidth().testTag("live-stop"))
+        }
+    }
+}
+
+/** Where the sharing stands, who sees the walk, and until when. */
+@Composable
+private fun Standing(
+    state: SharingState,
+    friends: List<Friendship>?,
+) {
+    Text(
+        stringResource(sharingWords(state.phase)),
+        fontWeight = FontWeight.Bold,
+        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+    )
+    if (friends != null) {
+        state.audience.forEach { person ->
+            val friend = friends.firstOrNull { it.id == person.id }
+            // Somebody who sees the walk and is not on the list read is never left out silently.
+            val label =
+                friend?.let { stringResource(R.string.share_sheet_friend_one, it.name, it.username) }
+                    ?: stringResource(R.string.friends_live_failed)
+            Text(if (person.pending) "$label · ${stringResource(R.string.friends_live_pending)}" else label)
+        }
+    }
+    state.untilMs?.let {
+        val time = DateFormat.getTimeFormat(LocalContext.current).format(Date(it))
+        Text(stringResource(R.string.friends_live_until, time), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun Choice(
+    label: String,
+    tag: String,
+    checked: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange)
+                .testTag(tag),
+    ) {
+        Checkbox(checked = checked, onCheckedChange = null)
+        Text(label, modifier = Modifier.padding(start = 12.dp))
+    }
+}

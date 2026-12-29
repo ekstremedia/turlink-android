@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The notch of the web's mark: laid over ic_brand in the logo-cut colour. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="34dp"
+    android:height="27.2dp"
+    android:viewportWidth="50"
+    android:viewportHeight="40">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="m30.5 25l3.2 -5l5.5 9.4H33Z" />
+</vector>

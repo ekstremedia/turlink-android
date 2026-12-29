@@ -1,0 +1,104 @@
+{
+  "guide": [
+    {"name":"somebody who joins in the middle has the way to both ends, and has walked only what they walked","segments":[[[60.0,10.0],[60.001,10.0],[60.002,10.0],[60.003,10.0],[60.004,10.0],[60.005,10.0],[60.006,10.0],[60.007,10.0],[60.008,10.0],[60.009,10.0],[60.01,10.0]]],"closed":false,"steps":[
+      {"fix":[60.004,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0040000,10.0000000],"to_start_m":444.78,"to_end_m":667.17,"goal":null}},
+      {"fix":[60.005,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0050000,10.0000000],"to_start_m":555.975,"to_end_m":555.975,"goal":null}},
+      {"fix":[60.006,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0060000,10.0000000],"to_start_m":667.17,"to_end_m":444.78,"goal":null}}
+    ],"walked":[[444.78,667.17]]},
+    {"name":"the opposite way is as good: what is behind is walked, and nothing else changes","segments":[[[60.0,10.0],[60.001,10.0],[60.002,10.0],[60.003,10.0],[60.004,10.0],[60.005,10.0],[60.006,10.0],[60.007,10.0],[60.008,10.0],[60.009,10.0],[60.01,10.0]]],"closed":false,"steps":[
+      {"fix":[60.006,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0060000,10.0000000],"to_start_m":667.17,"to_end_m":444.78,"goal":null}},
+      {"fix":[60.005,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0050000,10.0000000],"to_start_m":555.975,"to_end_m":555.975,"goal":null}},
+      {"fix":[60.004,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0040000,10.0000000],"to_start_m":444.78,"to_end_m":667.17,"goal":null}}
+    ],"walked":[[444.78,667.17]]},
+    {"name":"whoever comes to where a later part begins is shown that place, and not where the part before it ended","segments":[[[60.0,10.0],[60.001,10.0],[60.002,10.0],[60.003,10.0],[60.004,10.0]],[[60.0,10.01],[60.001,10.01],[60.002,10.01],[60.003,10.01],[60.004,10.01]]],"closed":false,"steps":[
+      {"fix":[59.9998,10.01],"says":{"off":false,"strayed":false,"returned":false,"away_m":22.239,"nearest":[60.0000000,10.0100000],"to_start_m":444.78,"to_end_m":444.78,"goal":null}},
+      {"fix":[60.001,10.01],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0010000,10.0100000],"to_start_m":555.975,"to_end_m":333.585,"goal":null}},
+      {"fix":[60.002,10.01],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0020000,10.0100000],"to_start_m":667.17,"to_end_m":222.39,"goal":null}}
+    ],"walked":[[444.78,667.17]]},
+    {"name":"a detour is told as metres to the nearest point, and what it passed by is not walked","segments":[[[60.0,10.0],[60.001,10.0],[60.002,10.0],[60.003,10.0],[60.004,10.0],[60.005,10.0],[60.006,10.0],[60.007,10.0],[60.008,10.0],[60.009,10.0],[60.01,10.0]]],"closed":false,"steps":[
+      {"fix":[60.001,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0010000,10.0000000],"to_start_m":111.195,"to_end_m":1000.756,"goal":null}},
+      {"fix":[60.002,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0020000,10.0000000],"to_start_m":222.39,"to_end_m":889.561,"goal":null}},
+      {"fix":[60.003,10.002],"says":{"off":false,"strayed":false,"returned":false,"away_m":111.185,"nearest":[60.0030000,10.0000000],"to_start_m":333.585,"to_end_m":778.366,"goal":null}},
+      {"fix":[60.004,10.003],"says":{"off":true,"strayed":true,"returned":false,"away_m":166.772,"nearest":[60.0040000,10.0000000],"to_start_m":444.78,"to_end_m":667.17,"goal":null}},
+      {"fix":[60.005,10.002],"says":{"off":true,"strayed":false,"returned":false,"away_m":111.178,"nearest":[60.0050000,10.0000000],"to_start_m":555.975,"to_end_m":555.975,"goal":null}},
+      {"fix":[60.006,10.0],"says":{"off":true,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0060000,10.0000000],"to_start_m":667.17,"to_end_m":444.78,"goal":null}},
+      {"fix":[60.007,10.0],"says":{"off":false,"strayed":false,"returned":true,"away_m":0.0,"nearest":[60.0070000,10.0000000],"to_start_m":778.366,"to_end_m":333.585,"goal":null}}
+    ],"walked":[[111.195,222.39],[667.17,778.366]]},
+    {"name":"one bad position does not break what has been walked","segments":[[[60.0,10.0],[60.001,10.0],[60.002,10.0],[60.003,10.0],[60.004,10.0],[60.005,10.0],[60.006,10.0],[60.007,10.0],[60.008,10.0],[60.009,10.0],[60.01,10.0]]],"closed":false,"steps":[
+      {"fix":[60.001,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0010000,10.0000000],"to_start_m":111.195,"to_end_m":1000.756,"goal":null}},
+      {"fix":[60.0015,10.002],"says":{"off":false,"strayed":false,"returned":false,"away_m":111.19,"nearest":[60.0015000,10.0000000],"to_start_m":166.793,"to_end_m":945.158,"goal":null}},
+      {"fix":[60.002,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0020000,10.0000000],"to_start_m":222.39,"to_end_m":889.561,"goal":null}}
+    ],"walked":[[111.195,222.39]]},
+    {"name":"before anybody has come to the route it is so far to its nearest point, not to its start","segments":[[[60.0,10.0],[60.001,10.0],[60.002,10.0],[60.003,10.0],[60.004,10.0],[60.005,10.0],[60.006,10.0],[60.007,10.0],[60.008,10.0],[60.009,10.0],[60.01,10.0]]],"closed":false,"steps":[
+      {"fix":[60.007,10.01],"says":{"off":true,"strayed":false,"returned":false,"away_m":555.858,"nearest":[60.0070000,10.0000000],"to_start_m":778.366,"to_end_m":333.585,"goal":null}},
+      {"fix":[60.007,10.004],"says":{"off":true,"strayed":false,"returned":false,"away_m":222.343,"nearest":[60.0070000,10.0000000],"to_start_m":778.366,"to_end_m":333.585,"goal":null}},
+      {"fix":[60.007,10.0],"says":{"off":true,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0070000,10.0000000],"to_start_m":778.366,"to_end_m":333.585,"goal":null}}
+    ],"walked":[]},
+    {"name":"the first leg of an out-and-back leaves the way home unwalked","segments":[[[60.0,10.0],[60.001,10.0],[60.002,10.0],[60.003,10.0],[60.004,10.0],[60.005,10.0],[60.004,10.0],[60.003,10.0],[60.002,10.0],[60.001,10.0],[60.0,10.0]]],"closed":true,"steps":[
+      {"fix":[60.0,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0000000,10.0000000],"to_start_m":1111.951,"to_end_m":1111.951,"goal":null}},
+      {"fix":[60.001,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0010000,10.0000000],"to_start_m":111.195,"to_end_m":1000.756,"goal":null}},
+      {"fix":[60.002,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0020000,10.0000000],"to_start_m":222.39,"to_end_m":889.561,"goal":null}},
+      {"fix":[60.003,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0030000,10.0000000],"to_start_m":333.585,"to_end_m":778.366,"goal":null}}
+    ],"walked":[[0.0,333.585]]},
+    {"name":"the end as a goal: the metres left, reached once, and then gone","segments":[[[60.0,10.0],[60.001,10.0],[60.002,10.0],[60.003,10.0],[60.004,10.0],[60.005,10.0],[60.006,10.0],[60.007,10.0],[60.008,10.0],[60.009,10.0],[60.01,10.0]]],"closed":false,"steps":[
+      {"fix":[60.007,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0070000,10.0000000],"to_start_m":778.366,"to_end_m":333.585,"goal":null}},
+      {"aim":"end","says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0070000,10.0000000],"to_start_m":778.366,"to_end_m":333.585,"goal":{"left_m":333.585,"at_m":1111.951,"forwards":true,"reached":false}}},
+      {"fix":[60.008,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0080000,10.0000000],"to_start_m":889.561,"to_end_m":222.39,"goal":{"left_m":222.39,"at_m":1111.951,"forwards":true,"reached":false}}},
+      {"fix":[60.009,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0090000,10.0000000],"to_start_m":1000.756,"to_end_m":111.195,"goal":{"left_m":111.195,"at_m":1111.951,"forwards":true,"reached":false}}},
+      {"fix":[60.0099,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0099000,10.0000000],"to_start_m":1100.831,"to_end_m":11.12,"goal":{"left_m":11.12,"at_m":1111.951,"forwards":true,"reached":true}}},
+      {"fix":[60.01,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0100000,10.0000000],"to_start_m":1111.951,"to_end_m":0.0,"goal":null}}
+    ],"walked":[[778.366,1111.951]]},
+    {"name":"the start as a goal is behind, and a goal can be taken away","segments":[[[60.0,10.0],[60.001,10.0],[60.002,10.0],[60.003,10.0],[60.004,10.0],[60.005,10.0],[60.006,10.0],[60.007,10.0],[60.008,10.0],[60.009,10.0],[60.01,10.0]]],"closed":false,"steps":[
+      {"aim":"start","says":null},
+      {"fix":[60.003,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0030000,10.0000000],"to_start_m":333.585,"to_end_m":778.366,"goal":{"left_m":333.585,"at_m":0.0,"forwards":false,"reached":false}}},
+      {"fix":[60.002,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0020000,10.0000000],"to_start_m":222.39,"to_end_m":889.561,"goal":{"left_m":222.39,"at_m":0.0,"forwards":false,"reached":false}}},
+      {"aim":"none","says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0020000,10.0000000],"to_start_m":222.39,"to_end_m":889.561,"goal":null}},
+      {"fix":[60.001,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0010000,10.0000000],"to_start_m":111.195,"to_end_m":1000.756,"goal":null}}
+    ],"walked":[[111.195,333.585]]},
+    {"name":"a press beside the route is a goal on it, reached from either side","segments":[[[60.0,10.0],[60.001,10.0],[60.002,10.0],[60.003,10.0],[60.004,10.0],[60.005,10.0],[60.006,10.0],[60.007,10.0],[60.008,10.0],[60.009,10.0],[60.01,10.0]]],"closed":false,"steps":[
+      {"fix":[60.002,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0020000,10.0000000],"to_start_m":222.39,"to_end_m":889.561,"goal":null}},
+      {"press":[60.004,10.0005],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0020000,10.0000000],"to_start_m":222.39,"to_end_m":889.561,"goal":{"left_m":222.39,"at_m":444.78,"forwards":true,"reached":false}}},
+      {"fix":[60.003,10.002],"says":{"off":false,"strayed":false,"returned":false,"away_m":111.185,"nearest":[60.0030000,10.0000000],"to_start_m":333.585,"to_end_m":778.366,"goal":{"left_m":111.195,"at_m":444.78,"forwards":true,"reached":false}}},
+      {"fix":[60.004,10.003],"says":{"off":true,"strayed":true,"returned":false,"away_m":166.772,"nearest":[60.0040000,10.0000000],"to_start_m":444.78,"to_end_m":667.17,"goal":{"left_m":0.0,"at_m":444.78,"forwards":true,"reached":false}}},
+      {"fix":[60.005,10.002],"says":{"off":true,"strayed":false,"returned":false,"away_m":111.178,"nearest":[60.0050000,10.0000000],"to_start_m":555.975,"to_end_m":555.975,"goal":{"left_m":111.195,"at_m":444.78,"forwards":false,"reached":false}}},
+      {"fix":[60.005,10.0],"says":{"off":true,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0050000,10.0000000],"to_start_m":555.975,"to_end_m":555.975,"goal":{"left_m":111.195,"at_m":444.78,"forwards":false,"reached":false}}},
+      {"fix":[60.0041,10.0],"says":{"off":false,"strayed":false,"returned":true,"away_m":0.0,"nearest":[60.0041000,10.0000000],"to_start_m":455.9,"to_end_m":656.051,"goal":{"left_m":11.12,"at_m":444.78,"forwards":false,"reached":true}}}
+    ],"walked":[[455.9,555.975]]},
+    {"name":"a goal chosen where one stands is not reached before one has left it","segments":[[[60.0,10.0],[60.001,10.0],[60.002,10.0],[60.003,10.0],[60.004,10.0],[60.005,10.0],[60.006,10.0],[60.007,10.0],[60.008,10.0],[60.009,10.0],[60.01,10.0]]],"closed":false,"steps":[
+      {"fix":[60.005,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0050000,10.0000000],"to_start_m":555.975,"to_end_m":555.975,"goal":null}},
+      {"press":[60.0051,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0050000,10.0000000],"to_start_m":555.975,"to_end_m":555.975,"goal":{"left_m":11.12,"at_m":567.095,"forwards":true,"reached":false}}},
+      {"fix":[60.0051,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0051000,10.0000000],"to_start_m":567.095,"to_end_m":544.856,"goal":{"left_m":0.0,"at_m":567.095,"forwards":true,"reached":false}}},
+      {"fix":[60.006,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0060000,10.0000000],"to_start_m":667.17,"to_end_m":444.78,"goal":{"left_m":100.076,"at_m":567.095,"forwards":false,"reached":false}}},
+      {"fix":[60.0052,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0052000,10.0000000],"to_start_m":578.214,"to_end_m":533.736,"goal":{"left_m":11.12,"at_m":567.095,"forwards":false,"reached":true}}}
+    ],"walked":[[555.975,667.17]]},
+    {"name":"at home on a loop either way is a whole round, and coming home reaches it","segments":[[[60.0,10.0],[60.004,10.0],[60.004,10.008],[60.0,10.008],[60.0,10.0]]],"closed":true,"steps":[
+      {"fix":[60.0,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0000000,10.0000000],"to_start_m":1779.067,"to_end_m":1779.067,"goal":null}},
+      {"aim":"end","says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0000000,10.0000000],"to_start_m":1779.067,"to_end_m":1779.067,"goal":{"left_m":1779.067,"at_m":1779.067,"forwards":true,"reached":false}}},
+      {"fix":[60.002,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0020000,10.0000000],"to_start_m":222.39,"to_end_m":1556.677,"goal":{"left_m":1556.677,"at_m":1779.067,"forwards":true,"reached":false}}},
+      {"fix":[60.004,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0040000,10.0000000],"to_start_m":444.78,"to_end_m":1334.287,"goal":{"left_m":1334.287,"at_m":1779.067,"forwards":true,"reached":false}}},
+      {"fix":[60.004,10.004],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0040000,10.0040000],"to_start_m":667.144,"to_end_m":1111.924,"goal":{"left_m":1111.924,"at_m":1779.067,"forwards":true,"reached":false}}},
+      {"fix":[60.004,10.008],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0040000,10.0080000],"to_start_m":889.507,"to_end_m":889.561,"goal":{"left_m":889.561,"at_m":1779.067,"forwards":true,"reached":false}}},
+      {"fix":[60.002,10.008],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0020000,10.0080000],"to_start_m":1111.897,"to_end_m":667.17,"goal":{"left_m":667.17,"at_m":1779.067,"forwards":true,"reached":false}}},
+      {"fix":[60.0,10.008],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0000000,10.0080000],"to_start_m":1334.287,"to_end_m":444.78,"goal":{"left_m":444.78,"at_m":1779.067,"forwards":true,"reached":false}}},
+      {"fix":[60.0,10.004],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0000000,10.0040000],"to_start_m":1556.677,"to_end_m":222.39,"goal":{"left_m":222.39,"at_m":1779.067,"forwards":true,"reached":false}}},
+      {"fix":[60.0,10.001],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0000000,10.0010000],"to_start_m":1723.47,"to_end_m":55.598,"goal":{"left_m":55.598,"at_m":1779.067,"forwards":true,"reached":false}}},
+      {"fix":[60.0,10.0002],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0000000,10.0002000],"to_start_m":1779.067,"to_end_m":1779.067,"goal":{"left_m":11.12,"at_m":1779.067,"forwards":true,"reached":true}}}
+    ],"walked":[[0.0,1767.948]]},
+    {"name":"a place on a loop is the shorter way round","segments":[[[60.0,10.0],[60.004,10.0],[60.004,10.008],[60.0,10.008],[60.0,10.0]]],"closed":true,"steps":[
+      {"fix":[60.002,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0020000,10.0000000],"to_start_m":222.39,"to_end_m":1556.677,"goal":null}},
+      {"press":[60.0,10.004],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0020000,10.0000000],"to_start_m":222.39,"to_end_m":1556.677,"goal":{"left_m":444.78,"at_m":1556.677,"forwards":false,"reached":false}}},
+      {"press":[60.004,10.004],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0020000,10.0000000],"to_start_m":222.39,"to_end_m":1556.677,"goal":{"left_m":444.753,"at_m":667.144,"forwards":true,"reached":false}}}
+    ],"walked":[]},
+    {"name":"over the start of a loop what is walked is its end and its beginning","segments":[[[60.0,10.0],[60.004,10.0],[60.004,10.008],[60.0,10.008],[60.0,10.0]]],"closed":true,"steps":[
+      {"fix":[60.0,10.002],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0000000,10.0020000],"to_start_m":1667.872,"to_end_m":111.195,"goal":null}},
+      {"fix":[60.0,10.001],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0000000,10.0010000],"to_start_m":1723.47,"to_end_m":55.598,"goal":null}},
+      {"fix":[60.0005,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0005000,10.0000000],"to_start_m":1779.067,"to_end_m":0.0,"goal":null}},
+      {"fix":[60.0015,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0015000,10.0000000],"to_start_m":1779.067,"to_end_m":0.0,"goal":null}},
+      {"fix":[60.0025,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0025000,10.0000000],"to_start_m":277.988,"to_end_m":1501.08,"goal":null}}
+    ],"walked":[[0.0,277.988],[1667.872,1779.067]]},
+    {"name":"a break in the line is not walked over","segments":[[[60.0,10.0],[60.002,10.0]],[[60.05,10.0],[60.052,10.0]]],"closed":false,"steps":[
+      {"fix":[60.0005,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0005000,10.0000000],"to_start_m":55.598,"to_end_m":389.183,"goal":null}},
+      {"fix":[60.0015,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0015000,10.0000000],"to_start_m":166.793,"to_end_m":277.988,"goal":null}}
+    ],"walked":[[55.598,166.793]]}
+  ]
+}

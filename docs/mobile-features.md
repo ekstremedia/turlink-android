@@ -1,0 +1,86 @@
+# Mobile features
+
+## Why this file exists
+
+Use this guide to match Android behavior on iOS. Each entry separates the shared
+experience from Android implementation details and names the checks behind it.
+
+## How to read it
+
+Start with a feature or the [change log](#log). Expand an entry for its control IDs,
+text keys and API routes. Android maps `map.note.welcome` to `map_note_welcome`.
+Code paths start in [the app package](../app/src/main/kotlin/no/turlink/app/).
+
+The [TurLink project](https://github.com/ekstremedia/turlink) owns the API, map,
+design and platform parity contracts. R numbers refer to map rules, D numbers to
+[Android decisions](decisions.md). Use synthetic examples only.
+
+## The entry template
+
+For a visible change, update the linked topic and prepend a dated PR summary to the log.
+
+```markdown
+## Feature name
+
+- **What a person sees and can do** — Actions in order
+- **Rules it obeys** — Map rules and API constraints
+- **Decisions behind it** — Linked decision numbers
+- **Shared across platforms** — Defaults, IDs and text keys
+- **Android's own mechanism** — Platform-specific behavior
+- **Where the code is** — Source paths
+- **How it was checked** — Tests and remaining gaps
+```
+
+## Features
+
+- [Map, language and appearance](features/map.md)
+- [Accounts, sign-in and settings](features/account.md)
+- [Recording, hidden zones and GPX](features/recording.md)
+- [Trips and trimming](features/trips.md)
+- [Private walking statistics](features/statistics.md)
+- [Marked routes, favourites and offline copies](features/routes.md)
+- [Following a route](features/following.md)
+- [Friends and activity](features/friends.md)
+- [Sharing, links and 3D](features/sharing.md)
+- [Weather, warnings and radar](features/warnings.md)
+- [Privacy and current limits](features/privacy.md)
+
+## Android only, nothing to copy
+
+- **Stack, app identity and tooling** — [D1](decisions/foundations.md#d1) · [D2](decisions/foundations.md#d2) · [D5](decisions/foundations.md#d5) · [D8](decisions/foundations.md#d8) · [D22](decisions/foundations.md#d22) · [D38](decisions/maps.md#d38) · [D91](decisions/guidance.md#d91)
+- **Signing and private release settings** — [D3](decisions/foundations.md#d3) · [D4](decisions/foundations.md#d4) · [D6](decisions/foundations.md#d6)
+- **Issue tracking, release records and platform scope** — [D7](decisions/foundations.md#d7) · [D42](decisions/maps.md#d42) · [D76](decisions/weather.md#d76) · [D77](decisions/weather.md#d77) · [D78](decisions/weather.md#d78)
+
+## Log
+
+These PR numbers refer to the original Android development history.
+
+- 2026-12-29 | #60 | Keep a closed trip review from reopening over the route finder when loading finishes.
+- 2026-12-29 | #59 | Read public release notes in Settings without signing in.
+- 2026-12-29 | #58 | Browse private walking statistics, choose which trips count and see summaries after saving.
+- 2026-12-28 | #57 | Tap Layers once to open or close map options.
+- 2026-12-28 | #56 | Kept weather over saved zones, added radar controls and safer Yr links, restored saved lines and illustrated unavailable trips.
+- 2026-12-27 | #55 | Dated nearby trips and sorted them newest first.
+- 2026-12-27 | #53 | Unified controls and motion, improved small-screen layouts and distinguished walk and route profiles.
+- 2026-12-27 | #52 | Added following for branching and disconnected routes and corrected arrows near gaps.
+- 2026-12-27 | #51 | Reordered route previews, added walker reports and fixed route framing and language fallback.
+- 2026-12-27 | #50 | Fixed false offline errors after inactivity.
+- 2026-12-27 | #49 | Aligned map controls and kept route endpoints clear of panels.
+- 2026-12-27 | #48 | Paired route guidance with recording, combined notifications and made off-route warnings optional.
+- 2026-12-27 | #47 | Added zoom buttons and kept the chosen zoom while following.
+- 2026-12-26 | #42 | Added wider search and persistent route previews.
+- 2026-12-26 | #40 | Added precipitation radar and tap-outside dismissal for weather and layers.
+- 2026-12-26 | #38 | Added short-term rain forecasts and route and map warnings, including saved warnings during a walk.
+- 2026-12-25 | #34 | Added weather, favourites, live sharing, activity, map links and account controls. Updated styling and permissions.
+- 2026-12-24 | #32 | Added trip trimming and made Stop following reliable.
+- 2026-12-24 | #31 | Added offline following for marked routes.
+- 2026-12-24 | #30 | Added marked routes to Find.
+- 2026-12-24 | #29 | Made regional trip queries consistent around hidden zones.
+- 2026-12-24 | #28 | Added password checks, passkey management and signed-in devices.
+- 2026-12-24 | #27 | Reduced false arrival alerts before the later change to optional goals.
+- 2026-12-24 | #25 | Smoothed elevation, delayed upload warnings and made walk statistics collapsible.
+- 2026-12-22 | #19 | Added screen transitions, full-screen recording status and safer permission handling.
+- 2026-12-22 | #18 | Made map credits collapsible.
+- 2026-12-22 | #17 | Added combined map gestures, compass reset and heading follow.
+- 2026-12-22 | #16 | Improved account errors, camera retention, height readings, language, settings, track lists and sharing.
+- 2026-12-20 | #14 | Added a welcome note on the map after sign-in or registration.

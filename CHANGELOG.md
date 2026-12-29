@@ -1,0 +1,16 @@
+# TurLink Android changelog
+
+See the [feature guide](docs/mobile-features.md) for behavior and the earlier history.
+Record Google Play dates and versions only after public availability is confirmed.
+
+## Unreleased
+
+- 2026-12-29 · #60 · Keep late trip loads from reopening a closed review. Separate private tester notes from public build records and simplify contributor setup.
+- 2026-12-29 · #59 · Let anyone read public release notes in Settings. Load them on demand to keep map startup fast.
+- 2026-12-29 · #58 · Add a private walking calendar and saved-trip summaries so people can track progress and choose which walks count.
+
+## Earlier work
+
+- 2026-12-28 · #57 · Show layer choices with a single tap without changing the map.
+- 2026-12-28 · #56 · Keep weather available over saved zones and remember radar controls on this device.
+- 2026-12-27 · #55 · Sort nearby walks by date to make the newest saved walk easier to find.

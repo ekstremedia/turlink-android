@@ -1,0 +1,21 @@
+# The end of a marked route: the person has walked to the goal they chose, still with no way to the backend. The goal goes by itself, the
+# route is followed on until Stop, and nothing says that they have arrived (R27, D89).
+appId: no.turlink.app
+---
+- extendedWaitUntil:
+    visible:
+      id: "map-follow-state"
+      text: "(På ruten|On the route)"
+    timeout: 60000
+- tapOn:
+    id: "map-pair-route"
+- assertNotVisible:
+    id: "map-goal-clear"
+- tapOn:
+    id: "map-follow-stop"
+- extendedWaitUntil:
+    notVisible:
+      id: "map-pair"
+    timeout: 5000
+- assertVisible:
+    id: "map-dock"

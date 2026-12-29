@@ -1,0 +1,29 @@
+# R17: the location is asked for at the first start of the app, once. Maestro grants every permission at launch unless told not to, so
+# this flow denies them first. The system's question appears by itself (nothing was pressed), Allow shows the map with no note about
+# the permission, and the next start does not ask again.
+appId: no.turlink.app
+---
+- launchApp:
+    clearState: true
+    permissions:
+      all: deny
+- extendedWaitUntil:
+    visible: "While using the app"
+    timeout: 15000
+- tapOn: "While using the app"
+- extendedWaitUntil:
+    visible:
+      id: "map-record"
+    timeout: 10000
+- assertNotVisible:
+    id: "map-permission-note"
+
+# A second start: answered once, so not asked again (the denied and the explaining states are the Record button's, as before).
+- launchApp:
+    permissions:
+      all: deny
+- extendedWaitUntil:
+    visible:
+      id: "map-record"
+    timeout: 10000
+- assertNotVisible: "While using the app"

@@ -1,0 +1,122 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+
+    <!--
+      The recording (D26). A foreground service of type location keeps a walk alive with the screen off; there is
+      NO background-location permission (a walk begins in the app and the service continues it). The notification and the step
+      counter are asked once, after location, and a refusal never stops a recording. RECEIVE_BOOT_COMPLETED only posts the one
+      "Resume recording" notification: nothing is started or recorded from the boot broadcast.
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- One buzz at going off a followed route and two at arriving (R27). A normal permission: no question to ask. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!--
+      Only while the walk being recorded is shared live with friends (D72): the processor is then kept awake so that the 60 s
+      lease is renewed with the screen off, also during a pause. A normal permission: no question to ask.
+    -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <application
+        android:name=".TurLinkApplication"
+        android:allowBackup="false"
+        android:dataExtractionRules="@xml/data_extraction_rules"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:localeConfig="@xml/locales_config"
+        android:networkSecurityConfig="${networkSecurityConfig}"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.TurLink"
+        android:usesCleartextTraffic="${usesCleartextTraffic}">
+
+        <!-- Credential providers look up the site's Digital Asset Links file through this resource (D39). -->
+        <meta-data
+            android:name="asset_statements"
+            android:resource="@string/asset_statements" />
+
+        <!--
+          singleTask: a link of a shared trip (or a notification) reaches the activity that is already there, through onNewIntent, and never
+          starts a second one beside it: two activities would both read the one queue of links, and the hidden one could take the link.
+        -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="turlink" />
+            </intent-filter>
+            <!--
+              The site's links that open the app: a shared trip (R28), https://turlink.no/t/{code}, and the map,
+              https://turlink.no/map#…, both also under /nn, /en and /es. autoVerify makes them open the app with no question once the
+              server's /.well-known/assetlinks.json lists this package and its signing key (docs/passkeys.md; PASSKEY_ANDROID_PACKAGE and
+              PASSKEY_ANDROID_FINGERPRINTS). Until then Android 12 and later opens them in the browser, and the person can allow them
+              in the app's "Open by default" settings. The share path is only a prefix here, so the app reads the whole address itself and
+              believes only an exact /t/{code}, or exactly /map (links/AppLinks.kt).
+            -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="turlink.no" />
+                <data android:pathPrefix="/t/" />
+                <data android:pathPrefix="/nn/t/" />
+                <data android:pathPrefix="/en/t/" />
+                <data android:pathPrefix="/es/t/" />
+                <data android:path="/map" />
+                <data android:path="/nn/map" />
+                <data android:path="/en/map" />
+                <data android:path="/es/map" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".recording.service.RecordingService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+
+        <!-- Following a route (D32): the same kind as the recording's, with the same permissions and no more. -->
+        <service
+            android:name=".follow.FollowService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+
+        <!-- Never runs: AppCompat reads its flag and keeps the language chosen in the app on Android 12 and older, where the system
+             does not (docs/decisions.md D46). -->
+        <service
+            android:name="androidx.appcompat.app.AppLocalesMetadataHolderService"
+            android:enabled="false"
+            android:exported="false">
+            <meta-data
+                android:name="autoStoreLocales"
+                android:value="true" />
+        </service>
+
+        <receiver
+            android:name=".recording.service.BootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
+
+    </application>
+
+</manifest>

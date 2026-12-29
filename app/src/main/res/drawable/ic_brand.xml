@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The web's mark (BrandMark.vue), without its notch: tinted with the brand colour. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="34dp"
+    android:height="27.2dp"
+    android:viewportWidth="50"
+    android:viewportHeight="40">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M2 34L19 5l9 15.5l5.7 -9.5L47 34H31L19 14L7.5 34Z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M35.8 6.5a3.7 3.7 0 1 0 7.4 0a3.7 3.7 0 1 0 -7.4 0z" />
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M13 34c4.5 -6.2 10.6 -3.7 6.4 -8.5c-1.8 -2 .2 -3.6 2 -4.7c-1 1.9 -.8 2.9 .9 4.1c6.3 4.4 .6 6.3 -1.6 9.1Z" />
+</vector>

@@ -1,0 +1,57 @@
+appId: no.turlink.app
+env:
+  USERNAME: ${MAESTRO_USERNAME}
+  PASSWORD: ${MAESTRO_PASSWORD}
+---
+- launchApp:
+    clearState: true
+    permissions:
+      all: allow
+- runFlow: steps/open-settings.yaml
+- runFlow: steps/choose-bokmal.yaml
+- pressKey: back
+- runFlow: steps/sign-in.yaml
+# The hour chart follows the selected day. Missing step data stays unmeasured.
+- tapOn:
+    id: "map-menu"
+- tapOn:
+    id: "map-menu-stats"
+- extendedWaitUntil:
+    visible:
+      id: "stats-ridge"
+    timeout: 30000
+- tapOn:
+    id: "stats-ridge"
+- tapOn:
+    id: "stats-peak-open"
+- extendedWaitUntil:
+    visible:
+      id: "stats-ridge"
+    timeout: 30000
+- pressKey: back
+- tapOn:
+    id: "stats-year"
+- tapOn:
+    id: "stats-all"
+- scrollUntilVisible:
+    element:
+      id: "stats-record-distance"
+- tapOn:
+    id: "stats-record-distance"
+- extendedWaitUntil:
+    visible:
+      id: "trip-stats"
+    timeout: 30000
+- assertVisible:
+    id: "trip-walk-summary"
+- assertVisible: "Ikke målt"
+- tapOn:
+    id: "trip-stats"
+- extendedWaitUntil:
+    visible:
+      id: "trip-stats"
+      checked: false
+      enabled: true
+    timeout: 20000
+- tapOn:
+    id: "trip-stats-close"

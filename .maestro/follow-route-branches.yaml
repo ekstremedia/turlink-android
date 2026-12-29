@@ -1,0 +1,53 @@
+# Following a marked route that branches, run by scripts/e2e-routes.sh: it is followed as the lines it is made of, so the
+# sheet has no ends and no goal (R27, "A route that branches"). Needs the variables ID and NAME. Nobody is signed in.
+appId: no.turlink.app
+---
+- launchApp:
+    clearState: true
+    permissions:
+      location: allow
+      notifications: allow
+- tapOn:
+    id: "map-locate"
+- extendedWaitUntil:
+    visible:
+      id: "map-accuracy"
+      text: "±.*"
+    timeout: 30000
+- tapOn:
+    id: "map-find"
+- tapOn:
+    id: "route-search"
+- inputText: ${NAME}
+- hideKeyboard
+- extendedWaitUntil:
+    visible:
+      id: "route-row-${ID}"
+    timeout: 20000
+- tapOn:
+    id: "route-row-${ID}"
+- extendedWaitUntil:
+    visible:
+      id: "route-follow"
+    timeout: 20000
+- takeScreenshot: branching-route-look
+- tapOn:
+    id: "route-follow"
+- extendedWaitUntil:
+    visible:
+      id: "map-follow-state"
+      text: "(På ruten|On the route)"
+    timeout: 20000
+- tapOn:
+    id: "map-pair-route"
+- assertVisible:
+    id: "map-follow-whole"
+- assertVisible:
+    id: "map-follow-tell"
+- assertNotVisible:
+    id: "map-goal-start"
+- assertNotVisible:
+    id: "map-goal-end"
+- takeScreenshot: branching-route-sheet
+- tapOn:
+    id: "map-pair-route"

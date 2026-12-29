@@ -1,0 +1,11 @@
+# A marked route after the process was killed and with no way to the backend (scripts/e2e-routes.sh): the bar is there again with the goal
+# that was chosen, and the finder does not have to be reachable for it.
+appId: no.turlink.app
+---
+- launchApp:
+    stopApp: false
+- extendedWaitUntil:
+    visible:
+      id: "map-follow-state"
+      text: ".*(til slutt|to the end)"
+    timeout: 20000

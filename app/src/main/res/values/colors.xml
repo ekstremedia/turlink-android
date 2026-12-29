@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Match the website's base colour before Compose draws the first frame. -->
+    <color name="window_background">#E9F0E8</color>
+</resources>

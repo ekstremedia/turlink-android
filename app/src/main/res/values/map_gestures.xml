@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MapLibre's own dimensions, set anew by the app (D49). MapLibre starts a pinch only when the fingers part by more than 0.6 dp in a
+  millisecond, so a calm pinch did nothing at all. With no such floor a pinch starts when the fingers have moved 7 dp, however slowly.
+-->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <dimen name="maplibre_minimum_scale_speed" tools:override="true">0dp</dimen>
+    <dimen name="maplibre_minimum_angled_scale_speed" tools:override="true">0dp</dimen>
+</resources>

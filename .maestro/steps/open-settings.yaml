@@ -1,0 +1,7 @@
+# The settings screen, from the map: the menu (map-menu) and its Settings row. Shared by the flows.
+appId: no.turlink.app
+---
+- tapOn:
+    id: "map-menu"
+- tapOn:
+    id: "map-menu-settings"

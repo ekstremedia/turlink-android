@@ -1,0 +1,20 @@
+# Following a route, the end (Phase 10a): scripts/e2e-follow.sh has fed the whole route and then moved the person away from it. There is
+# no arrival (R27, D89): the route is still followed, and the bar says how far away it is. Stop is in the route's sheet and ends it.
+appId: no.turlink.app
+---
+- extendedWaitUntil:
+    visible:
+      id: "map-follow-state"
+      text: ".*(til ruten|to the route)"
+    timeout: 20000
+- tapOn:
+    id: "map-pair-route"
+- tapOn:
+    id: "map-follow-stop"
+- extendedWaitUntil:
+    notVisible:
+      id: "map-pair"
+    timeout: 5000
+# The map is as it was: the dock is there, and a second review can be opened.
+- assertVisible:
+    id: "map-dock"

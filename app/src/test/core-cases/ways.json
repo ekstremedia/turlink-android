@@ -1,0 +1,115 @@
+{
+  "ways": [
+    {"name":"from one branch round to another both are walked up to where they meet, and the third is not","lines":[[[60.0,10.0],[60.001,10.0],[60.002,10.0],[60.003,10.0],[60.004,10.0]],[[60.004,10.0],[60.005,10.0],[60.006,10.0],[60.007,10.0],[60.008,10.0]],[[60.004,10.0],[60.004,10.004],[60.004,10.008]]],"length_m":1334.287,"steps":[
+      {"fix":[60.002,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0020000,10.0000000]}},
+      {"fix":[60.003,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0030000,10.0000000]}},
+      {"fix":[60.004,10.001],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0040000,10.0010000]}},
+      {"fix":[60.004,10.003],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0040000,10.0030000]}}
+    ],"walked":[[0,222.39,444.78],[2,0.0,166.772]]},
+    {"name":"out on a branch and back again is that ground once, and then on","lines":[[[60.0,10.0],[60.001,10.0],[60.002,10.0],[60.003,10.0],[60.004,10.0]],[[60.004,10.0],[60.005,10.0],[60.006,10.0],[60.007,10.0],[60.008,10.0]],[[60.004,10.0],[60.004,10.004],[60.004,10.008]]],"length_m":1334.287,"steps":[
+      {"fix":[60.003,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0030000,10.0000000]}},
+      {"fix":[60.004,10.001],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0040000,10.0010000]}},
+      {"fix":[60.004,10.003],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0040000,10.0030000]}},
+      {"fix":[60.004,10.002],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0040000,10.0020000]}},
+      {"fix":[60.004,10.0005],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0040000,10.0005000]}},
+      {"fix":[60.005,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0050000,10.0000000]}},
+      {"fix":[60.006,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0060000,10.0000000]}}
+    ],"walked":[[0,333.585,444.78],[1,0.0,222.39],[2,0.0,166.772]]},
+    {"name":"straight over a crossing of four lines the two at the sides are not walked, whichever way each was drawn","lines":[[[60.002,10.0],[60.003,10.0],[60.004,10.0]],[[60.004,10.0],[60.004,10.006]],[[60.007,10.0],[60.006,10.0],[60.005,10.0],[60.004,10.0]],[[60.004,9.994],[60.004,10.0]]],"length_m":1223.065,"steps":[
+      {"fix":[60.003,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0030000,10.0000000]}},
+      {"fix":[60.0039,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0039000,10.0000000]}},
+      {"fix":[60.004,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0040000,10.0000000]}},
+      {"fix":[60.0041,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0041000,10.0000000]}},
+      {"fix":[60.0043,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0043000,10.0000000]}}
+    ],"walked":[[0,111.195,222.39],[2,300.227,333.585]]},
+    {"name":"a line that is crossed between its ends is not walked by whoever goes over it","lines":[[[60.004,9.996],[60.004,10.004]],[[60.0,10.0],[60.001,10.0],[60.002,10.0],[60.003,10.0],[60.004,10.0],[60.005,10.0],[60.006,10.0],[60.007,10.0],[60.008,10.0]]],"length_m":1334.287,"steps":[
+      {"fix":[60.003,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0030000,10.0000000]}},
+      {"fix":[60.0039,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0039000,10.0000000]}},
+      {"fix":[60.004,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0040000,10.0000000]}},
+      {"fix":[60.0041,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0041000,10.0000000]}},
+      {"fix":[60.005,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0050000,10.0000000]}}
+    ],"walked":[[1,333.585,555.975]]},
+    {"name":"onto a line between its ends the first step along it is not walked: the ways join at their ends alone","lines":[[[60.0,10.0],[60.001,10.0],[60.002,10.0],[60.003,10.0],[60.004,10.0]],[[60.004,9.996],[60.004,10.004]]],"length_m":889.507,"steps":[
+      {"fix":[60.003,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0030000,10.0000000]}},
+      {"fix":[60.004,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0040000,10.0000000]}},
+      {"fix":[60.004,10.001],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0040000,10.0010000]}},
+      {"fix":[60.004,10.003],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0040000,10.0030000]}}
+    ],"walked":[[0,333.585,444.78],[1,277.954,389.136]]},
+    {"name":"a shortcut from one branch to another is not walked, nor is the way round that it saves","lines":[[[60.0,10.0],[60.001,10.0],[60.002,10.0],[60.003,10.0],[60.004,10.0],[60.005,10.0],[60.006,10.0]],[[60.0,10.0],[60.0,10.002],[60.003,10.002],[60.006,10.002]]],"length_m":1445.536,"steps":[
+      {"fix":[60.003,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0030000,10.0000000]}},
+      {"fix":[60.004,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0040000,10.0000000]}},
+      {"fix":[60.004,10.0008],"says":{"off":false,"strayed":false,"returned":false,"away_m":44.473,"nearest":[60.0040000,10.0000000]}},
+      {"fix":[60.004,10.002],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0040000,10.0020000]}},
+      {"fix":[60.005,10.002],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0050000,10.0020000]}}
+    ],"walked":[[0,333.585,444.78],[1,555.975,667.17]]},
+    {"name":"from one line across to another beside it nothing is walked: the metres between their ends count","lines":[[[60.0,10.0],[60.002,10.0]],[[60.0,10.001],[60.002,10.001]]],"length_m":444.78,"steps":[
+      {"fix":[60.001,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0010000,10.0000000]}},
+      {"fix":[60.0005,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0005000,10.0000000]}},
+      {"fix":[60.0005,10.001],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0005000,10.0010000]}},
+      {"fix":[60.001,10.001],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0010000,10.0010000]}}
+    ],"walked":[[0,55.598,111.195],[1,55.598,111.195]]},
+    {"name":"a line shorter than the step from one fix to the next is stepped over, and those it joins are walked","lines":[[[60.0,10.0],[60.001,10.0],[60.002,10.0]],[[60.002,10.0],[60.0022,10.0]],[[60.0022,10.0],[60.004,10.0]]],"length_m":444.78,"steps":[
+      {"fix":[60.001,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0010000,10.0000000]}},
+      {"fix":[60.0017,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0017000,10.0000000]}},
+      {"fix":[60.0025,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0025000,10.0000000]}},
+      {"fix":[60.003,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0030000,10.0000000]}}
+    ],"walked":[[0,111.195,222.39],[2,0.0,88.956]]},
+    {"name":"over the start of a ring its end and its beginning are walked, and not the line that comes to it","lines":[[[59.997,10.0],[60.0,10.0]],[[60.0,10.0],[60.004,10.0],[60.004,10.008],[60.0,10.008],[60.0,10.0]]],"length_m":2112.653,"steps":[
+      {"fix":[60.0,10.002],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0000000,10.0020000]}},
+      {"fix":[60.0,10.001],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0000000,10.0010000]}},
+      {"fix":[60.0005,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0005000,10.0000000]}},
+      {"fix":[60.0015,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0015000,10.0000000]}},
+      {"fix":[60.0025,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0025000,10.0000000]}}
+    ],"walked":[[1,0.0,277.988],[1,1667.872,1779.067]]},
+    {"name":"of two lines over the same ground the one they are on is walked, whole, whichever is the nearer now and then","lines":[[[60.0,10.0],[60.001,10.0],[60.002,10.0],[60.003,10.0],[60.004,10.0],[60.005,10.0],[60.006,10.0]],[[60.006,10.00005],[60.0,10.00005]]],"length_m":1334.341,"steps":[
+      {"fix":[60.001,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0010000,10.0000000]}},
+      {"fix":[60.002,10.00005],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0020000,10.0000500]}},
+      {"fix":[60.003,9.9999],"says":{"off":false,"strayed":false,"returned":false,"away_m":5.559,"nearest":[60.0030000,10.0000000]}},
+      {"fix":[60.004,10.00015],"says":{"off":false,"strayed":false,"returned":false,"away_m":5.559,"nearest":[60.0040000,10.0000500]}},
+      {"fix":[60.005,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0050000,10.0000000]}}
+    ],"walked":[[0,111.195,555.975]]},
+    {"name":"between two loose parts it is so far to the nearer of them, and where the next one begins is its place","lines":[[[60.0,10.0],[60.001,10.0],[60.002,10.0]],[[60.006,10.0],[60.007,10.0],[60.008,10.0],[60.009,10.0]]],"length_m":555.975,"steps":[
+      {"fix":[60.001,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0010000,10.0000000]}},
+      {"fix":[60.002,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0020000,10.0000000]}},
+      {"fix":[60.003,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":111.195,"nearest":[60.0020000,10.0000000]}},
+      {"fix":[60.0035,10.0],"says":{"off":true,"strayed":true,"returned":false,"away_m":166.793,"nearest":[60.0020000,10.0000000]}},
+      {"fix":[60.0045,10.0],"says":{"off":true,"strayed":false,"returned":false,"away_m":166.793,"nearest":[60.0060000,10.0000000]}},
+      {"fix":[60.0055,10.0],"says":{"off":true,"strayed":false,"returned":false,"away_m":55.598,"nearest":[60.0060000,10.0000000]}},
+      {"fix":[60.0065,10.0],"says":{"off":true,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0065000,10.0000000]}},
+      {"fix":[60.0075,10.0],"says":{"off":false,"strayed":false,"returned":true,"away_m":0.0,"nearest":[60.0075000,10.0000000]}}
+    ],"walked":[[0,111.195,222.39],[1,55.598,166.793]]},
+    {"name":"a gap of 20 m between the ends of two lines is walked over, and nothing is walked in it","lines":[[[60.0,10.0],[60.001,10.0],[60.002,10.0]],[[60.00218,10.0],[60.004,10.0]]],"length_m":424.765,"steps":[
+      {"fix":[60.001,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0010000,10.0000000]}},
+      {"fix":[60.0015,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0015000,10.0000000]}},
+      {"fix":[60.00205,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":5.56,"nearest":[60.0020000,10.0000000]}},
+      {"fix":[60.0025,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0025000,10.0000000]}},
+      {"fix":[60.003,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0030000,10.0000000]}}
+    ],"walked":[[0,111.195,222.39],[1,0.0,91.18]]},
+    {"name":"over a gap of 200 m two fixes in a row are by no line, and each is walked where they were by it","lines":[[[60.0,10.0],[60.001,10.0],[60.002,10.0]],[[60.0038,10.0],[60.006,10.0]]],"length_m":467.019,"steps":[
+      {"fix":[60.001,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0010000,10.0000000]}},
+      {"fix":[60.0018,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0018000,10.0000000]}},
+      {"fix":[60.0024,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":44.478,"nearest":[60.0020000,10.0000000]}},
+      {"fix":[60.0028,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":88.956,"nearest":[60.0020000,10.0000000]}},
+      {"fix":[60.0034,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":44.478,"nearest":[60.0038000,10.0000000]}},
+      {"fix":[60.004,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0040000,10.0000000]}},
+      {"fix":[60.005,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0050000,10.0000000]}}
+    ],"walked":[[0,111.195,200.151],[1,22.239,133.434]]},
+    {"name":"one bad position by a junction does not break what is walked over it","lines":[[[60.0,10.0],[60.001,10.0],[60.002,10.0],[60.003,10.0],[60.004,10.0]],[[60.004,10.0],[60.005,10.0],[60.006,10.0],[60.007,10.0],[60.008,10.0]],[[60.004,10.0],[60.004,10.004],[60.004,10.008]]],"length_m":1334.287,"steps":[
+      {"fix":[60.003,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0030000,10.0000000]}},
+      {"fix":[60.005,9.998],"says":{"off":false,"strayed":false,"returned":false,"away_m":111.178,"nearest":[60.0050000,10.0000000]}},
+      {"fix":[60.005,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0050000,10.0000000]}}
+    ],"walked":[[0,333.585,444.78],[1,0.0,111.195]]},
+    {"name":"whoever begins far away is off the route without having left it, and comes to it without having returned","lines":[[[60.0,10.0],[60.001,10.0],[60.002,10.0],[60.003,10.0],[60.004,10.0]],[[60.004,10.0],[60.005,10.0],[60.006,10.0],[60.007,10.0],[60.008,10.0]],[[60.004,10.0],[60.004,10.004],[60.004,10.008]]],"length_m":1334.287,"steps":[
+      {"fix":[60.001,9.99],"says":{"off":true,"strayed":false,"returned":false,"away_m":555.959,"nearest":[60.0010000,10.0000000]}},
+      {"fix":[60.001,9.996],"says":{"off":true,"strayed":false,"returned":false,"away_m":222.383,"nearest":[60.0010000,10.0000000]}},
+      {"fix":[60.001,10.0],"says":{"off":true,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0010000,10.0000000]}},
+      {"fix":[60.002,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0020000,10.0000000]}},
+      {"fix":[60.003,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0030000,10.0000000]}}
+    ],"walked":[[0,111.195,333.585]]},
+    {"name":"a line with no length is not there, and the others keep their numbers","lines":[[[60.0,10.0]],[[60.001,10.001],[60.001,10.001]],[[60.0,10.0],[60.001,10.0],[60.002,10.0],[60.003,10.0],[60.004,10.0]]],"length_m":444.78,"steps":[
+      {"fix":[60.001,10.0008],"says":{"off":false,"strayed":false,"returned":false,"away_m":44.477,"nearest":[60.0010000,10.0000000]}},
+      {"fix":[60.002,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0020000,10.0000000]}},
+      {"fix":[60.003,10.0],"says":{"off":false,"strayed":false,"returned":false,"away_m":0.0,"nearest":[60.0030000,10.0000000]}}
+    ],"walked":[[2,222.39,333.585]]}
+  ]
+}

@@ -1,0 +1,16 @@
+# The first half of the offer's run (R45), after trim.yaml: a walk is started, with no hidden zone. scripts/e2e-trim.sh then feeds a short
+# walk that ends in a drive, and runs trim-offer.yaml.
+appId: no.turlink.app
+---
+- tapOn:
+    id: "map-record"
+- extendedWaitUntil:
+    visible:
+      id: "map-zone-offer"
+    timeout: 15000
+- tapOn:
+    id: "map-zone-offer-skip"
+- extendedWaitUntil:
+    visible:
+      id: "map-numbers"
+    timeout: 20000

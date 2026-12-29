@@ -1,0 +1,10 @@
+# Past a junction, from one line of a route that branches into another: the person is on the route all the way, and what
+# they have walked is pale on both.
+appId: no.turlink.app
+---
+- extendedWaitUntil:
+    visible:
+      id: "map-follow-state"
+      text: "(På ruten|On the route)"
+    timeout: 20000
+- takeScreenshot: branching-route-walked

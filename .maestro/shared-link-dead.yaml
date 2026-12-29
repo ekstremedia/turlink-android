@@ -1,0 +1,20 @@
+# A link that is dead (Phase 10b, R28): withdrawn, or a code that never was. Both show the **same** translated "no longer available",
+# so nothing tells them apart. Not run alone: scripts/e2e-sharing.sh starts the app with the link first (no `launchApp` here).
+appId: no.turlink.app
+---
+- extendedWaitUntil:
+    visible:
+      id: "shared-unavailable"
+    timeout: 30000
+- assertVisible: "Ikke lenger tilgjengelig"
+- assertVisible: "Denne turen er ikke lenger delt, eller lenken har gått ut."
+- assertNotVisible:
+    id: "shared-distance"
+- assertNotVisible: ".*(account|api)\\.error\\..*"
+- tapOn:
+    id: "shared-back"
+# Back on the map (a review the person had open may still be over it, so the dock is not looked for).
+- extendedWaitUntil:
+    visible:
+      id: "map-menu"
+    timeout: 20000

@@ -1,0 +1,142 @@
+package no.turlink.app.routes
+
+import no.turlink.app.trips.Box
+import no.turlink.app.trips.LonLatPoint
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Which routes the map draws and how, and which ones a press means. */
+class RoutePathsTest {
+    private val further = LonLatPoint(10.12, 60.06)
+
+    private fun row(
+        id: String,
+        bounds: Box = Box(10.0, 60.0, 10.2, 60.1),
+        change: (RouteSummary) -> RouteSummary = { it },
+    ) = RouteRow(
+        change(
+            RouteSummary(
+                id = id,
+                outing = false,
+                label = RouteLabel.NAMED,
+                name = id,
+                activity = RouteActivity.WALKING,
+                gradeState = "ungraded",
+                shape = RouteShape.LINE,
+                sections = 1,
+                bounds = bounds,
+                follow = true,
+            ),
+        ),
+        startsInside = false,
+        marker = LonLatPoint(10.1, 60.05),
+        part = 0,
+        drawing = emptyList(),
+        awayM = null,
+    )
+
+    private fun found(
+        named: Boolean,
+        vararg rows: RouteRow,
+    ) = RouteFinderState(rows = rows.toList(), asked = RouteFinderState.Asked(if (named) "sti" else "", listOf(RouteActivity.WALKING)))
+
+    private fun dots(paths: RoutePaths) = paths.dots.map { it.id }
+
+    @Test
+    fun `a path that can be seen has no dot, and one too small to see has`() {
+        val small = row("small", Box(10.0, 60.0, 10.0001, 60.0001))
+        assertEquals(listOf("small"), dots(RoutePaths.of(found(named = false, row("a"), small), near = true, metresPerDp = 10.0)))
+    }
+
+    @Test
+    fun `a place a walker wrote of is on the map while the route's panel is open, a danger as one`() {
+        val there = LonLatPoint(10.1, 60.05)
+
+        fun written(
+            kind: RouteMessage.Kind,
+            at: LonLatPoint?,
+        ) = RouteMessage(kind, "Noe", "2026-12-20", at)
+        val messages =
+            listOf(
+                written(RouteMessage.Kind.DANGER, there),
+                written(RouteMessage.Kind.INFO, null),
+                written(RouteMessage.Kind.OBSTRUCTION, further),
+            )
+        val state = found(named = false).copy(open = OpenRoute(RoutePick.Listed(row("a")), messages = messages))
+        val pins = listOf(RoutePin(there, RoutePin.Kind.DANGER), RoutePin(further, RoutePin.Kind.CAUTION))
+        assertEquals(pins, RoutePaths.of(state, near = true, metresPerDp = 10.0).pins)
+        val favourite = state.copy(open = state.open!!.copy(pick = RoutePick.Unlisted("a", itself = true, favourite = true)))
+        assertEquals("a favourite's too", pins, RoutePaths.of(favourite, near = true, metresPerDp = 10.0).pins)
+        val dismissed = RoutePaths.of(state, near = true, metresPerDp = 10.0, selectedOnly = true)
+        assertEquals("the line alone stays when the panel is closed", emptyList<RoutePin>(), dismissed.pins)
+    }
+
+    @Test
+    fun `the place marked for a report is on the map with its own route alone, and only while the panel is open`() {
+        val open = OpenRoute(RoutePick.Unlisted("a", "A", itself = true), preview = RoutesJson.preview(previewBody(routeBody("a"))))
+        val own = ReportPin(open.preview!!.version, LonLatPoint(10.0, 60.0))
+
+        fun pins(
+            of: OpenRoute?,
+            pin: ReportPin?,
+            selectedOnly: Boolean = false,
+        ) = RoutePaths.of(found(named = false).copy(open = of), true, 10.0, selectedOnly, pin).pins
+        assertEquals(listOf(RoutePin(own.at, RoutePin.Kind.OWN)), pins(open, own))
+        assertEquals(emptyList<RoutePin>(), pins(open, null))
+        assertEquals("another version", emptyList<RoutePin>(), pins(open, own.copy(of = own.of.copy(revision = "old"))))
+        assertEquals("the panel is closed", emptyList<RoutePin>(), pins(open, own, selectedOnly = true))
+        assertEquals("the list is on show", emptyList<RoutePin>(), pins(null, own))
+    }
+
+    @Test
+    fun `an outing along a part of its route has a dot, and one that is all of it has the path`() {
+        val part = row("part") { it.copy(outing = true, routeId = "r1") }
+        val all = row("all") { it.copy(outing = true, routeId = "r2", coversRoute = true) }
+        val paths = RoutePaths.of(found(named = true, part, all), near = true, metresPerDp = 10.0)
+        assertEquals(listOf("part"), dots(paths))
+        assertEquals("the path in front is the route's", setOf("r1", "r2"), paths.front)
+    }
+
+    @Test
+    fun `too far out only what a name search found is on the map`() {
+        assertEquals(emptyList<String>(), dots(RoutePaths.of(found(named = false, row("a")), near = false, metresPerDp = 200.0)))
+        assertEquals(listOf("a"), dots(RoutePaths.of(found(named = true, row("a")), near = false, metresPerDp = 200.0)))
+    }
+
+    private fun ids(vararg hits: PathHit) = PathHits.meant(hits.toList()).map { it.id }
+
+    @Test
+    fun `a press means the nearest and those that share its trail there`() {
+        assertEquals(listOf("a", "b"), ids(PathHit("b", 6.0, "B"), PathHit("a", 4.0, "A"), PathHit("c", 9.0, "C"), PathHit("a", 12.0, "A")))
+        assertEquals(emptyList<String>(), ids(PathHit("a", 17.0, "A")))
+        assertEquals("a dot is small, so it is reached from farther", listOf("d"), ids(PathHit("d", 19.0, dot = true)))
+    }
+
+    @Test
+    fun `on the same ground a named route goes before a path without a name`() {
+        assertEquals(listOf("named", "nameless"), ids(PathHit("nameless", 3.0), PathHit("named", 3.3, "Stien")))
+    }
+
+    @Test
+    fun `the distance is to the line and not to its places`() {
+        val line = listOf(0.0 to 0.0, 100.0 to 0.0)
+        assertEquals(5.0, PathHits.distance(50.0, 5.0, line), 1e-9)
+        assertEquals(5.0, PathHits.distance(103.0, 4.0, line), 1e-9)
+        assertTrue(PathHits.distance(1.0, 1.0, emptyList()).isInfinite())
+    }
+
+    @Test
+    fun `what a favourite opened is drawn alone, with no paths or dots of the public list`() {
+        val small = row("small", Box(10.0, 60.0, 10.0001, 60.0001))
+        val kept = OpenRoute(RoutePick.Unlisted("kept", "Toppturen", itself = true, favourite = true))
+        val paths = RoutePaths.of(found(named = true, small).copy(open = kept), near = true, metresPerDp = 10.0)
+        assertTrue(paths.open)
+        assertNull(paths.tiles)
+        assertFalse(paths.near)
+        assertEquals(emptySet<String>(), paths.front)
+        assertEquals(emptyList<String>(), dots(paths))
+    }
+}

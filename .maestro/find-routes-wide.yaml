@@ -1,0 +1,86 @@
+# The finder on a phone on its side, where it stands beside the map and covers nothing at its foot: it still learns what the map
+# shows when it opens, and lists it without the map being moved. Needs what find-routes.yaml needs, and the phone on its side
+# already: scripts/e2e-routes.sh turns it and turns it back (Maestro's setOrientation does not always turn the emulator).
+appId: no.turlink.app
+---
+- launchApp:
+    clearState: true
+    permissions:
+      location: allow
+- extendedWaitUntil:
+    visible:
+      id: "map-find"
+    timeout: 20000
+# On its side the actions are in the header, over the tools: what follows would pass upright without trying anything.
+- assertVisible:
+    id: "map-layers"
+    below:
+      id: "map-find"
+- tapOn:
+    id: "map-locate"
+- extendedWaitUntil:
+    visible:
+      id: "map-accuracy"
+      text: "±.*"
+    timeout: 30000
+# On its side the phone has no room for the zoom buttons among the tools: they are in the layers panel (D88).
+- assertNotVisible:
+    id: "map-zoom-out"
+- tapOn:
+    id: "map-layers"
+# With the weather and the warnings the panel is longer than a phone on its side is high. The swipe is on the panel itself: one on
+# the map beside it closes it.
+- swipe:
+    from:
+      id: "map-layers-menu"
+    direction: UP
+- extendedWaitUntil:
+    visible:
+      id: "map-layers-zoom-out"
+    timeout: 5000
+- repeat:
+    times: 3
+    commands:
+      - tapOn:
+          id: "map-layers-zoom-out"
+- tapOn:
+    id: "map-layers"
+# The map has come to rest before the finder is opened: nothing moves it after.
+- waitForAnimationToEnd
+- tapOn:
+    id: "map-find"
+# Rows, or that there are none close by. Either way the map was not waited for in vain.
+- extendedWaitUntil:
+    visible:
+      id: "route-(widen|row-.*)"
+    timeout: 20000
+- runFlow:
+    when:
+      visible:
+        id: "route-widen"
+    commands:
+      - tapOn:
+          id: "route-widen"
+- extendedWaitUntil:
+    visible:
+      id: "route-row-.*"
+    timeout: 20000
+# Rows that came after a widening stand over the place the list is at, so it is drawn down to its top.
+- swipe:
+    from:
+      id: "route-results"
+    direction: DOWN
+- waitForAnimationToEnd
+# A route is framed below the header and beside the finder.
+- tapOn:
+    id: "route-row-.*"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "route-preview-title"
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: wide-route-framed
+- back
+- tapOn:
+    id: "map-finder-close"

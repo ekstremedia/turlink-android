@@ -1,0 +1,26 @@
+# Signs in from the map with the account's e-mail and password (the variables USERNAME and PASSWORD: the e-mail is USERNAME@example.test),
+# then goes back to the map. Shared by the sharing flows. The password is a throwaway one the script made for this run.
+appId: no.turlink.app
+---
+- runFlow: open-account.yaml
+- tapOn:
+    id: "account-field-email"
+- inputText: ${USERNAME + '@example.test'}
+- tapOn:
+    id: "account-field-password"
+- inputText: ${PASSWORD}
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "account-submit"
+- tapOn:
+    id: "account-submit"
+# A sign-in lands on the map with the welcome (D41): no profile to wait for, and no Back to press.
+- extendedWaitUntil:
+    visible:
+      id: "map-note-welcome"
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: "map-dock"
+    timeout: 20000

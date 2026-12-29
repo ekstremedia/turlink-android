@@ -1,0 +1,44 @@
+# A link of the site opened the app (Phase 10b, R28). Not run alone: scripts/e2e-sharing.sh starts the app with
+# `adb shell am start -a android.intent.action.VIEW -d <link> -p no.turlink.app` first and this flow looks at what it shows, so there is
+# no `launchApp` here. The trip is read with no account and no token: the cut trip with its numbers and its owner, the GPX only where the
+# share allows it (the script makes the link without), and the way to walk the same trip and to see it in 3D.
+appId: no.turlink.app
+---
+- extendedWaitUntil:
+    visible:
+      id: "shared-page"
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: "shared-distance"
+    timeout: 20000
+- assertVisible:
+    id: "shared-owner"
+- assertVisible:
+    id: "shared-route"
+- assertVisible:
+    id: "shared-ascent"
+- assertVisible:
+    id: "shared-time"
+- assertVisible:
+    id: "shared-walk-same"
+- assertVisible:
+    id: "shared-flyover"
+# The link was made with no GPX: the button is not there, and nothing says why.
+- assertNotVisible:
+    id: "shared-gpx"
+- assertNotVisible: ".*(account|api)\\.error\\..*"
+
+# The 3D flyover opens in its own screen and closes again, back on this page.
+- tapOn:
+    id: "shared-flyover"
+- extendedWaitUntil:
+    visible:
+      id: "flyover-screen"
+    timeout: 20000
+- tapOn:
+    id: "flyover-close"
+- extendedWaitUntil:
+    visible:
+      id: "shared-page"
+    timeout: 20000

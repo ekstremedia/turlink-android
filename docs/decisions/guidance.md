@@ -1,0 +1,29 @@
+# Guidance and recent changes
+
+[All decisions](../decisions.md) · [Mobile features](../mobile-features.md)
+
+## Route guidance and layout
+
+| ID | Decision | Reason and trade-off |
+| --- | --- | --- |
+| <a id="d86"></a>D86 | **Wider search**<br>2026-12-26 | Zoom out around the view centre to show what a wider search covers. Keep the selected line visible when its panel closes. |
+| <a id="d87"></a>D87 | **Tracking zoom**<br>2026-12-26 | Move to street scale when tracking starts, then preserve manual zoom so the walker can see a wider area. |
+| <a id="d88"></a>D88 | **Zoom controls**<br>2026-12-27 | Keep zoom beside Layers and Share with usable touch targets. A hidden zoom control makes one-handed use harder. |
+| <a id="d89"></a>D89 | **Walking and following**<br>2026-12-27 | Keep the route and recorded walk independent in a split bar. Show distance to the route and allow explicit goals. Detours make an inferred destination unreliable. |
+| <a id="d90"></a>D90 | **Combined notification**<br>2026-12-27 | Show one notification with recording controls and route status when both services run. Omit names and locations on the lock screen. |
+| <a id="d91"></a>D91 | **DEX size**<br>2026-12-27 | Reject app methods above 240 DEX registers. A large Compose function crossed the toolchain's 255-register boundary and failed verification on device. |
+| <a id="d92"></a>D92 | **Map spacing**<br>2026-12-27 | Align overlays to shared edges. Let a sheet displace controls and reposition credits so small screens retain readable labels. |
+| <a id="d93"></a>D93 | **Route preview**<br>2026-12-27 | Lead with identifying details and relevant warnings. Put reports and secondary facts within reach while keeping the route visible. |
+| <a id="d94"></a>D94 | **Branching routes**<br>2026-12-27 | Track distance to the nearest actual segment. Never bridge disconnected lines or infer a goal at a fork. |
+| <a id="d95"></a>D95 | **Shared components**<br>2026-12-27 | Use common buttons, fields, dialogs and motion timings. Animate local changes without resizing entire lists over the map. |
+| <a id="d96"></a>D96 | **Nearby trips**<br>2026-12-27 | Filter by visible points within 10 km, then sort by recording date. Distance alone puts old walks ahead of recent ones. |
+
+## Recent changes
+
+| ID | Decision | Reason and trade-off |
+| --- | --- | --- |
+| <a id="d97"></a>D97 | **Weather privacy**<br>2026-12-28 | TurLink receives a rounded map centre even over saved zones. Recheck protection before opening Yr or querying a route start. Restore radar locally and paused to avoid automatic playback. |
+| <a id="d98"></a>D98 | **Unavailable trips**<br>2026-12-28 | Render one local contour illustration for every unavailable link. It needs no trip data or additional request. |
+| <a id="d99"></a>D99 | **Layer selection**<br>2026-12-28 | A single tap toggles the panel. Selecting a base map is a separate action to avoid accidental imagery downloads. |
+| <a id="d100"></a>D100 | **Private walking statistics**<br>2026-12-29 | The maintainer chose server totals so devices agree even with simplified tracks. Use one adjustable chart instead of tiny hourly targets. Load months on demand and keep offline copies outside backups, separate for each account. |
+| <a id="d101"></a>D101 | **Public release notes**<br>2026-12-29 | The maintainer keeps tester notes private. Settings requests published updates on demand without credentials, so guests see current notes without adding startup work or bundling a stale list. |

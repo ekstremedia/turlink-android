@@ -1,0 +1,87 @@
+# The first half of the friends' run (Phase 10b), scripts/e2e-sharing.sh: the owner signs in, opens Friends from the menu, is refused the
+# same way for a name that does not exist and for the account's own name (one lookup, one refusal: the words say nothing of why), and
+# asks the other throwaway account. The script then accepts the request over the API. Needs USERNAME and PASSWORD (the owner's) and
+# OTHER (the other account's username), all made for this run on the local backend; synthetic data only.
+appId: no.turlink.app
+env:
+  USERNAME: ${MAESTRO_USERNAME}
+  PASSWORD: ${MAESTRO_PASSWORD}
+  OTHER: ${MAESTRO_OTHER}
+---
+- launchApp:
+    clearState: true
+- runFlow: steps/open-settings.yaml
+- runFlow: steps/choose-bokmal.yaml
+- pressKey: back
+- runFlow: steps/sign-in.yaml
+
+# The header has the Friends button once an account is signed in.
+- extendedWaitUntil:
+    visible:
+      id: "map-friends"
+    timeout: 20000
+- tapOn:
+    id: "map-friends"
+- extendedWaitUntil:
+    visible:
+      id: "friends-page"
+    timeout: 20000
+- assertVisible:
+    id: "friends-explain"
+- extendedWaitUntil:
+    visible:
+      id: "friends-empty"
+    timeout: 20000
+
+# One refusal: a name nobody has, and one's own name, say the same words.
+- tapOn:
+    id: "friends-add-field"
+- inputText: "ingen_slik_bruker_xyz"
+- hideKeyboard
+- tapOn:
+    id: "friends-add"
+- extendedWaitUntil:
+    visible:
+      id: "friends-error"
+    timeout: 20000
+- assertVisible: "Fant ingen du kan legge til med dette brukernavnet."
+- tapOn:
+    id: "friends-add-field"
+- eraseText: 40
+- inputText: ${USERNAME}
+- hideKeyboard
+- tapOn:
+    id: "friends-add"
+- extendedWaitUntil:
+    visible:
+      id: "friends-error"
+    timeout: 20000
+- assertVisible: "Fant ingen du kan legge til med dette brukernavnet."
+# Never a key of the server's.
+- assertNotVisible: ".*(account|api)\\.error\\..*"
+
+# A real one: the request is sent, and it waits in "Requests you sent".
+- tapOn:
+    id: "friends-add-field"
+- eraseText: 40
+- inputText: ${OTHER}
+# Maestro's typing into this field writes the last character twice on the emulator (`adb shell input text` does not): what stands in
+# the field is looked at, and the extra character is taken off if there is one.
+- runFlow:
+    when:
+      notVisible: ${OTHER}
+    commands:
+      - eraseText: 1
+- hideKeyboard
+- tapOn:
+    id: "friends-add"
+- extendedWaitUntil:
+    visible:
+      id: "friends-notice"
+    timeout: 20000
+- assertVisible:
+    id: "friends-requests-out"
+- assertVisible:
+    id: "friend-cancel-.*"
+- assertNotVisible:
+    id: "friend-block-.*"

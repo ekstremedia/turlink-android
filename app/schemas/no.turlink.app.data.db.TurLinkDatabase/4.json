@@ -1,0 +1,857 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 4,
+    "identityHash": "7cad7be5be982ef18289d877989aee72",
+    "entities": [
+      {
+        "tableName": "trips",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`uuid` TEXT NOT NULL, `owner` TEXT NOT NULL, `startedAtMs` INTEGER NOT NULL, `endedAtMs` INTEGER, `running` INTEGER NOT NULL, `utcOffsetS` INTEGER NOT NULL, `lang` TEXT NOT NULL, `name` TEXT, `nextN` INTEGER NOT NULL, `lastFixMs` INTEGER NOT NULL, `distanceM` REAL NOT NULL, `runMs` INTEGER NOT NULL, `clockFromMs` INTEGER, `pausedAtMs` INTEGER, `pauseReminded` INTEGER NOT NULL, `typedName` TEXT, `lastStepCounter` INTEGER, `stepsTotal` INTEGER NOT NULL, `stepsOutside` INTEGER NOT NULL, `putSent` INTEGER NOT NULL, `created` INTEGER NOT NULL, `nextSeq` INTEGER NOT NULL, `maybeSentTo` INTEGER, `endSent` INTEGER NOT NULL, `pendingDeletes` TEXT NOT NULL, `failed` TEXT, PRIMARY KEY(`uuid`))",
+        "fields": [
+          {
+            "fieldPath": "uuid",
+            "columnName": "uuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "owner",
+            "columnName": "owner",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startedAtMs",
+            "columnName": "startedAtMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endedAtMs",
+            "columnName": "endedAtMs",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "running",
+            "columnName": "running",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "utcOffsetS",
+            "columnName": "utcOffsetS",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lang",
+            "columnName": "lang",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "nextN",
+            "columnName": "nextN",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastFixMs",
+            "columnName": "lastFixMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "distanceM",
+            "columnName": "distanceM",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "runMs",
+            "columnName": "runMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "clockFromMs",
+            "columnName": "clockFromMs",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "pausedAtMs",
+            "columnName": "pausedAtMs",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "pauseReminded",
+            "columnName": "pauseReminded",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "typedName",
+            "columnName": "typedName",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "lastStepCounter",
+            "columnName": "lastStepCounter",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "stepsTotal",
+            "columnName": "stepsTotal",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "stepsOutside",
+            "columnName": "stepsOutside",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "putSent",
+            "columnName": "putSent",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "created",
+            "columnName": "created",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "nextSeq",
+            "columnName": "nextSeq",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "maybeSentTo",
+            "columnName": "maybeSentTo",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "endSent",
+            "columnName": "endSent",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pendingDeletes",
+            "columnName": "pendingDeletes",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "failed",
+            "columnName": "failed",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "uuid"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_trips_owner",
+            "unique": false,
+            "columnNames": [
+              "owner"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_trips_owner` ON `${TABLE_NAME}` (`owner`)"
+          }
+        ]
+      },
+      {
+        "tableName": "fixes",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`tripUuid` TEXT NOT NULL, `n` INTEGER NOT NULL, `hidden` INTEGER NOT NULL, `gap` INTEGER NOT NULL, `t` INTEGER NOT NULL, `lat` REAL NOT NULL, `lon` REAL NOT NULL, `ele` REAL, `hAcc` REAL, `vAcc` REAL, `speed` REAL, `bearing` REAL, `compass` REAL, `pressure` REAL, `steps` INTEGER, `battery` INTEGER, `charging` INTEGER, `batteryTemp` REAL, `netTransport` TEXT, `netMetered` INTEGER, `netRoaming` INTEGER, `netValidated` INTEGER, `netType` TEXT, `netSignalDbm` INTEGER, `detectedActivity` TEXT, `satellites` INTEGER, PRIMARY KEY(`tripUuid`, `n`), FOREIGN KEY(`tripUuid`) REFERENCES `trips`(`uuid`) ON UPDATE CASCADE ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "tripUuid",
+            "columnName": "tripUuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "n",
+            "columnName": "n",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hidden",
+            "columnName": "hidden",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "gap",
+            "columnName": "gap",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fix.t",
+            "columnName": "t",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fix.lat",
+            "columnName": "lat",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fix.lon",
+            "columnName": "lon",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fix.ele",
+            "columnName": "ele",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "fix.hAcc",
+            "columnName": "hAcc",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "fix.vAcc",
+            "columnName": "vAcc",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "fix.speed",
+            "columnName": "speed",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "fix.bearing",
+            "columnName": "bearing",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "fix.compass",
+            "columnName": "compass",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "fix.pressure",
+            "columnName": "pressure",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "fix.steps",
+            "columnName": "steps",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "fix.battery",
+            "columnName": "battery",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "fix.charging",
+            "columnName": "charging",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "fix.batteryTemp",
+            "columnName": "batteryTemp",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "fix.netTransport",
+            "columnName": "netTransport",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "fix.netMetered",
+            "columnName": "netMetered",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "fix.netRoaming",
+            "columnName": "netRoaming",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "fix.netValidated",
+            "columnName": "netValidated",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "fix.netType",
+            "columnName": "netType",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "fix.netSignalDbm",
+            "columnName": "netSignalDbm",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "fix.detectedActivity",
+            "columnName": "detectedActivity",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "fix.satellites",
+            "columnName": "satellites",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "tripUuid",
+            "n"
+          ]
+        },
+        "foreignKeys": [
+          {
+            "table": "trips",
+            "onDelete": "CASCADE",
+            "onUpdate": "CASCADE",
+            "columns": [
+              "tripUuid"
+            ],
+            "referencedColumns": [
+              "uuid"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "upload_queue",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`tripUuid` TEXT NOT NULL, `n` INTEGER NOT NULL, `newSegment` INTEGER NOT NULL, `t` INTEGER NOT NULL, `lat` REAL NOT NULL, `lon` REAL NOT NULL, `ele` REAL, `hAcc` REAL, `vAcc` REAL, `speed` REAL, `bearing` REAL, `compass` REAL, `pressure` REAL, `steps` INTEGER, `battery` INTEGER, `charging` INTEGER, `batteryTemp` REAL, `netTransport` TEXT, `netMetered` INTEGER, `netRoaming` INTEGER, `netValidated` INTEGER, `netType` TEXT, `netSignalDbm` INTEGER, `detectedActivity` TEXT, `satellites` INTEGER, PRIMARY KEY(`tripUuid`, `n`), FOREIGN KEY(`tripUuid`) REFERENCES `trips`(`uuid`) ON UPDATE CASCADE ON DELETE CASCADE )",
+        "fields": [
+          {
+            "fieldPath": "tripUuid",
+            "columnName": "tripUuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "n",
+            "columnName": "n",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "newSegment",
+            "columnName": "newSegment",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fix.t",
+            "columnName": "t",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fix.lat",
+            "columnName": "lat",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fix.lon",
+            "columnName": "lon",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "fix.ele",
+            "columnName": "ele",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "fix.hAcc",
+            "columnName": "hAcc",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "fix.vAcc",
+            "columnName": "vAcc",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "fix.speed",
+            "columnName": "speed",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "fix.bearing",
+            "columnName": "bearing",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "fix.compass",
+            "columnName": "compass",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "fix.pressure",
+            "columnName": "pressure",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "fix.steps",
+            "columnName": "steps",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "fix.battery",
+            "columnName": "battery",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "fix.charging",
+            "columnName": "charging",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "fix.batteryTemp",
+            "columnName": "batteryTemp",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "fix.netTransport",
+            "columnName": "netTransport",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "fix.netMetered",
+            "columnName": "netMetered",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "fix.netRoaming",
+            "columnName": "netRoaming",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "fix.netValidated",
+            "columnName": "netValidated",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "fix.netType",
+            "columnName": "netType",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "fix.netSignalDbm",
+            "columnName": "netSignalDbm",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "fix.detectedActivity",
+            "columnName": "detectedActivity",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "fix.satellites",
+            "columnName": "satellites",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "tripUuid",
+            "n"
+          ]
+        },
+        "foreignKeys": [
+          {
+            "table": "trips",
+            "onDelete": "CASCADE",
+            "onUpdate": "CASCADE",
+            "columns": [
+              "tripUuid"
+            ],
+            "referencedColumns": [
+              "uuid"
+            ]
+          }
+        ]
+      },
+      {
+        "tableName": "zones",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `lat` REAL, `lon` REAL, `radius` REAL, `name` TEXT, `shiftBearing` REAL, `shiftFraction` REAL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lat",
+            "columnName": "lat",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "lon",
+            "columnName": "lon",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "radius",
+            "columnName": "radius",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "shiftBearing",
+            "columnName": "shiftBearing",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "shiftFraction",
+            "columnName": "shiftFraction",
+            "affinity": "REAL"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "discards",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`owner` TEXT NOT NULL, `uuid` TEXT NOT NULL, PRIMARY KEY(`owner`, `uuid`))",
+        "fields": [
+          {
+            "fieldPath": "owner",
+            "columnName": "owner",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "uuid",
+            "columnName": "uuid",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "owner",
+            "uuid"
+          ]
+        }
+      },
+      {
+        "tableName": "owner_meta",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`owner` TEXT NOT NULL, `name` TEXT NOT NULL, `value` TEXT NOT NULL, PRIMARY KEY(`owner`, `name`))",
+        "fields": [
+          {
+            "fieldPath": "owner",
+            "columnName": "owner",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "value",
+            "columnName": "value",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "owner",
+            "name"
+          ]
+        }
+      },
+      {
+        "tableName": "ghosts",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`owner` TEXT NOT NULL, `uuid` TEXT NOT NULL, `name` TEXT, `startedAtMs` INTEGER NOT NULL, `distanceM` REAL, `lines` TEXT NOT NULL, `savedAtMs` INTEGER NOT NULL, PRIMARY KEY(`owner`, `uuid`))",
+        "fields": [
+          {
+            "fieldPath": "owner",
+            "columnName": "owner",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "uuid",
+            "columnName": "uuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "startedAtMs",
+            "columnName": "startedAtMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "distanceM",
+            "columnName": "distanceM",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "lines",
+            "columnName": "lines",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "savedAtMs",
+            "columnName": "savedAtMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "owner",
+            "uuid"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_ghosts_owner_startedAtMs",
+            "unique": false,
+            "columnNames": [
+              "owner",
+              "startedAtMs"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_ghosts_owner_startedAtMs` ON `${TABLE_NAME}` (`owner`, `startedAtMs`)"
+          }
+        ]
+      },
+      {
+        "tableName": "routes",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`owner` TEXT NOT NULL, `uuid` TEXT NOT NULL, `name` TEXT, `startedAtMs` INTEGER NOT NULL, `distanceM` REAL, `ascentM` REAL, `durationS` REAL, `track` TEXT NOT NULL, `followed` INTEGER NOT NULL, `savedAtMs` INTEGER NOT NULL, `utcOffsetS` INTEGER NOT NULL DEFAULT 0, `access` TEXT, PRIMARY KEY(`owner`, `uuid`))",
+        "fields": [
+          {
+            "fieldPath": "owner",
+            "columnName": "owner",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "uuid",
+            "columnName": "uuid",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "startedAtMs",
+            "columnName": "startedAtMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "distanceM",
+            "columnName": "distanceM",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "ascentM",
+            "columnName": "ascentM",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "durationS",
+            "columnName": "durationS",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "track",
+            "columnName": "track",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "followed",
+            "columnName": "followed",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "savedAtMs",
+            "columnName": "savedAtMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "utcOffsetS",
+            "columnName": "utcOffsetS",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "access",
+            "columnName": "access",
+            "affinity": "TEXT"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "owner",
+            "uuid"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_routes_owner_followed",
+            "unique": false,
+            "columnNames": [
+              "owner",
+              "followed"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_routes_owner_followed` ON `${TABLE_NAME}` (`owner`, `followed`)"
+          }
+        ]
+      },
+      {
+        "tableName": "heat_cache",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`owner` TEXT NOT NULL, `key` TEXT NOT NULL, `z` INTEGER NOT NULL, `friends` INTEGER NOT NULL, `west` REAL NOT NULL, `south` REAL NOT NULL, `east` REAL NOT NULL, `north` REAL NOT NULL, `cellM` REAL NOT NULL, `cells` TEXT NOT NULL, `savedAtMs` INTEGER NOT NULL, PRIMARY KEY(`owner`, `key`))",
+        "fields": [
+          {
+            "fieldPath": "owner",
+            "columnName": "owner",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "key",
+            "columnName": "key",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "z",
+            "columnName": "z",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "friends",
+            "columnName": "friends",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "west",
+            "columnName": "west",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "south",
+            "columnName": "south",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "east",
+            "columnName": "east",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "north",
+            "columnName": "north",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cellM",
+            "columnName": "cellM",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cells",
+            "columnName": "cells",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "savedAtMs",
+            "columnName": "savedAtMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "owner",
+            "key"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_heat_cache_owner_savedAtMs",
+            "unique": false,
+            "columnNames": [
+              "owner",
+              "savedAtMs"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_heat_cache_owner_savedAtMs` ON `${TABLE_NAME}` (`owner`, `savedAtMs`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '7cad7be5be982ef18289d877989aee72')"
+    ]
+  }
+}

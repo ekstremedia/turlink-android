@@ -1,0 +1,7 @@
+# Tap Layers (D99), then My tracks to open the person's own list (map-mine, D48).
+appId: no.turlink.app
+---
+- tapOn:
+    id: "map-layers"
+- tapOn:
+    id: "map-mine-open"

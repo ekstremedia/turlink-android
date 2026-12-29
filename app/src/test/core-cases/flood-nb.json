@@ -1,0 +1,242 @@
+[
+  {
+    "EventId": "523912",
+    "Id": "525535",
+    "MasterId": "524327",
+    "Version": 5,
+    "LangKey": 1,
+    "CapStatus": "actual",
+    "MetId": null,
+    "MetName": null,
+    "CountyList": [
+      {
+        "Id": "15",
+        "Name": "Møre og Romsdal",
+        "MunicipalityList": null,
+        "HighestActivityLevel": null
+      },
+      {
+        "Id": "31",
+        "Name": "Østfold",
+        "MunicipalityList": null,
+        "HighestActivityLevel": null
+      }
+    ],
+    "MunicipalityList": [
+      {
+        "Id": "1506",
+        "Name": "Molde",
+        "WarningList": null
+      },
+      {
+        "Id": "1525",
+        "Name": "Stranda",
+        "WarningList": null
+      },
+      {
+        "Id": "1539",
+        "Name": "Rauma",
+        "WarningList": null
+      }
+    ],
+    "MunicipalityCsvString": "1506;1525;1539;",
+    "MunicipalityCsvStringBefore2024": "1506;1525;1539;",
+    "MunicipalityCsvStringBefore2020": null,
+    "ActivityLevel": "2",
+    "ActivityLevelName": null,
+    "DangerType": "1",
+    "DangerTypeName": "Flomfare",
+    "ValidFrom": "2023-08-08T07:00:00",
+    "ValidTo": "2023-08-09T06:59:00",
+    "NextWarningTime": "2023-08-09T11:00:00",
+    "PublishTime": "2023-08-08T18:08:00",
+    "FirstPublishTime": "2023-08-06T12:59:00",
+    "CreatedTime": "2023-08-08T15:16:00",
+    "DangerIncreaseDateTime": "2023-08-07T12:00:00",
+    "DangerDecreaseDateTime": null,
+    "MainText": "Varsel om flomfare, gult nivå for deler av Sør-Norge",
+    "WarningText": "Vannføringen er  tirsdag formiddag på gult nivå i mange bekker og elver. Det ventes regn også tirsdag og onsdag. Dette vil fortsatt gi vannføring på gult nivå i flere elver og bekker i varslingsområdet, og kan  føre til lokale oversvømmelser og erosjonsskader.",
+    "AdviceText": "Hold deg oppdatert om situasjonen. Sikre og flytt verdier bort fra utsatte områder (f. eks. i kjellere, og biler, campingvogner etc langs elver og bekker).  Rens stikkrenner, kummer og andre vannveier for jord og grus, kvist og løv, slik at vannet kan renne uhindret der det vanligvis renner. Hold deg unna elver og bekker med stor vannføring.  Beredskapsmyndigheter skal vurdere fortløpende behov for beredskap og forebyggende tiltak.",
+    "ConsequenceText": "Lokale oversvømmelser og erosjonsskader i bekker og elver.",
+    "LevelMeaningText": "Situasjon som krever oppfølging og kan medføre skader lokalt.",
+    "CauseText": "",
+    "Area": "deler av Sør-Norge",
+    "ExposedHeightType": 0,
+    "ExposedHeightValue": -1,
+    "ExposedHeightValue2": -1,
+    "ExposedClimateType": 0,
+    "CauseList": [
+      {
+        "Id": 1,
+        "Name": "Regn"
+      },
+      {
+        "Id": 2,
+        "Name": "Intens regn (bygenedbør)"
+      }
+    ],
+    "MicroBlogPostList": [],
+    "StationList": [],
+    "ImageUrlList": []
+  },
+  {
+    "EventId": "523911",
+    "Id": "525537",
+    "MasterId": "524326",
+    "Version": 6,
+    "LangKey": 1,
+    "CapStatus": "actual",
+    "MetId": null,
+    "MetName": null,
+    "CountyList": [
+      {
+        "Id": "03",
+        "Name": "Oslo",
+        "MunicipalityList": null,
+        "HighestActivityLevel": null
+      },
+      {
+        "Id": "15",
+        "Name": "Møre og Romsdal",
+        "MunicipalityList": null,
+        "HighestActivityLevel": null
+      }
+    ],
+    "MunicipalityList": [
+      {
+        "Id": "0301",
+        "Name": "Oslo",
+        "WarningList": null
+      },
+      {
+        "Id": "1563",
+        "Name": "Sunndal",
+        "WarningList": null
+      },
+      {
+        "Id": "3301",
+        "Name": "Drammen",
+        "WarningList": null
+      }
+    ],
+    "MunicipalityCsvString": "0301;1563;3301;",
+    "MunicipalityCsvStringBefore2024": "0301;1563;3005;",
+    "MunicipalityCsvStringBefore2020": null,
+    "ActivityLevel": "3",
+    "ActivityLevelName": null,
+    "DangerType": "1",
+    "DangerTypeName": "Flomfare",
+    "ValidFrom": "2023-08-08T07:00:00",
+    "ValidTo": "2023-08-09T06:59:00",
+    "NextWarningTime": "2023-08-09T11:00:00",
+    "PublishTime": "2023-08-08T18:08:00",
+    "FirstPublishTime": "2023-08-06T12:59:00",
+    "CreatedTime": "2023-08-08T17:57:00",
+    "DangerIncreaseDateTime": "2023-08-07T13:00:00",
+    "DangerDecreaseDateTime": "2023-09-10T07:00:00",
+    "MainText": "Varsel om flomfare, oransje nivå for deler av Sør-Norge",
+    "WarningText": "Vannføringen har tirsdag formiddag økt til oransje nivå i mange bekker og elver. Det ventes mye regn også tirsdag og onsdag, opp mot 30-60 mm/48t. Dette vil gi fortsatt vannføring på oransje nivå i flere elver og bekker i varslingsområdet, og vil kunne føre til omfattende oversvømmelser, erosjonsskader og flomskader på utsatte steder. ",
+    "AdviceText": "Hold deg oppdatert om situasjonen. Sikre og flytt verdier bort fra utsatte områder (f. eks. i kjellere, og biler, campingvogner etc langs elver og bekker).  Rens stikkrenner, kummer og andre vannveier for jord og grus, kvist og løv, slik at vannet kan renne uhindret der det vanligvis renner. Hold deg unna elver og bekker med stor vannføring.  Beredskapsmyndigheter må være forberedt på at også bebyggelse og infrastruktur for øvrig kan bli utsatt for alvorlige hendelser.",
+    "ConsequenceText": "Omfattende oversvømmelser, erosjonsskader og flomskader på utsatte steder. Kan føre til stengte veier og bruer.",
+    "LevelMeaningText": "Omfattende oversvømmelser, erosjonsskader og flomskader på utsatte steder. Gjentaksintervallet er mer enn 5 år. Alvorlig situasjon som forekommer sjelden, krever beredskapsmessige forberedelser og kan medføre alvorlige skader.",
+    "CauseText": "",
+    "Area": "deler av Sør-Norge",
+    "ExposedHeightType": 0,
+    "ExposedHeightValue": -1,
+    "ExposedHeightValue2": -1,
+    "ExposedClimateType": 0,
+    "CauseList": [
+      {
+        "Id": 1,
+        "Name": "Regn"
+      },
+      {
+        "Id": 2,
+        "Name": "Intens regn (bygenedbør)"
+      }
+    ],
+    "MicroBlogPostList": [],
+    "StationList": [],
+    "ImageUrlList": []
+  },
+  {
+    "EventId": "524320",
+    "Id": "525543",
+    "MasterId": "524325",
+    "Version": 8,
+    "LangKey": 1,
+    "CapStatus": "actual",
+    "MetId": null,
+    "MetName": null,
+    "CountyList": [
+      {
+        "Id": "33",
+        "Name": "Buskerud",
+        "MunicipalityList": null,
+        "HighestActivityLevel": null
+      },
+      {
+        "Id": "32",
+        "Name": "Akershus",
+        "MunicipalityList": null,
+        "HighestActivityLevel": null
+      }
+    ],
+    "MunicipalityList": [
+      {
+        "Id": "3305",
+        "Name": "Ringerike",
+        "WarningList": null
+      },
+      {
+        "Id": "3232",
+        "Name": "Nittedal",
+        "WarningList": null
+      },
+      {
+        "Id": "3230",
+        "Name": "Gjerdrum",
+        "WarningList": null
+      }
+    ],
+    "MunicipalityCsvString": "3305;3232;3230;",
+    "MunicipalityCsvStringBefore2024": "3007;3031;3032;",
+    "MunicipalityCsvStringBefore2020": null,
+    "ActivityLevel": "4",
+    "ActivityLevelName": null,
+    "DangerType": "1",
+    "DangerTypeName": "Flomfare",
+    "ValidFrom": "2023-08-08T07:00:00",
+    "ValidTo": "2023-08-09T06:59:00",
+    "NextWarningTime": "2023-08-09T11:00:00",
+    "PublishTime": "2023-08-08T19:45:00",
+    "FirstPublishTime": "2023-08-06T12:59:00",
+    "CreatedTime": "2023-08-08T19:45:00",
+    "DangerIncreaseDateTime": "2023-08-07T12:00:00",
+    "DangerDecreaseDateTime": "2023-09-10T07:00:00",
+    "MainText": "Varsel om flomfare, rødt nivå for Deler av Sør-Norge",
+    "WarningText": "Vannføringen har økt til røde nivåer i flere elver tirsdag ettermiddag. Drammensvassdraget er spesielt utsatt og har sterkt stigende vannføring, også i større elver. Det ventes fortsatt mye regn i løpet av tirsdag og onsdag, opp mot 50-100 mm/48t. Kraftige byger kan gi vannføring på rødt nivå i flere elver og bekker i løpet av tirsdag og onsdag. Dette vil føre til omfattende oversvømmelser, erosjonsskader og flomskader på utsatte steder.\n",
+    "AdviceText": "Hold deg oppdatert om situasjonen. Sikre og flytt verdier bort fra utsatte områder (f. eks. i kjellere, og biler, campingvogner etc langs elver og bekker).  Rens stikkrenner, kummer og andre vannveier for jord og grus, kvist og løv, slik at vannet kan renne uhindret der det vanligvis renner. Hold deg unna elver og bekker med stor vannføring.  Beredskapsmyndigheter må være forberedt på at også bebyggelse og infrastruktur for øvrig kan bli utsatt for alvorlige hendelser.",
+    "ConsequenceText": "Oversvømmelser og erosjonsskader i bekker og elver.  Omfattende oversvømmelser, erosjonsskader og flomskader på bebyggelse og infrastruktur. Vil føre til stengte veier og bruer.",
+    "LevelMeaningText": "Omfattende oversvømmelser, erosjonsskader og flomskader på bebyggelse og infrastruktur. Gjentaksintervallet er som regel mer enn 50 år.\nEkstrem situasjon som forekommer svært sjelden, krever tett oppfølging og kan medføre store skader.",
+    "CauseText": "",
+    "Area": "Deler av Sør-Norge",
+    "ExposedHeightType": 0,
+    "ExposedHeightValue": -1,
+    "ExposedHeightValue2": -1,
+    "ExposedClimateType": 0,
+    "CauseList": [
+      {
+        "Id": 1,
+        "Name": "Regn"
+      },
+      {
+        "Id": 2,
+        "Name": "Intens regn (bygenedbør)"
+      }
+    ],
+    "MicroBlogPostList": [],
+    "StationList": [],
+    "ImageUrlList": []
+  }
+]

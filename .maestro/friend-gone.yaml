@@ -1,0 +1,25 @@
+# After the owner withdrew the share (Phase 10b), scripts/e2e-sharing.sh: the friend, still signed in, opens the finder again and the trip
+# is not there any more: no "Shared with me" group, and the trip's name is nowhere. Needs NAME (the trip's name).
+appId: no.turlink.app
+env:
+  NAME: ${MAESTRO_NAME}
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "map-dock"
+    timeout: 20000
+- tapOn:
+    id: "map-find"
+- assertVisible:
+    id: "map-finder"
+- tapOn:
+    id: "route-tab-mine"
+# The finder reads the server's list when it opens: wait for the answer that nobody shares anything, which says so.
+- extendedWaitUntil:
+    visible:
+      id: "map-finder-none-shared"
+    timeout: 30000
+- assertNotVisible:
+    id: "map-finder-shared"
+- assertNotVisible: ${NAME}

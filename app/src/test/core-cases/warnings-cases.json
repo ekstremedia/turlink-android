@@ -1,0 +1,274 @@
+{
+    "about": "Cases for the pure rules of the danger warnings (`resources/js/warnings/applies.ts` and `model.ts`, R52), read by `tests/unit/warnings-cases.test.ts`. The Android app keeps a copy (its `scripts/sync-core-cases.sh`) and is held to the same ones.",
+    "how": [
+        "A string that begins with @ stands for a value under `named`, which may hold more of them: `@areas.west` is `named.areas.west`.",
+        "Every group is a list of cases for the function of its name. `now` is the device's clock; all times are ISO 8601 in UTC, and the days are Norway's (Europe/Oslo). The answers, areas and warnings are made up.",
+        "`answer` is a server's answer as it came. `shown` is what the client holds of each source (`Shown` in `warnings/client.ts`); `weather` is null where the site has no MET warnings. A field an object does not have is absent.",
+        "parseList, warnedAt and warnedAlong: each source named in `expect` is what the function gives for it, whole; null for parseList is an answer that is refused.",
+        "parseShapes: `read` is the answer as it is, `refused` is null. warningOn: whether one is found. warningsOn and laterWarnings: `expect` is the ids, in order. coversDay, endingOn and tellsNone: one `expect` for each of `dates`.",
+        "weatherTitle, eventName and weatherPeriod give Bokmål's words. In weatherPeriod a time is written as characters 6 to 16 of its text in the case (`MM-DDTHH:MM`), with `d` before it where it is written with its date.",
+        "The geometry's long line and long ring are in `tests/unit/warnings-along.test.ts` alone."
+    ],
+    "named": {
+        "areas": {
+            "west": {"type": "MultiPolygon", "coordinates": [[[[10, 60], [11, 60], [11, 61], [10, 61], [10, 60]]]]},
+            "east": {"type": "MultiPolygon", "coordinates": [[[[12, 60], [13, 60], [13, 61], [12, 61], [12, 60]]]]},
+            "far": {"type": "MultiPolygon", "coordinates": [[[[20, 60], [21, 60], [21, 61], [20, 61], [20, 60]]]]},
+            "holed": {"type": "MultiPolygon", "coordinates": [[[[10, 60], [11, 60], [11, 61], [10, 61], [10, 60]], [[10.25, 60.25], [10.75, 60.25], [10.75, 60.75], [10.25, 60.75], [10.25, 60.25]]]]},
+            "smallHole": {"type": "MultiPolygon", "coordinates": [[[[10, 60], [11, 60], [11, 61], [10, 61], [10, 60]], [[10.4, 60.4], [10.6, 60.4], [10.6, 60.6], [10.4, 60.6], [10.4, 60.4]]]]},
+            "twoSquares": {"type": "MultiPolygon", "coordinates": [[[[10, 60], [11, 60], [11, 61], [10, 61], [10, 60]]], [[[14, 60], [15, 60], [15, 61], [14, 61], [14, 60]]]]}
+        },
+        "shapes": {
+            "regions": {"type": "FeatureCollection", "features": [{"type": "Feature", "id": 3003, "properties": {"name": "Nordenskiöld Land", "type": "A"}, "geometry": "@areas.west"}, {"type": "Feature", "id": 3028, "properties": {"name": "Jotunheimen", "type": "A"}, "geometry": "@areas.east"}]},
+            "holedRegion": {"type": "FeatureCollection", "features": [{"type": "Feature", "id": 3001, "properties": {"name": "Holed", "type": "A"}, "geometry": "@areas.smallHole"}]},
+            "oneWest": {"type": "FeatureCollection", "features": [{"type": "Feature", "id": 1, "geometry": "@areas.west"}]},
+            "sevenWestEightFar": {"type": "FeatureCollection", "features": [{"type": "Feature", "id": 7, "geometry": "@areas.west"}, {"type": "Feature", "id": 8, "geometry": "@areas.far"}]},
+            "metWest": {"type": "FeatureCollection", "features": [{"type": "Feature", "id": "a", "geometry": "@areas.west"}]}
+        },
+        "days": {
+            "two": [
+                {"date": "2026-12-24", "from": "2026-12-23T23:00:00.000Z", "to": "2026-12-24T22:59:59.000Z", "levels": {"3003": 3, "3028": 2}},
+                {"date": "2026-12-25", "from": "2026-12-24T23:00:00.000Z", "to": "2026-12-25T22:59:59.000Z", "levels": {"3003": 2}}
+            ],
+            "three": [
+                {"date": "2026-12-24", "from": "2026-12-24T00:00:00.000Z", "to": "2026-12-24T22:59:59.000Z", "levels": {"3003": 1, "3028": 0}},
+                {"date": "2026-12-25", "from": "2026-12-25T00:00:00.000Z", "to": "2026-12-25T22:59:59.000Z", "levels": {"3003": 2, "3028": 0}},
+                {"date": "2026-12-26", "from": "2026-12-26T00:00:00.000Z", "to": "2026-12-26T22:59:59.000Z", "levels": {"3003": 0, "3028": 0}}
+            ]
+        },
+        "warnings": {
+            "one": {"id": 1, "level": 3, "from": "2026-12-24T06:00:00.000Z", "to": "2026-12-25T05:59:00.000Z", "area": "Deler av Østlandet"},
+            "oneYellow": {"id": 1, "level": 2, "from": "2026-12-24T06:00:00.000Z", "to": "2026-12-25T05:59:00.000Z", "area": "Deler av Østlandet"},
+            "two": {"id": 2, "level": 2, "from": "2026-12-24T06:00:00.000Z", "to": "2026-12-25T05:59:00.000Z", "area": "Deler av Østlandet"},
+            "three": {"id": 3, "level": 4, "from": "2026-12-24T06:00:00.000Z", "to": "2026-12-25T05:59:00.000Z", "area": "Deler av Østlandet"},
+            "seven": {"id": 7, "level": 2, "from": "2026-12-24T06:00:00.000Z", "to": "2026-12-25T05:59:00.000Z", "area": "Deler av Østlandet"},
+            "sevenHere": {"id": 7, "level": 3, "from": "2026-12-24T06:00:00.000Z", "to": "2026-12-25T05:59:00.000Z", "area": "Here"},
+            "eight": {"id": 8, "level": 2, "from": "2026-12-24T06:00:00.000Z", "to": "2026-12-25T05:59:00.000Z", "area": "Deler av Østlandet"},
+            "eightAway": {"id": 8, "level": 4, "from": "2026-12-24T06:00:00.000Z", "to": "2026-12-25T05:59:00.000Z", "area": "Away"},
+            "nine": {"id": 9, "level": 2, "from": "2026-12-24T06:00:00.000Z", "to": "2026-12-25T05:59:00.000Z", "area": "Somewhere"},
+            "ranOut": {"id": 9, "level": 2, "from": "2026-12-23T06:00:00.000Z", "to": "2026-12-24T05:59:00.000Z", "area": "Deler av Østlandet"},
+            "fire": {"id": "a", "event": "forestFire", "level": 2, "from": "2026-12-24T06:00:00.000Z", "to": "2026-12-24T18:00:00.000Z", "area": "Deler av Østlandet", "area_en": "Parts of Østlandet"},
+            "orangeFire": {"id": "b", "event": "forestFire", "level": 3, "from": "2026-12-24T06:00:00.000Z", "to": "2026-12-24T18:00:00.000Z", "area": "Deler av Østlandet", "area_en": "Parts of Østlandet"},
+            "noEnd": {"id": "b", "event": "ice", "level": 2, "area": ""},
+            "saturday": {"id": "a", "event": "forestFire", "level": 2, "from": "2026-12-26T06:00:00Z", "to": "2026-12-26T18:00:00Z", "area": "Deler av Østlandet", "area_en": "Parts of Østlandet"},
+            "twoDays": {"id": "a", "event": "forestFire", "level": 2, "from": "2026-12-25T06:00:00Z", "to": "2026-12-26T18:00:00Z", "area": "Deler av Østlandet", "area_en": "Parts of Østlandet"},
+            "nextWeek": {"id": "z", "event": "forestFire", "level": 2, "from": "2026-12-28T06:00:00Z", "to": "2026-12-29T06:00:00Z", "area": "Deler av Østlandet", "area_en": "Parts of Østlandet"},
+            "nve": {"RegionId": 3003, "RegionName": "Nordenskiöld Land", "DangerLevel": "3", "ValidFrom": "2026-12-23T23:00:00.000Z", "ValidTo": "2026-12-24T22:59:59.000Z"}
+        },
+        "sources": {
+            "plain": {"avalanche": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "shapes": "aaa"}, "flood": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z"}, "landslide": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z"}},
+            "hazards": {"avalanche": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "shapes": "aaa"}, "flood": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "shapes": "f10d"}, "landslide": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "shapes": "511de"}},
+            "withMet": {"avalanche": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "shapes": "aaa"}, "flood": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z"}, "landslide": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z"}, "weather": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "shapes": "e7"}},
+            "metDown": {"avalanche": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "shapes": "aaa"}, "flood": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z"}, "landslide": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z"}, "weather": {"state": "unavailable"}},
+            "unknownExtra": {"avalanche": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "shapes": "aaa"}, "flood": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z"}, "landslide": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z"}, "volcano": {"state": "ok"}}
+        },
+        "read": {
+            "avalanche": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "shapes": "aaa", "days": "@days.two"},
+            "none": {"state": "unavailable", "warnings": []},
+            "landslideTwo": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "shapes": "511de", "warnings": ["@warnings.two"]}
+        },
+        "shown": {
+            "avalanche": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "days": "@days.two", "shapes": "@shapes.regions", "areas": true, "pending": false},
+            "avalancheDown": {"state": "unavailable", "fetched": "2026-12-24T12:00:00.000Z", "days": "@days.two","shapes": "@shapes.regions", "areas": true, "pending": false},
+            "quiet": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "warnings": [], "shapes": null, "areas": true, "pending": false},
+            "down": {"state": "unavailable", "fetched": "2026-12-24T12:00:00.000Z", "warnings": [], "shapes": null, "areas": true, "pending": false},
+            "all": {"avalanche": "@shown.avalanche", "flood": "@shown.quiet", "landslide": "@shown.quiet", "weather": null}
+        },
+        "lines": {
+            "bothRegions": [[[9.5, 60.5], [13.5, 60.5]]],
+            "westOnly": [[[10.2, 60.5], [10.4, 60.5]]],
+            "throughWest": [[[9.5, 60.5], [11.5, 60.5]]]
+        }
+    },
+    "parseList": [
+        {"name": "each day has its own levels", "answer": {"sources": "@sources.plain", "flood": [], "landslide": [], "avalanche": "@days.two"}, "expect": {"avalanche": "@read.avalanche"}},
+        {"name": "a source the answer says nothing readable of is not available", "answer": {"sources": {"avalanche": {"state": "unavailable"}}}, "expect": {"avalanche": {"state": "unavailable", "days": []}, "flood": "@read.none", "landslide": "@read.none", "weather": null}},
+        {"name": "null is no list", "answer": null, "expect": null},
+        {"name": "an empty object is no list", "answer": {}, "expect": null},
+        {"name": "no source to read is no list", "answer": {"sources": {}}, "expect": null},
+        {"name": "an ok source without its days is no list when it is all there is", "answer": {"sources": {"avalanche": {"state": "ok"}}}, "expect": null},
+        {"name": "a string is no list", "answer": "ok", "expect": null},
+        {"name": "a hazard with its warning and its shapes", "answer": {"sources": "@sources.hazards", "flood": ["@warnings.one"], "landslide": ["@warnings.two"], "avalanche": "@days.two"}, "expect": {"flood": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "shapes": "f10d", "warnings": ["@warnings.one"]}}},
+        {"name": "a warning of level 1 makes the hazard's list unreadable, and no other", "answer": {"sources": "@sources.hazards", "flood": ["@warnings.oneYellow", {"id": 3, "level": 1, "from": "2026-12-24T06:00:00.000Z", "to": "2026-12-25T05:59:00.000Z", "area": "Deler av Østlandet"}], "landslide": ["@warnings.two"], "avalanche": "@days.two"}, "expect": {"flood": "@read.none", "landslide": "@read.landslideTwo", "avalanche": "@read.avalanche"}},
+        {"name": "a warning of level 5 makes the hazard's list unreadable", "answer": {"sources": "@sources.hazards", "flood": ["@warnings.oneYellow", {"id": 3, "level": 5, "from": "2026-12-24T06:00:00.000Z", "to": "2026-12-25T05:59:00.000Z", "area": "Deler av Østlandet"}], "landslide": ["@warnings.two"], "avalanche": "@days.two"}, "expect": {"flood": "@read.none", "landslide": "@read.landslideTwo", "avalanche": "@read.avalanche"}},
+        {"name": "a warning whose id is no number makes the hazard's list unreadable", "answer": {"sources": "@sources.hazards", "flood": ["@warnings.oneYellow", {"id": "x", "level": 2, "from": "2026-12-24T06:00:00.000Z", "to": "2026-12-25T05:59:00.000Z", "area": "Deler av Østlandet"}], "landslide": ["@warnings.two"], "avalanche": "@days.two"}, "expect": {"flood": "@read.none", "landslide": "@read.landslideTwo", "avalanche": "@read.avalanche"}},
+        {"name": "a warning whose end is no time makes the hazard's list unreadable", "answer": {"sources": "@sources.hazards", "flood": ["@warnings.oneYellow", {"id": 3, "level": 2, "from": "2026-12-24T06:00:00.000Z", "to": "soon", "area": "Deler av Østlandet"}], "landslide": ["@warnings.two"], "avalanche": "@days.two"}, "expect": {"flood": "@read.none", "landslide": "@read.landslideTwo", "avalanche": "@read.avalanche"}},
+        {"name": "an ok hazard with no list is not available, never no warnings", "answer": {"sources": "@sources.hazards", "landslide": ["@warnings.two"], "avalanche": "@days.two"}, "expect": {"flood": "@read.none"}},
+        {"name": "MET's warnings keep every event and colour, known here or not", "answer": {"sources": "@sources.withMet", "flood": [], "landslide": [], "avalanche": "@days.two", "weather": [{"id": "a", "event": "volcanicAsh", "level": 9, "from": "2026-12-24T06:00:00.000Z", "to": "2026-12-24T18:00:00.000Z", "area": "Deler av Østlandet", "area_en": "Parts of Østlandet"}, {"id": "b", "level": 0, "area": ""}, {"id": "c", "event": "forestFire", "level": 4, "from": "2026-12-24T06:00:00.000Z", "to": "2026-12-24T18:00:00.000Z", "area": "Deler av Østlandet", "area_en": "Parts of Østlandet"}]}, "expect": {"weather": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "shapes": "e7", "warnings": [{"id": "a", "event": "volcanicAsh", "level": 0, "from": "2026-12-24T06:00:00.000Z", "to": "2026-12-24T18:00:00.000Z", "area": "Deler av Østlandet", "area_en": "Parts of Østlandet"}, {"id": "b", "event": "", "level": 0, "area": ""}, {"id": "c", "event": "forestFire", "level": 4, "from": "2026-12-24T06:00:00.000Z", "to": "2026-12-24T18:00:00.000Z", "area": "Deler av Østlandet", "area_en": "Parts of Østlandet"}]}}},
+        {"name": "a weather warning with a number for its id makes MET's not available, never empty", "answer": {"sources": "@sources.withMet", "flood": [], "landslide": [], "avalanche": "@days.two", "weather": ["@warnings.fire", {"id": 7, "event": "forestFire", "level": 2, "from": "2026-12-24T06:00:00.000Z", "to": "2026-12-24T18:00:00.000Z", "area": "Deler av Østlandet", "area_en": "Parts of Østlandet"}]}, "expect": {"weather": "@read.none", "avalanche": "@read.avalanche"}},
+        {"name": "a weather warning with an empty id makes MET's not available", "answer": {"sources": "@sources.withMet", "flood": [], "landslide": [], "avalanche": "@days.two", "weather": ["@warnings.fire", {"id": "", "event": "forestFire", "level": 2, "from": "2026-12-24T06:00:00.000Z", "to": "2026-12-24T18:00:00.000Z", "area": "Deler av Østlandet", "area_en": "Parts of Østlandet"}]}, "expect": {"weather": "@read.none", "avalanche": "@read.avalanche"}},
+        {"name": "a weather warning whose end is no time makes MET's not available", "answer": {"sources": "@sources.withMet", "flood": [], "landslide": [], "avalanche": "@days.two", "weather": ["@warnings.fire", {"id": "b", "event": "forestFire", "level": 2, "from": "2026-12-24T06:00:00.000Z", "to": "soon", "area": "Deler av Østlandet", "area_en": "Parts of Østlandet"}]}, "expect": {"weather": "@read.none", "avalanche": "@read.avalanche"}},
+        {"name": "a weather warning whose beginning is no time makes MET's not available", "answer": {"sources": "@sources.withMet", "flood": [], "landslide": [], "avalanche": "@days.two", "weather": ["@warnings.fire", {"id": "b", "event": "forestFire", "level": 2, "from": "then", "to": "2026-12-24T18:00:00.000Z", "area": "Deler av Østlandet", "area_en": "Parts of Østlandet"}]}, "expect": {"weather": "@read.none", "avalanche": "@read.avalanche"}},
+        {"name": "MET's source says it is not available", "answer": {"sources": "@sources.metDown", "flood": [], "landslide": [], "avalanche": "@days.two", "weather": []}, "expect": {"weather": "@read.none"}},
+        {"name": "an answer that does not name MET says nothing of it", "answer": {"sources": "@sources.plain", "flood": [], "landslide": [], "avalanche": "@days.two"}, "expect": {"weather": null}},
+        {"name": "a source nobody here knows is passed over", "answer": {"sources": "@sources.unknownExtra", "flood": [], "landslide": [], "avalanche": "@days.two"}, "expect": {"weather": null}}
+    ],
+    "levelsOn": [
+        {"name": "the first day's own levels", "days": "@days.two", "date": "2026-12-24", "now": "2026-12-24T12:00:00.000Z", "expect": {"3003": 3, "3028": 2}},
+        {"name": "the second day's own levels", "days": "@days.two", "date": "2026-12-25", "now": "2026-12-24T12:00:00.000Z", "expect": {"3003": 2}},
+        {"name": "a day that is missing is unknown, never not warned", "days": "@days.two", "date": "2026-12-26", "now": "2026-12-24T12:00:00.000Z", "expect": null},
+        {"name": "a day holds up to its end", "days": "@days.two", "date": "2026-12-24", "now": "2026-12-24T22:59:59.000Z", "expect": {"3003": 3, "3028": 2}},
+        {"name": "a day that has run out is dropped", "days": "@days.two", "date": "2026-12-24", "now": "2026-12-24T23:00:00.000Z", "expect": null}
+    ],
+    "dayDate": [
+        {"name": "Norway's date, half an hour past its midnight", "ahead": 0, "now": "2026-12-24T23:30:00Z", "expect": "2026-12-25"},
+        {"name": "the night the clocks go forward is one day, not 24 hours", "ahead": 1, "now": "2027-03-27T23:30:00Z", "expect": "2027-03-29"},
+        {"name": "over a new year", "ahead": 2, "now": "2026-12-31T12:00:00Z", "expect": "2027-01-02"}
+    ],
+    "coversDay": [
+        {"name": "07:00 to 06:59 is a warning of the next day too", "warning": "@warnings.oneYellow", "now": "2026-12-24T12:00:00.000Z", "dates": ["2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26"], "expect": [false, true, true, false]},
+        {"name": "one that has run out has no day", "warning": "@warnings.oneYellow", "now": "2026-12-25T06:00:00Z", "dates": ["2026-12-24"], "expect": [false]},
+        {"name": "every day it holds on for any part", "warning": {"from": "2026-12-24T06:00:00Z", "to": "2026-12-26T05:59:00Z"}, "now": "2026-12-24T12:00:00.000Z", "dates": ["2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26"], "expect": [false, true, true, true]},
+        {"name": "a weather warning from its beginning to its end", "warning": "@warnings.saturday", "now": "2026-12-24T12:00:00.000Z", "dates": ["2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27"], "expect": [false, false, true, false]},
+        {"name": "where MET names neither beginning nor end it holds", "warning": "@warnings.noEnd", "now": "2026-12-24T12:00:00.000Z", "dates": ["2026-12-24", "2026-12-25", "2026-12-26", "2026-12-27"], "expect": [true, true, true, true]},
+        {"name": "a weather warning that has run out", "warning": "@warnings.saturday", "now": "2026-12-26T19:00:00Z", "dates": ["2026-12-26"], "expect": [false]},
+        {"name": "one that lapses counts no date after that", "warning": {"id": "b", "event": "ice", "level": 2, "area": "", "lapses": "2026-12-26"}, "now": "2026-12-24T12:00:00.000Z", "dates": ["2026-12-26", "2026-12-27"], "expect": [true, false]}
+    ],
+    "endingOn": [
+        {"name": "a warning from the day before ends on its last day", "warning": "@warnings.oneYellow", "dates": ["2026-12-23", "2026-12-24", "2026-12-25", "2026-12-26"], "expect": [null, null, "2026-12-25T05:59:00.000Z", null]}
+    ],
+    "warningsOn": [
+        {"name": "the most serious first, then by id", "warnings": [{"id": 5, "level": 2, "from": "2026-12-24T06:00:00.000Z", "to": "2026-12-25T05:59:00.000Z", "area": "Deler av Østlandet"}, {"id": 6, "level": 4, "from": "2026-12-24T06:00:00.000Z", "to": "2026-12-25T05:59:00.000Z", "area": "Deler av Østlandet"}, {"id": 4, "level": 2, "from": "2026-12-24T06:00:00.000Z", "to": "2026-12-25T05:59:00.000Z", "area": "Deler av Østlandet"}], "date": "2026-12-24", "now": "2026-12-24T12:00:00.000Z", "expect": [6, 4, 5]},
+        {"name": "a colour nobody here knows comes last", "warnings": [{"id": "a", "event": "forestFire", "level": 0, "from": "2026-12-24T06:00:00.000Z", "to": "2026-12-24T18:00:00.000Z", "area": "Deler av Østlandet", "area_en": "Parts of Østlandet"}, "@warnings.orangeFire", {"id": "c", "event": "forestFire", "level": 2, "from": "2026-12-24T06:00:00.000Z", "to": "2026-12-24T18:00:00.000Z", "area": "Deler av Østlandet", "area_en": "Parts of Østlandet"}], "date": "2026-12-24", "now": "2026-12-24T12:00:00.000Z", "expect": ["b", "c", "a"]}
+    ],
+    "laterWarnings": [
+        {"name": "one that begins after the third day is listed apart", "warnings": ["@warnings.saturday", "@warnings.noEnd", "@warnings.nextWeek"], "now": "2026-12-24T12:00:00.000Z", "expect": ["z"]}
+    ],
+    "tellsNone": [
+        {"name": "a current list tells up to two days after it was read", "source": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z"}, "dates": ["2026-12-24", "2026-12-26", "2026-12-27"], "expect": [true, true, false]},
+        {"name": "counted from Norway's date of the reading", "source": {"state": "ok", "fetched": "2026-12-24T23:30:00Z"}, "dates": ["2026-12-27"], "expect": [true]},
+        {"name": "an old list tells nothing of that", "source": {"state": "old", "fetched": "2026-12-24T12:00:00.000Z"}, "dates": ["2026-12-24"], "expect": [false]},
+        {"name": "nor does one that is not available", "source": {"state": "unavailable"}, "dates": ["2026-12-24"], "expect": [false]},
+        {"name": "nor one that does not say when it was read", "source": {"state": "ok"}, "dates": ["2026-12-24"], "expect": [false]}
+    ],
+    "running": [
+        {"name": "a current list calls off what is over, so one with no end holds", "warnings": ["@warnings.noEnd"], "list": {"fetched": "2026-12-24T12:00:00.000Z"}, "doubtful": false, "now": "2027-01-30T12:00:00Z", "expect": ["@warnings.noEnd"]},
+        {"name": "in a list that is not current it lapses on the third date from the reading", "warnings": ["@warnings.noEnd"], "list": {"fetched": "2026-12-24T12:00:00.000Z"}, "doubtful": true, "now": "2026-12-26T22:00:00Z", "expect": [{"id": "b", "event": "ice", "level": 2, "area": "", "lapses": "2026-12-26"}]},
+        {"name": "and is gone once Norway has the next date", "warnings": ["@warnings.noEnd"], "list": {"fetched": "2026-12-24T12:00:00.000Z"}, "doubtful": true, "now": "2026-12-26T23:00:00Z", "expect": []},
+        {"name": "a doubtful list that does not say when it was read keeps none", "warnings": ["@warnings.noEnd"], "list": {}, "doubtful": true, "now": "2026-12-24T12:00:00.000Z", "expect": []},
+        {"name": "one with an end is told by its end, whatever the list", "warnings": [{"id": "a", "event": "forestFire", "level": 2, "from": "2026-12-24T06:00:00.000Z", "to": "2027-01-02T12:00:00Z", "area": "Deler av Østlandet", "area_en": "Parts of Østlandet"}], "list": {"fetched": "2026-12-24T12:00:00.000Z"}, "doubtful": true, "now": "2026-12-30T12:00:00Z", "expect": [{"id": "a", "event": "forestFire", "level": 2, "from": "2026-12-24T06:00:00.000Z", "to": "2027-01-02T12:00:00Z", "area": "Deler av Østlandet", "area_en": "Parts of Østlandet"}]}
+    ],
+    "holds": [
+        {"name": "a current list with a warning with no end still holds", "answer": {"sources": "@sources.withMet", "flood": [], "landslide": [], "avalanche": "@days.two", "weather": ["@warnings.noEnd"]}, "source": "weather", "now": "2026-12-27T12:00:00Z", "failed": false, "expect": true},
+        {"name": "not once no newer list can be had", "answer": {"sources": "@sources.withMet", "flood": [], "landslide": [], "avalanche": "@days.two", "weather": ["@warnings.noEnd"]}, "source": "weather", "now": "2026-12-27T12:00:00Z", "failed": true, "expect": false}
+    ],
+    "parseShapes": [
+        {"name": "the regions", "answer": "@shapes.regions", "expect": "read"},
+        {"name": "nothing", "answer": null, "expect": "refused"},
+        {"name": "an empty object", "answer": {}, "expect": "refused"},
+        {"name": "no features", "answer": {"features": []}, "expect": "refused"}
+    ],
+    "parseTexts": [
+        {"name": "a warning that holds", "answer": {"state": "ok", "warnings": ["@warnings.nve"]}, "now": "2026-12-24T12:00:00.000Z", "expect": {"state": "ok", "warnings": ["@warnings.nve"]}},
+        {"name": "all run out is nothing to show, not no danger", "answer": {"state": "ok", "warnings": ["@warnings.nve"]}, "now": "2026-12-26T00:00:00Z", "expect": {"state": "unavailable", "warnings": []}},
+        {"name": "a source that is not available", "answer": {"state": "unavailable"}, "now": "1970-01-01T00:00:00.000Z", "expect": {"state": "unavailable", "warnings": []}},
+        {"name": "no answer", "answer": null, "now": "1970-01-01T00:00:00.000Z", "expect": {"state": "unavailable", "warnings": []}}
+    ],
+    "warningOn": [
+        {"name": "found by its region and Norway's day", "texts": {"state": "ok", "warnings": ["@warnings.nve"]}, "region": 3003, "date": "2026-12-24", "now": "2026-12-24T12:00:00.000Z", "expect": true},
+        {"name": "not of another day", "texts": {"state": "ok", "warnings": ["@warnings.nve"]}, "region": 3003, "date": "2026-12-25", "now": "2026-12-24T12:00:00.000Z", "expect": false},
+        {"name": "not of another region", "texts": {"state": "ok", "warnings": ["@warnings.nve"]}, "region": 3028, "date": "2026-12-24", "now": "2026-12-24T12:00:00.000Z", "expect": false},
+        {"name": "read while it held, gone once it has run out", "texts": {"state": "ok", "warnings": ["@warnings.nve"]}, "region": 3003, "date": "2026-12-24", "now": "2026-12-24T23:00:00Z", "expect": false}
+    ],
+    "varsomRegion": [
+        {"name": "Varsom's page of a region and day in Norwegian", "language": "nb", "region": "Nordenskiöld Land", "date": "2026-12-24", "expect": "https://www.varsom.no/snoskred/varsling/varsel/Nordenski%C3%B6ld%20Land/2026-12-24"},
+        {"name": "and in English", "language": "en", "region": "Jotunheimen", "date": "2026-12-24", "expect": "https://www.varsom.no/en/snow/forecast/warning/Jotunheimen/2026-12-24"}
+    ],
+    "regionAt": [
+        {"name": "inside the first region", "shapes": "@shapes.regions", "at": [10.5, 60.5], "expect": 3003},
+        {"name": "inside the second", "shapes": "@shapes.regions", "at": [12.5, 60.5], "expect": 3028},
+        {"name": "outside them all", "shapes": "@shapes.regions", "at": [8, 60.5], "expect": null},
+        {"name": "in a hole of the outline", "shapes": "@shapes.holedRegion", "at": [10.5, 60.5], "expect": null},
+        {"name": "in the outline and outside its hole", "shapes": "@shapes.holedRegion", "at": [10.1, 60.1], "expect": 3001}
+    ],
+    "counts": [
+        {"name": "avalanche from level 3", "kind": "avalanche", "levels": [1, 2, 3, 4, 5], "expect": [false, false, true, true, true]},
+        {"name": "flood from its first level", "kind": "flood", "levels": [1, 0], "expect": [true, false]},
+        {"name": "landslide from its first level", "kind": "landslide", "levels": [1, 0], "expect": [true, false]},
+        {"name": "MET's of any colour, one nobody here knows too", "kind": "weather", "levels": [0, 2, 3, 4], "expect": [true, true, true, true]}
+    ],
+    "warnedAt": [
+        {"name": "the avalanche warning of the region", "shown": "@shown.all", "at": [10.5, 60.5], "now": "2026-12-24T12:00:00.000Z", "expect": {"avalanche": [{"kind": "avalanche", "level": 3, "id": 3003, "name": "Nordenskiöld Land", "everywhere": false}]}},
+        {"name": "level 1 is listed at the place, though the sign does not count it", "shown": {"avalanche": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "days": [{"date": "2026-12-24", "from": "2026-12-23T23:00:00.000Z", "to": "2026-12-24T22:59:59.000Z", "levels": {"3028": 1}}], "shapes": "@shapes.regions", "areas": true, "pending": false}, "flood": "@shown.quiet", "landslide": "@shown.quiet", "weather": null}, "at": [12.5, 60.5], "now": "2026-12-24T12:00:00.000Z", "expect": {"avalanche": [{"kind": "avalanche", "level": 1, "id": 3028, "name": "Jotunheimen", "everywhere": false}]}},
+        {"name": "level 2 is listed", "shown": {"avalanche": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "days": [{"date": "2026-12-24", "from": "2026-12-23T23:00:00.000Z", "to": "2026-12-24T22:59:59.000Z", "levels": {"3028": 2}}], "shapes": "@shapes.regions", "areas": true, "pending": false}, "flood": "@shown.quiet", "landslide": "@shown.quiet", "weather": null}, "at": [12.5, 60.5], "now": "2026-12-24T12:00:00.000Z", "expect": {"avalanche": [{"kind": "avalanche", "level": 2, "id": 3028, "name": "Jotunheimen", "everywhere": false}]}},
+        {"name": "level 3 is listed", "shown": {"avalanche": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "days": [{"date": "2026-12-24", "from": "2026-12-23T23:00:00.000Z", "to": "2026-12-24T22:59:59.000Z", "levels": {"3028": 3}}], "shapes": "@shapes.regions", "areas": true, "pending": false}, "flood": "@shown.quiet", "landslide": "@shown.quiet", "weather": null}, "at": [12.5, 60.5], "now": "2026-12-24T12:00:00.000Z", "expect": {"avalanche": [{"kind": "avalanche", "level": 3, "id": 3028, "name": "Jotunheimen", "everywhere": false}]}},
+        {"name": "level 0 is not assessed, as all summer", "shown": {"avalanche": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "days": [{"date": "2026-12-24", "from": "2026-12-23T23:00:00.000Z", "to": "2026-12-24T22:59:59.000Z", "levels": {"3028": 0}}], "shapes": "@shapes.regions", "areas": true, "pending": false}, "flood": "@shown.quiet", "landslide": "@shown.quiet", "weather": null}, "at": [12.5, 60.5], "now": "2026-12-24T12:00:00.000Z", "expect": {"avalanche": []}},
+        {"name": "a place in no region", "shown": "@shown.all", "at": [8, 59], "now": "2026-12-24T12:00:00.000Z", "expect": {"avalanche": []}},
+        {"name": "the day Norway has", "shown": "@shown.all", "at": [10.5, 60.5], "now": "2026-12-24T23:30:00Z", "expect": {"avalanche": [{"kind": "avalanche", "level": 2, "id": 3003, "name": "Nordenskiöld Land", "everywhere": false}]}},
+        {"name": "cannot be told on a day with no forecast", "shown": "@shown.all", "at": [10.5, 60.5], "now": "2026-12-25T23:30:00Z", "expect": {"avalanche": null}},
+        {"name": "cannot be told without a list", "shown": {"avalanche": {"state": "unavailable", "fetched": "2026-12-24T12:00:00.000Z", "days": [], "shapes": "@shapes.regions", "areas": true, "pending": false}, "flood": "@shown.quiet", "landslide": "@shown.quiet", "weather": null}, "at": [10.5, 60.5], "now": "2026-12-24T12:00:00.000Z", "expect": {"avalanche": null}},
+        {"name": "cannot be told without the areas", "shown": {"avalanche": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "days": "@days.two", "shapes": null, "areas": false, "pending": false}, "flood": "@shown.quiet", "landslide": "@shown.quiet", "weather": null}, "at": [10.5, 60.5], "now": "2026-12-24T12:00:00.000Z", "expect": {"avalanche": null}},
+        {"name": "cannot be told with no days", "shown": {"avalanche": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "days": [], "shapes": "@shapes.regions", "areas": true, "pending": false}, "flood": "@shown.quiet", "landslide": "@shown.quiet", "weather": null}, "at": [10.5, 60.5], "now": "2026-12-24T12:00:00.000Z", "expect": {"avalanche": null}},
+        {"name": "cannot be told for a region the day says nothing of", "shown": "@shown.all", "at": [12.5, 60.5], "now": "2026-12-25T10:00:00Z", "expect": {"avalanche": null}},
+        {"name": "an old list still holds until its days run out", "shown": {"avalanche": {"state": "old", "fetched": "2026-12-24T12:00:00.000Z", "days": "@days.two", "shapes": "@shapes.regions", "areas": true, "pending": false}, "flood": "@shown.quiet", "landslide": "@shown.quiet", "weather": null}, "at": [10.5, 60.5], "now": "2026-12-24T12:00:00.000Z", "expect": {"avalanche": [{"kind": "avalanche", "level": 3, "id": 3003, "name": "Nordenskiöld Land", "everywhere": false}]}},
+        {"name": "a flood warning where its area is, a landslide warning with no area", "shown": {"avalanche": "@shown.avalanche", "flood": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "warnings": ["@warnings.one"], "shapes": "@shapes.oneWest", "areas": true, "pending": false}, "landslide": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "warnings": ["@warnings.two"], "shapes": null, "areas": false, "pending": false}, "weather": null}, "at": [10.5, 60.5], "now": "2026-12-24T12:00:00.000Z", "expect": {"flood": [{"kind": "flood", "level": 3, "id": 1, "name": "Deler av Østlandet", "everywhere": false}], "landslide": [{"kind": "landslide", "level": 2, "id": 2, "name": "Deler av Østlandet", "everywhere": true}]}},
+        {"name": "outside the flood's area, and the warning with no area is there all the same", "shown": {"avalanche": "@shown.avalanche", "flood": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "warnings": ["@warnings.one"], "shapes": "@shapes.oneWest", "areas": true, "pending": false}, "landslide": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "warnings": ["@warnings.two"], "shapes": null, "areas": false, "pending": false}, "weather": null}, "at": [8, 59], "now": "2026-12-24T12:00:00.000Z", "expect": {"flood": [], "landslide": [{"kind": "landslide", "level": 2, "id": 2, "name": "Deler av Østlandet", "everywhere": true}]}},
+        {"name": "run out, it is gone, with or without an area", "shown": {"avalanche": "@shown.avalanche", "flood": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "warnings": ["@warnings.one"], "shapes": "@shapes.oneWest", "areas": true, "pending": false}, "landslide": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "warnings": ["@warnings.two"], "shapes": null, "areas": false, "pending": false}, "weather": null}, "at": [10.5, 60.5], "now": "2026-12-25T06:00:00Z", "expect": {"flood": [], "landslide": []}},
+        {"name": "the warning whose area is here, while another's is on its way", "shown": {"avalanche": "@shown.avalanche", "flood": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "warnings": ["@warnings.one", "@warnings.three"], "shapes": "@shapes.oneWest", "areas": false, "pending": true}, "landslide": "@shown.quiet", "weather": null}, "at": [10.5, 60.5], "now": "2026-12-24T12:00:00.000Z", "expect": {"flood": [{"kind": "flood", "level": 3, "id": 1, "name": "Deler av Østlandet", "everywhere": false}]}},
+        {"name": "cannot be told yet where none of the areas that are here is", "shown": {"avalanche": "@shown.avalanche", "flood": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "warnings": ["@warnings.one", "@warnings.three"], "shapes": "@shapes.oneWest", "areas": false, "pending": true}, "landslide": "@shown.quiet", "weather": null}, "at": [8, 59], "now": "2026-12-24T12:00:00.000Z", "expect": {"flood": null}},
+        {"name": "a source that cannot be told says nothing of the others", "shown": {"avalanche": "@shown.avalanche", "flood": "@shown.down", "landslide": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "warnings": ["@warnings.two"], "shapes": null, "areas": false, "pending": true}, "weather": null}, "at": [10.5, 60.5], "now": "2026-12-24T12:00:00.000Z", "expect": {"avalanche": [{"kind": "avalanche", "level": 3, "id": 3003, "name": "Nordenskiöld Land", "everywhere": false}], "flood": null, "landslide": null}},
+        {"name": "MET's warnings that are not part of the site are nothing, not untold", "shown": {"avalanche": "@shown.avalancheDown", "flood": "@shown.quiet", "landslide": "@shown.quiet", "weather": null}, "at": [10.5, 60.5], "now": "2026-12-24T12:00:00.000Z", "expect": {"avalanche": null, "flood": [], "landslide": [], "weather": []}},
+        {"name": "weather warnings where their area is, and everywhere with none", "shown": {"avalanche": "@shown.avalanche", "flood": "@shown.quiet", "landslide": "@shown.quiet", "weather": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "warnings": ["@warnings.fire", "@warnings.orangeFire"], "shapes": "@shapes.metWest", "areas": true, "pending": false}}, "at": [10.5, 60.5], "now": "2026-12-24T12:00:00.000Z", "expect": {"weather": [{"kind": "weather", "level": 3, "id": "b", "name": "Deler av Østlandet", "everywhere": true}, {"kind": "weather", "level": 2, "id": "a", "name": "Deler av Østlandet", "everywhere": false}]}},
+        {"name": "outside the area only the one with none", "shown": {"avalanche": "@shown.avalanche", "flood": "@shown.quiet", "landslide": "@shown.quiet", "weather": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "warnings": ["@warnings.fire", "@warnings.orangeFire"], "shapes": "@shapes.metWest", "areas": true, "pending": false}}, "at": [8, 59], "now": "2026-12-24T12:00:00.000Z", "expect": {"weather": [{"kind": "weather", "level": 3, "id": "b", "name": "Deler av Østlandet", "everywhere": true}]}},
+        {"name": "MET's cannot be told when not available", "shown": {"avalanche": "@shown.avalanche", "flood": "@shown.quiet", "landslide": "@shown.quiet", "weather": "@shown.down"}, "at": [10.5, 60.5], "now": "2026-12-24T12:00:00.000Z", "expect": {"weather": null}}
+    ],
+    "crosses": [
+        {"name": "across an edge between two points that both lie outside", "area": "@areas.west", "lines": [[[9.5, 60.5], [11.5, 60.5]]], "expect": true},
+        {"name": "past one corner, within the bounds and outside the area", "area": "@areas.west", "lines": [[[9.9, 60.05], [10.05, 59.9]]], "expect": false},
+        {"name": "across one corner", "area": "@areas.west", "lines": [[[9.9, 60.3], [10.3, 59.9]]], "expect": true},
+        {"name": "a point on an edge touches", "area": "@areas.west", "lines": [[[9.5, 60.5], [10, 60.5], [9.5, 60.7]]], "expect": true},
+        {"name": "a corner passed through touches", "area": "@areas.west", "lines": [[[9.5, 60.5], [10.5, 59.5]]], "expect": true},
+        {"name": "a line that ends on an edge touches", "area": "@areas.west", "lines": [[[10.2, 59], [10.2, 60]]], "expect": true},
+        {"name": "a stretch along an edge touches", "area": "@areas.west", "lines": [[[9.5, 61], [11.5, 61]]], "expect": true},
+        {"name": "close by and within the bounds stays outside", "area": "@areas.west", "lines": [[[9, 59], [9.9, 60.5], [9, 61.5]]], "expect": false},
+        {"name": "a hair beyond an edge", "area": "@areas.west", "lines": [[[9.5, 61.0001], [11.5, 61.0001]]], "expect": false},
+        {"name": "in line with an edge, beyond its end", "area": "@areas.west", "lines": [[[11.2, 61], [12, 61]]], "expect": false},
+        {"name": "no lines", "area": "@areas.west", "lines": [], "expect": false},
+        {"name": "a line with no points", "area": "@areas.west", "lines": [[]], "expect": false},
+        {"name": "all of it inside", "area": "@areas.west", "lines": [[[10.4, 60.4], [10.6, 60.6]]], "expect": true},
+        {"name": "one point inside", "area": "@areas.west", "lines": [[[10.5, 60.5]]], "expect": true},
+        {"name": "all of it in a hole", "area": "@areas.holed", "lines": [[[10.4, 60.4], [10.6, 60.6]]], "expect": false},
+        {"name": "out of a hole into the area", "area": "@areas.holed", "lines": [[[10.5, 60.5], [10.9, 60.5]]], "expect": true},
+        {"name": "from a hole to its edge", "area": "@areas.holed", "lines": [[[10.5, 60.5], [10.75, 60.5]]], "expect": true},
+        {"name": "every line and every polygon is looked at", "area": "@areas.twoSquares", "lines": [[[8, 58], [8.1, 58]], [[14.5, 60.5]]], "expect": true},
+        {"name": "between the two polygons", "area": "@areas.twoSquares", "lines": [[[8, 58], [8.1, 58]], [[12.5, 60.5]]], "expect": false}
+    ],
+    "warnedAlong": [
+        {"name": "each region crossed from level 1, with the level of each of the three days", "shown": {"avalanche": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "days": "@days.three", "shapes": "@shapes.regions", "areas": true, "pending": false}, "flood": "@shown.quiet", "landslide": "@shown.quiet", "weather": null}, "lines": "@lines.bothRegions", "now": "2026-12-24T12:00:00.000Z", "expect": {"avalanche": {"found": [{"kind": "avalanche", "id": 3003, "level": 2, "name": "Nordenskiöld Land", "everywhere": false, "days": [{"date": "2026-12-24", "level": 1}, {"date": "2026-12-25", "level": 2}, {"date": "2026-12-26", "level": 0}]}], "untold": []}}},
+        {"name": "untold for a day with no forecast, or none for a region that is crossed", "shown": "@shown.all", "lines": "@lines.bothRegions", "now": "2026-12-24T12:00:00.000Z", "expect": {"avalanche": {"found": [{"kind": "avalanche", "id": 3003, "level": 3, "name": "Nordenskiöld Land", "everywhere": false, "days": [{"date": "2026-12-24", "level": 3}, {"date": "2026-12-25", "level": 2}, {"date": "2026-12-26", "level": null}]}, {"kind": "avalanche", "id": 3028, "level": 2, "name": "Jotunheimen", "everywhere": false, "days": [{"date": "2026-12-24", "level": 2}, {"date": "2026-12-25", "level": null}, {"date": "2026-12-26", "level": null}]}], "untold": ["2026-12-25", "2026-12-26"]}}},
+        {"name": "a route that leaves a region alone is told of the day that says nothing of it", "shown": "@shown.all", "lines": "@lines.westOnly", "now": "2026-12-24T12:00:00.000Z", "expect": {"avalanche": {"found": [{"kind": "avalanche", "id": 3003, "level": 3, "name": "Nordenskiöld Land", "everywhere": false, "days": [{"date": "2026-12-24", "level": 3}, {"date": "2026-12-25", "level": 2}, {"date": "2026-12-26", "level": null}]}], "untold": ["2026-12-26"]}}},
+        {"name": "nothing can be told of sources that are not to be had", "shown": {"avalanche": {"state": "unavailable", "fetched": "2026-12-24T12:00:00.000Z", "days": [], "shapes": null, "areas": true, "pending": false}, "flood": "@shown.down", "landslide": "@shown.quiet", "weather": null}, "lines": "@lines.bothRegions", "now": "2026-12-24T12:00:00.000Z", "expect": {"avalanche": {"found": [], "untold": ["2026-12-24", "2026-12-25", "2026-12-26"]}, "flood": {"found": [], "untold": ["2026-12-24", "2026-12-25", "2026-12-26"]}}},
+        {"name": "nothing can be told of avalanche with no areas", "shown": {"avalanche": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "days": "@days.two", "shapes": null, "areas": true, "pending": false}, "flood": "@shown.quiet", "landslide": "@shown.quiet", "weather": null}, "lines": "@lines.bothRegions", "now": "2026-12-24T12:00:00.000Z", "expect": {"avalanche": {"found": [], "untold": ["2026-12-24", "2026-12-25", "2026-12-26"]}}},
+        {"name": "a flood warning whose area is crossed, with the days it holds, and not one elsewhere", "shown": {"avalanche": "@shown.avalanche", "flood": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "warnings": ["@warnings.sevenHere", "@warnings.eightAway"], "shapes": "@shapes.sevenWestEightFar", "areas": true, "pending": false}, "landslide": "@shown.quiet", "weather": null}, "lines": "@lines.bothRegions", "now": "2026-12-24T12:00:00.000Z", "expect": {"flood": {"found": [{"kind": "flood", "id": 7, "level": 3, "name": "Here", "everywhere": false, "days": [{"date": "2026-12-24", "level": 3}, {"date": "2026-12-25", "level": 3}]}], "untold": []}}},
+        {"name": "a warning with no area is of every route", "shown": {"avalanche": "@shown.avalanche", "flood": "@shown.quiet", "landslide": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "warnings": ["@warnings.nine"], "shapes": null, "areas": false, "pending": false}, "weather": null}, "lines": "@lines.bothRegions", "now": "2026-12-24T12:00:00.000Z", "expect": {"landslide": {"found": [{"kind": "landslide", "id": 9, "level": 2, "name": "Somewhere", "everywhere": true, "days": [{"date": "2026-12-24", "level": 2}, {"date": "2026-12-25", "level": 2}]}], "untold": []}}},
+        {"name": "a warning that has run out is left out", "shown": {"avalanche": "@shown.avalanche", "flood": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "warnings": ["@warnings.ranOut"], "shapes": null, "areas": true, "pending": false}, "landslide": "@shown.quiet", "weather": null}, "lines": "@lines.bothRegions", "now": "2026-12-24T12:00:00.000Z", "expect": {"flood": {"found": [], "untold": []}}},
+        {"name": "the days of a warning whose area is on its way are untold, and no others", "shown": {"avalanche": "@shown.avalanche", "flood": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "warnings": ["@warnings.seven"], "shapes": null, "areas": false, "pending": true}, "landslide": "@shown.quiet", "weather": null}, "lines": "@lines.bothRegions", "now": "2026-12-24T12:00:00.000Z", "expect": {"flood": {"found": [], "untold": ["2026-12-24", "2026-12-25"]}}},
+        {"name": "what is crossed is kept, and the rest untold, while outlines that may have changed are fetched", "shown": {"avalanche": "@shown.avalanche", "flood": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "warnings": ["@warnings.seven", "@warnings.eight"], "shapes": "@shapes.sevenWestEightFar", "areas": true, "pending": true}, "landslide": "@shown.quiet", "weather": null}, "lines": "@lines.bothRegions", "now": "2026-12-24T12:00:00.000Z", "expect": {"flood": {"found": [{"kind": "flood", "id": 7, "level": 2, "name": "Deler av Østlandet", "everywhere": false, "days": [{"date": "2026-12-24", "level": 2}, {"date": "2026-12-25", "level": 2}]}], "untold": ["2026-12-24", "2026-12-25"]}}},
+        {"name": "an old list tells of no day", "shown": {"avalanche": "@shown.avalanche", "flood": {"state": "old", "fetched": "2026-12-24T12:00:00.000Z", "warnings": [], "shapes": null, "areas": true, "pending": false}, "landslide": "@shown.quiet", "weather": null}, "lines": "@lines.bothRegions", "now": "2026-12-24T12:00:00.000Z", "expect": {"flood": {"found": [], "untold": ["2026-12-24", "2026-12-25", "2026-12-26"]}}},
+        {"name": "a list read the day before does not tell of the third day", "shown": {"avalanche": "@shown.avalanche", "flood": {"state": "ok", "fetched": "2026-12-23T12:00:00.000Z", "warnings": [], "shapes": null, "areas": true, "pending": false}, "landslide": "@shown.quiet", "weather": null}, "lines": "@lines.bothRegions", "now": "2026-12-24T12:00:00.000Z", "expect": {"flood": {"found": [], "untold": ["2026-12-26"]}}},
+        {"name": "a weather warning is found on a route's line", "shown": {"avalanche": "@shown.avalanche", "flood": "@shown.quiet", "landslide": "@shown.quiet", "weather": {"state": "ok", "fetched": "2026-12-24T12:00:00.000Z", "warnings": ["@warnings.fire"], "shapes": "@shapes.metWest", "areas": true, "pending": false}}, "lines": "@lines.throughWest", "now": "2026-12-24T12:00:00.000Z", "expect": {"weather": {"found": [{"kind": "weather", "id": "a", "level": 2, "name": "Deler av Østlandet", "everywhere": false, "days": [{"date": "2026-12-24", "level": 2}]}], "untold": []}}},
+        {"name": "MET's are untold where they cannot be told", "shown": {"avalanche": "@shown.avalanche", "flood": "@shown.quiet", "landslide": "@shown.quiet", "weather": "@shown.down"}, "lines": "@lines.throughWest", "now": "2026-12-24T12:00:00.000Z", "expect": {"weather": {"found": [], "untold": ["2026-12-24", "2026-12-25", "2026-12-26"]}}},
+        {"name": "MET's that are not part of the site have neither", "shown": "@shown.all", "lines": "@lines.throughWest", "now": "2026-12-24T12:00:00.000Z", "expect": {"weather": {"found": [], "untold": []}}}
+    ],
+    "weatherTitle": [
+        {"name": "a colour nobody here knows is said to be unknown", "warning": {"event": "volcanicAsh", "level": 0}, "expect": "Farevarsel for vær: ukjent nivå"},
+        {"name": "an event with its level as a number and its name", "warning": {"event": "forestFire", "level": 4}, "expect": "Skogbrannfare 4: Rødt nivå"}
+    ],
+    "eventName": [
+        {"name": "MET's code in words", "event": "rainFlood", "expect": "Styrtregn"}
+    ],
+    "weatherPeriod": [
+        {"name": "to come: its beginning and its end", "warning": "@warnings.twoDays", "now": "2026-12-24T12:00:00.000Z", "expect": "fra 12-25T06:00 til 12-26T18:00"},
+        {"name": "begun: its beginning is not news", "warning": "@warnings.twoDays", "now": "2026-12-25T07:00:00Z", "expect": "til 12-26T18:00"},
+        {"name": "beyond the three days a time has its date", "warning": {"from": "2027-01-01T06:00:00Z", "to": "2027-01-02T18:00:00Z"}, "now": "2026-12-24T12:00:00.000Z", "expect": "fra d01-01T06:00 til d01-02T18:00"},
+        {"name": "the first day beyond them too", "warning": {"to": "2026-12-27T18:00:00Z"}, "now": "2026-12-24T12:00:00.000Z", "expect": "til d12-27T18:00"},
+        {"name": "an end that is not given is said to be", "warning": {}, "now": "2026-12-24T12:00:00.000Z", "expect": "slutt ikke oppgitt"},
+        {"name": "a beginning with no end", "warning": {"from": "2026-12-25T06:00:00Z"}, "now": "2026-12-24T12:00:00.000Z", "expect": "fra 12-25T06:00 slutt ikke oppgitt"}
+    ],
+    "weatherArea": [
+        {"name": "Norwegian words", "warning": "@warnings.twoDays", "language": "nb", "expect": {"text": "Deler av Østlandet", "lang": "nb"}},
+        {"name": "English words", "warning": "@warnings.twoDays", "language": "en", "expect": {"text": "Parts of Østlandet", "lang": "en"}},
+        {"name": "Norwegian where MET has no English", "warning": {"area": "Finnmark"}, "language": "en", "expect": {"text": "Finnmark", "lang": "nb"}},
+        {"name": "no words", "warning": {"area": ""}, "language": "nb", "expect": null}
+    ]
+}

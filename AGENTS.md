@@ -1,0 +1,61 @@
+# TurLink Android
+
+Read [Contributing](CONTRIBUTING.md), [Handoff](HANDOFF.md) and
+[Decisions](docs/decisions.md). Use English for code, comments and commits.
+
+## Start and finish
+
+- Run `make context` and `make doctor`. Check issues, open PRs, worktrees and connected
+  devices. Use a separate branch and worktree for each task. Leave unrelated work intact.
+- Track cross-platform issues in the [server project](https://github.com/ekstremedia/turlink).
+  Mark active work in progress. Return unfinished issues to ready with a progress note.
+  Remove the platform label when done. Keep the issue open while other platforms need work.
+- Read the server's `docs/app-api.md`, `docs/map-screen.md`, `docs/design.md` and
+  `docs/feature-parity.md` before changing shared features. Update the contract first
+  for a new test tag or API change. Pair PRs by branch name and update the parity row.
+- Commit each finished step and open a PR with local results. CI needs both an explicit
+  request and the `ci` label. Get permission before merging or distributing builds.
+
+## Release notes
+
+Before merging, add the date, reference, change and reason to [CHANGELOG.md](CHANGELOG.md).
+Summarize what people will notice in short bullets at handoff. Keep tester notes private.
+Only after confirming public availability on Google Play, record the version and date
+and submit the four translations in a paired [web PR](https://github.com/ekstremedia/turlink).
+Follow the web project's `docs/changelog.md`. A tag, upload or beta invitation is insufficient.
+
+## The bar for every change
+
+- Keep recording independent of the map. Start heavy engines lazily, batch writes
+  and uploads, and follow the [performance guide](docs/performance.md).
+- Use small composables, one-way state flow and concise KDoc on files, classes and public
+  declarations. Test behavior and reproduce defects with a failing test first.
+- Use JDK 17 and Bash 3.2-compatible scripts. Check real command exit statuses.
+  Run `make fmt` and `make verify` before committing.
+- Follow the translation and test-tag rules in [Contributing](CONTRIBUTING.md).
+  Check visible changes with [Maestro and the visual walk](docs/agent-testing.md).
+  Include [docs/mobile-features.md](docs/mobile-features.md) in the same commit.
+- Add architectural and UX decisions with the author, rationale and rejected alternatives.
+
+## The feature log, for the iOS app
+
+For each visible change, update the entry and add a dated line to
+[docs/mobile-features.md](docs/mobile-features.md), newest first. Include shared wording,
+IDs, rules, platform differences and test coverage. Replace “this PR” with the PR number
+when available. Skip tooling and refactors that leave behavior unchanged.
+
+## Privacy and devices
+
+- Use synthetic routes only. Never log or commit positions, tokens, share codes or signing
+  material. Keep raw tracks local and clip hidden zones before upload. Share links are
+  bearer secrets. Keep codes in memory only and validate incoming links.
+- Use TurLink services and bundled assets. No analytics, external fonts or third-party tiles.
+  The sole imagery exception is Esri while Satellite is selected. Keep its cache off and
+  attribution visible. Restrict the flyover WebView to the site and isolate it from files,
+  cookies, native bridges and mixed content.
+- Use `make dev` or `scripts/emu.sh` to launch the emulator silently (`-no-audio`).
+  Restart a hung dedicated emulator only after two unanswered boot checks five minutes
+  apart. Leave a slow but responsive device running.
+- A maintainer request to “build the app” means a signed tester release with Norwegian
+  notes via `./MakeBuild.sh --notes "…"`. Never edit the version code manually.
+  For local or USB requests use [the specified target](docs/dev-environment.md).

@@ -1,0 +1,1401 @@
+[
+  {
+    "CountyList": [
+      {
+        "Id": "21",
+        "Name": "Svalbard"
+      }
+    ],
+    "MunicipalityList": [
+      {
+        "Id": "2100",
+        "Name": "Svalbard"
+      }
+    ],
+    "PreviousWarningRegId": null,
+    "DangerLevelName": null,
+    "UtmZone": 0,
+    "UtmEast": 0,
+    "UtmNorth": 0,
+    "Author": null,
+    "AvalancheDanger": null,
+    "EmergencyWarning": null,
+    "SnowSurface": null,
+    "CurrentWeaklayers": null,
+    "LatestAvalancheActivity": null,
+    "LatestObservations": null,
+    "ExposedHeightFill": 0,
+    "ExposedHeight1": 0,
+    "MountainWeather": null,
+    "AvalancheProblems": null,
+    "AvalancheAdvices": null,
+    "ExtremWeatherId": null,
+    "ExtremWeatherName": null,
+    "IsTendency": false,
+    "RegId": 0,
+    "RegionId": 3001,
+    "RegionName": "Svalbard øst",
+    "RegionTypeId": 20,
+    "RegionTypeName": "B",
+    "DangerLevel": "0",
+    "ValidFrom": "2026-12-24T00:00:00",
+    "ValidTo": "2026-12-24T23:59:59",
+    "NextWarningTime": "2026-12-23T17:00:00",
+    "PublishTime": "2026-12-24T00:00:00",
+    "DangerIncreaseTime": null,
+    "DangerDecreaseTime": null,
+    "MainText": "No Rating",
+    "LangKey": 2
+  },
+  {
+    "CountyList": [
+      {
+        "Id": "21",
+        "Name": "Svalbard"
+      }
+    ],
+    "MunicipalityList": [
+      {
+        "Id": "2100",
+        "Name": "Svalbard"
+      }
+    ],
+    "PreviousWarningRegId": null,
+    "DangerLevelName": null,
+    "UtmZone": 0,
+    "UtmEast": 0,
+    "UtmNorth": 0,
+    "Author": null,
+    "AvalancheDanger": null,
+    "EmergencyWarning": null,
+    "SnowSurface": null,
+    "CurrentWeaklayers": null,
+    "LatestAvalancheActivity": null,
+    "LatestObservations": null,
+    "ExposedHeightFill": 0,
+    "ExposedHeight1": 0,
+    "MountainWeather": null,
+    "AvalancheProblems": null,
+    "AvalancheAdvices": null,
+    "ExtremWeatherId": null,
+    "ExtremWeatherName": null,
+    "IsTendency": false,
+    "RegId": 0,
+    "RegionId": 3001,
+    "RegionName": "Svalbard øst",
+    "RegionTypeId": 20,
+    "RegionTypeName": "B",
+    "DangerLevel": "0",
+    "ValidFrom": "2026-12-25T00:00:00",
+    "ValidTo": "2026-12-25T23:59:59",
+    "NextWarningTime": "2026-12-25T17:00:00",
+    "PublishTime": "2026-12-25T00:00:00",
+    "DangerIncreaseTime": null,
+    "DangerDecreaseTime": null,
+    "MainText": "No Rating",
+    "LangKey": 2
+  },
+  {
+    "CountyList": [
+      {
+        "Id": "21",
+        "Name": "Svalbard"
+      }
+    ],
+    "MunicipalityList": [
+      {
+        "Id": "2100",
+        "Name": "Svalbard"
+      }
+    ],
+    "PreviousWarningRegId": null,
+    "DangerLevelName": null,
+    "UtmZone": 0,
+    "UtmEast": 0,
+    "UtmNorth": 0,
+    "Author": null,
+    "AvalancheDanger": null,
+    "EmergencyWarning": null,
+    "SnowSurface": null,
+    "CurrentWeaklayers": null,
+    "LatestAvalancheActivity": null,
+    "LatestObservations": null,
+    "ExposedHeightFill": 0,
+    "ExposedHeight1": 0,
+    "MountainWeather": null,
+    "AvalancheProblems": null,
+    "AvalancheAdvices": null,
+    "ExtremWeatherId": null,
+    "ExtremWeatherName": null,
+    "IsTendency": false,
+    "RegId": 0,
+    "RegionId": 3001,
+    "RegionName": "Svalbard øst",
+    "RegionTypeId": 20,
+    "RegionTypeName": "B",
+    "DangerLevel": "0",
+    "ValidFrom": "2026-12-26T00:00:00",
+    "ValidTo": "2026-12-26T23:59:59",
+    "NextWarningTime": "2026-12-26T17:00:00",
+    "PublishTime": "2026-12-26T00:00:00",
+    "DangerIncreaseTime": null,
+    "DangerDecreaseTime": null,
+    "MainText": "No Rating",
+    "LangKey": 2
+  },
+  {
+    "CountyList": [
+      {
+        "Id": "21",
+        "Name": "Svalbard"
+      }
+    ],
+    "MunicipalityList": [
+      {
+        "Id": "2100",
+        "Name": "Svalbard"
+      }
+    ],
+    "PreviousWarningRegId": 474967,
+    "DangerLevelName": "3 Considerable",
+    "UtmZone": 33,
+    "UtmEast": 520332,
+    "UtmNorth": 8663904,
+    "Author": "Snøskredvarslingen 10",
+    "AvalancheDanger": "Den ferske fokksnøen stabiliseres sakte i det kalde været, og en enkelt skiløper kan fortsatt lett løse ut skred i denne.\n\nKantkornlaget ligger nå flere steder under hard fokksnø, men kan fortsatt påvirkes av skiløpere og skutere. Skred på dette laget kan bli store.\n\nVær særlig forsiktig i overgangen mellom tynt og tykt snødekke og i områder med fersk fokksnø. Drønn og skytende sprekker er tydelige tegn på ustabil snø og at svake lag kan påvirkes. Fjernutløsning fra slakere terreng er mulig.\n",
+    "EmergencyWarning": "Not given",
+    "SnowSurface": "Snøoverflaten er nå preget av snøværet og den sterke vinden siden søndag. Før mandagens snøfall, var det observasjoner på kantkorn i den eldre snøoverflaten, som nå kan ha føyket ned.\n",
+    "CurrentWeaklayers": "Dypere i det eldre snødekket finnes kantkornlag, både ved bakken og høyere i snødekket i forbindelse med et skarelag. Dette laget har vist seg aktivt igjen.",
+    "LatestAvalancheActivity": "Ett naturlig utløst str. 3 skred, utløst på kantkorn over skare, ble observert i nordvendt terreng på Breinosa lørdag 19.12.\nLørdag ble det også rapportert om drønn i snøen fra Breinosa og i område ved gruve 7, på 400moh. Etter siste snøfall og vind har det ikke vært observert noe skredaktivitet på dette laget, men drønn kan vitne om at det er mulig å påvirke.",
+    "LatestObservations": "Snømengdene begynner å nærme seg det som er normalt for årstiden, og terrenget er flere steder i ferd med å jevnes ut. \nObservasjoner viser at snømengdene er større i andre deler av regionen enn rundt Longyearbyen.\nTirsdag morgen viser observasjoner at det kom ca 15- 20 cm nysnø rundt Longyearbyen i kombinasjon med kraftig vind fra nordøst.\nOnsdag morgen ble det meldt om drønn i kantkornlaget og tester viser instabilitet i den ferske fokksnøen.",
+    "ExposedHeightFill": 1,
+    "ExposedHeight1": 0,
+    "MountainWeather": {
+      "LastSavedTime": "2026-12-23T15:36:34.213",
+      "CloudCoverId": 20,
+      "CloudCoverName": "Partly cloudy",
+      "Comment": null,
+      "MeasurementTypes": [
+        {
+          "Id": 10,
+          "Name": "Rainfall",
+          "SortOrder": 10,
+          "MeasurementSubTypes": [
+            {
+              "Id": 60,
+              "Name": "Most exposed area",
+              "SortOrder": 20,
+              "Value": "2"
+            },
+            {
+              "Id": 70,
+              "Name": "Average",
+              "SortOrder": 10,
+              "Value": "0"
+            }
+          ]
+        },
+        {
+          "Id": 20,
+          "Name": "Wind",
+          "SortOrder": 20,
+          "MeasurementSubTypes": [
+            {
+              "Id": 20,
+              "Name": "Speed",
+              "SortOrder": 20,
+              "Value": "Breeze"
+            },
+            {
+              "Id": 50,
+              "Name": "Direction",
+              "SortOrder": 50,
+              "Value": "NW"
+            }
+          ]
+        },
+        {
+          "Id": 30,
+          "Name": "Wind shift to",
+          "SortOrder": 30,
+          "MeasurementSubTypes": [
+            {
+              "Id": 20,
+              "Name": "Speed",
+              "SortOrder": 20,
+              "Value": null
+            },
+            {
+              "Id": 50,
+              "Name": "Direction",
+              "SortOrder": 50,
+              "Value": null
+            },
+            {
+              "Id": 100,
+              "Name": "Timeperiode start",
+              "SortOrder": 100,
+              "Value": null
+            },
+            {
+              "Id": 110,
+              "Name": "Timeperiode end",
+              "SortOrder": 110,
+              "Value": null
+            }
+          ]
+        },
+        {
+          "Id": 40,
+          "Name": "Temperature",
+          "SortOrder": 40,
+          "MeasurementSubTypes": [
+            {
+              "Id": 30,
+              "Name": "Min",
+              "SortOrder": 30,
+              "Value": "-23"
+            },
+            {
+              "Id": 40,
+              "Name": "Max",
+              "SortOrder": 40,
+              "Value": "-17"
+            },
+            {
+              "Id": 90,
+              "Name": "masl",
+              "SortOrder": 90,
+              "Value": "700"
+            }
+          ]
+        },
+        {
+          "Id": 50,
+          "Name": "Freezing Level",
+          "SortOrder": 50,
+          "MeasurementSubTypes": [
+            {
+              "Id": 90,
+              "Name": "masl",
+              "SortOrder": 90,
+              "Value": "0"
+            },
+            {
+              "Id": 100,
+              "Name": "Timeperiode start",
+              "SortOrder": 100,
+              "Value": null
+            },
+            {
+              "Id": 110,
+              "Name": "Timeperiode end",
+              "SortOrder": 110,
+              "Value": "06"
+            }
+          ]
+        },
+        {
+          "Id": 55,
+          "Name": "Rain/Snow Line Altitude",
+          "SortOrder": 55,
+          "MeasurementSubTypes": [
+            {
+              "Id": 90,
+              "Name": "masl",
+              "SortOrder": 90,
+              "Value": "0"
+            },
+            {
+              "Id": 100,
+              "Name": "Timeperiode start",
+              "SortOrder": 100,
+              "Value": null
+            },
+            {
+              "Id": 110,
+              "Name": "Timeperiode end",
+              "SortOrder": 110,
+              "Value": null
+            }
+          ]
+        }
+      ],
+      "MeasurementTexts": [
+        {
+          "SortOrder": 10,
+          "Text": "Little to no precipitation."
+        },
+        {
+          "SortOrder": 30,
+          "Text": "Breeze from northwest."
+        },
+        {
+          "SortOrder": 40,
+          "Text": "-23 °C to -17 °C at 700 m a.s.l."
+        }
+      ]
+    },
+    "AvalancheProblems": [
+      {
+        "AvalancheProblemId": 2,
+        "AvalancheExtId": 20,
+        "AvalancheExtName": "Dry slab avalanche",
+        "AvalCauseId": 18,
+        "AvalCauseName": "Buried weak layer of faceted snow above a crust",
+        "AvalProbabilityId": 3,
+        "AvalProbabilityName": "Possible",
+        "AvalTriggerSimpleId": 21,
+        "AvalTriggerSimpleName": "Easy to trigger",
+        "AvalTriggerSensitivityId": 30,
+        "AvalTriggerSensitivityName": "Easy to trigger\r\n",
+        "DestructiveSizeExtId": 3,
+        "DestructiveSizeExtName": "3 - Large",
+        "AvalPropagationId": 1,
+        "AvalPropagationName": "Few steep slopes",
+        "AvalancheTypeId": 10,
+        "AvalancheTypeName": "Slab avalanche",
+        "AvalancheProblemTypeId": 30,
+        "AvalancheProblemTypeName": "Persistent weak layer (slab avalanches)",
+        "ValidExpositions": "11111111",
+        "ExposedHeight1": 0,
+        "ExposedHeight2": 0,
+        "ExposedHeightFill": 1,
+        "TriggerSenitivityPropagationDestuctiveSizeText": "You can easily trigger avalanches on a few steep slopes.  Avalanches can get large enough to bury a car or destroy a small house (size 3). Remote triggering is possible.",
+        "DangerLevel": 2,
+        "DangerLevelName": "2 Moderate"
+      },
+      {
+        "AvalancheProblemId": 1,
+        "AvalancheExtId": 20,
+        "AvalancheExtName": "Dry slab avalanche",
+        "AvalCauseId": 10,
+        "AvalCauseName": "Buried weak layer of new snow",
+        "AvalProbabilityId": 3,
+        "AvalProbabilityName": "Possible",
+        "AvalTriggerSimpleId": 21,
+        "AvalTriggerSimpleName": "Easy to trigger",
+        "AvalTriggerSensitivityId": 30,
+        "AvalTriggerSensitivityName": "Easy to trigger\r\n",
+        "DestructiveSizeExtId": 2,
+        "DestructiveSizeExtName": "2 - Medium",
+        "AvalPropagationId": 2,
+        "AvalPropagationName": "Some steep slopes",
+        "AvalancheTypeId": 10,
+        "AvalancheTypeName": "Slab avalanche",
+        "AvalancheProblemTypeId": 10,
+        "AvalancheProblemTypeName": "Wind drifted snow (slab avalanches)",
+        "ValidExpositions": "00111110",
+        "ExposedHeight1": 0,
+        "ExposedHeight2": 0,
+        "ExposedHeightFill": 1,
+        "TriggerSenitivityPropagationDestuctiveSizeText": "You can easily trigger avalanches on some steep slopes.  Avalanches can get large enough to bury or even kill you (size 2).",
+        "DangerLevel": 2,
+        "DangerLevelName": "2 Moderate"
+      }
+    ],
+    "AvalancheAdvices": [
+      {
+        "AdviceID": 0,
+        "ImageUrl": "https://api01.nve.no/hydrology/forecast/avalanche/v6.3.2/Images/AvalancheAdvice/1.jpg",
+        "Text": "Avoid terrain steeper than 30 degrees and runout zones. Remote triggering of avalanches is possible. "
+      },
+      {
+        "AdviceID": 1,
+        "ImageUrl": "https://api01.nve.no/hydrology/forecast/avalanche/v6.3.2/Images/AvalancheAdvice/10.jpg",
+        "Text": "Avoid terrain traps. "
+      }
+    ],
+    "ExtremWeatherId": null,
+    "ExtremWeatherName": null,
+    "IsTendency": false,
+    "RegId": 475019,
+    "RegionId": 3003,
+    "RegionName": "Nordenskiöld Land",
+    "RegionTypeId": 10,
+    "RegionTypeName": "A",
+    "DangerLevel": "3",
+    "ValidFrom": "2026-12-24T00:00:00",
+    "ValidTo": "2026-12-24T23:59:59",
+    "NextWarningTime": "2026-12-25T16:00:00",
+    "PublishTime": "2026-12-23T15:36:34.12",
+    "DangerIncreaseTime": null,
+    "DangerDecreaseTime": null,
+    "MainText": "Challenging conditions. Persistent weak layers are present in the snowpack. Be especially cautious in areas with fresh wind-drifted snow and at transitions between shallow and deep snowpack. Remote triggering of avalanches is possible.",
+    "LangKey": 2
+  },
+  {
+    "CountyList": [
+      {
+        "Id": "21",
+        "Name": "Svalbard"
+      }
+    ],
+    "MunicipalityList": [
+      {
+        "Id": "2100",
+        "Name": "Svalbard"
+      }
+    ],
+    "PreviousWarningRegId": 475061,
+    "DangerLevelName": "2 Moderate",
+    "UtmZone": 33,
+    "UtmEast": 520332,
+    "UtmNorth": 8663904,
+    "Author": "Snøskredvarslingen 26128",
+    "AvalancheDanger": "Fokksnøen fra tidligere i uken stabiliseres seg sakte i det kalde været, og en enkelt skiløper kan fortsatt lett løse ut skred i denne.\n\nKantkornlaget ligger nå flere steder under hard fokksnø, men kan fortsatt påvirkes av skiløpere og skutere. Skred på dette laget kan bli store.\n\nVær særlig forsiktig i overgangen mellom tynt og tykt snødekke og i områder med fersk fokksnø. Drønn og skytende sprekker er tydelige tegn på ustabil snø og på at svake lag kan påvirkes. Fjernutløsning fra slakere terreng er mulig.\n",
+    "EmergencyWarning": "Not given",
+    "SnowSurface": "Snøoverflaten er nå preget av snøværet og den sterke vinden fra i begynnelsen av uken. Før mandagens snøfall, var det observasjoner på kantkorn i den eldre snøoverflaten, som nå kan ha føyket ned. Snømengdene begynner å nærme seg det som er normalt for årstiden, og terrenget er flere steder i ferd med å jevnes ut. \n",
+    "CurrentWeaklayers": "Dypere i det eldre snødekket finnes kantkornlag, både ved bakken og høyere i snødekket i forbindelse med et skarelag. Dette laget viste seg aktivt sist lørdag. ",
+    "LatestAvalancheActivity": "Ett naturlig utløst str. 3 skred, utløst på kantkorn over skare, ble observert i nordvendt terreng på Breinosa lørdag 19.12.\nLørdag ble det også rapportert om drønn i snøen fra Breinosa og i område ved gruve 7, på 400moh. Etter siste snøfall og vind har det ikke vært observert noe skredaktivitet på dette laget, men drønn kan vitne om at det er mulig å påvirke.",
+    "LatestObservations": null,
+    "ExposedHeightFill": 1,
+    "ExposedHeight1": 0,
+    "MountainWeather": {
+      "LastSavedTime": "2026-12-24T15:29:48.017",
+      "CloudCoverId": 0,
+      "CloudCoverName": "Not given",
+      "Comment": null,
+      "MeasurementTypes": [
+        {
+          "Id": 10,
+          "Name": "Rainfall",
+          "SortOrder": 10,
+          "MeasurementSubTypes": [
+            {
+              "Id": 60,
+              "Name": "Most exposed area",
+              "SortOrder": 20,
+              "Value": "6"
+            },
+            {
+              "Id": 70,
+              "Name": "Average",
+              "SortOrder": 10,
+              "Value": "4"
+            }
+          ]
+        },
+        {
+          "Id": 20,
+          "Name": "Wind",
+          "SortOrder": 20,
+          "MeasurementSubTypes": [
+            {
+              "Id": 20,
+              "Name": "Speed",
+              "SortOrder": 20,
+              "Value": "Fresh breeze"
+            },
+            {
+              "Id": 50,
+              "Name": "Direction",
+              "SortOrder": 50,
+              "Value": "E"
+            }
+          ]
+        },
+        {
+          "Id": 30,
+          "Name": "Wind shift to",
+          "SortOrder": 30,
+          "MeasurementSubTypes": [
+            {
+              "Id": 20,
+              "Name": "Speed",
+              "SortOrder": 20,
+              "Value": null
+            },
+            {
+              "Id": 50,
+              "Name": "Direction",
+              "SortOrder": 50,
+              "Value": null
+            },
+            {
+              "Id": 100,
+              "Name": "Timeperiode start",
+              "SortOrder": 100,
+              "Value": null
+            },
+            {
+              "Id": 110,
+              "Name": "Timeperiode end",
+              "SortOrder": 110,
+              "Value": null
+            }
+          ]
+        },
+        {
+          "Id": 50,
+          "Name": "Freezing Level",
+          "SortOrder": 50,
+          "MeasurementSubTypes": [
+            {
+              "Id": 110,
+              "Name": "Timeperiode end",
+              "SortOrder": 110,
+              "Value": "06"
+            },
+            {
+              "Id": 90,
+              "Name": "masl",
+              "SortOrder": 90,
+              "Value": "0"
+            },
+            {
+              "Id": 100,
+              "Name": "Timeperiode start",
+              "SortOrder": 100,
+              "Value": null
+            }
+          ]
+        },
+        {
+          "Id": 55,
+          "Name": "Rain/Snow Line Altitude",
+          "SortOrder": 55,
+          "MeasurementSubTypes": [
+            {
+              "Id": 90,
+              "Name": "masl",
+              "SortOrder": 90,
+              "Value": "0"
+            },
+            {
+              "Id": 100,
+              "Name": "Timeperiode start",
+              "SortOrder": 100,
+              "Value": null
+            },
+            {
+              "Id": 110,
+              "Name": "Timeperiode end",
+              "SortOrder": 110,
+              "Value": null
+            }
+          ]
+        },
+        {
+          "Id": 40,
+          "Name": "Temperature",
+          "SortOrder": 40,
+          "MeasurementSubTypes": [
+            {
+              "Id": 30,
+              "Name": "Min",
+              "SortOrder": 30,
+              "Value": "-23"
+            },
+            {
+              "Id": 40,
+              "Name": "Max",
+              "SortOrder": 40,
+              "Value": "-12"
+            },
+            {
+              "Id": 90,
+              "Name": "masl",
+              "SortOrder": 90,
+              "Value": "700"
+            }
+          ]
+        }
+      ],
+      "MeasurementTexts": [
+        {
+          "SortOrder": 10,
+          "Text": "4-6 mm precipitation."
+        },
+        {
+          "SortOrder": 20,
+          "Text": "Precipitation as snow."
+        },
+        {
+          "SortOrder": 30,
+          "Text": "Fresh breeze from east."
+        },
+        {
+          "SortOrder": 40,
+          "Text": "-23 °C to -12 °C at 700 m a.s.l."
+        }
+      ]
+    },
+    "AvalancheProblems": [
+      {
+        "AvalancheProblemId": 2,
+        "AvalancheExtId": 20,
+        "AvalancheExtName": "Dry slab avalanche",
+        "AvalCauseId": 18,
+        "AvalCauseName": "Buried weak layer of faceted snow above a crust",
+        "AvalProbabilityId": 3,
+        "AvalProbabilityName": "Possible",
+        "AvalTriggerSimpleId": 10,
+        "AvalTriggerSimpleName": "Difficult to trigger",
+        "AvalTriggerSensitivityId": 20,
+        "AvalTriggerSensitivityName": "Difficult to trigger\r\n",
+        "DestructiveSizeExtId": 3,
+        "DestructiveSizeExtName": "3 - Large",
+        "AvalPropagationId": 1,
+        "AvalPropagationName": "Few steep slopes",
+        "AvalancheTypeId": 10,
+        "AvalancheTypeName": "Slab avalanche",
+        "AvalancheProblemTypeId": 30,
+        "AvalancheProblemTypeName": "Persistent weak layer (slab avalanches)",
+        "ValidExpositions": "11111111",
+        "ExposedHeight1": 0,
+        "ExposedHeight2": 0,
+        "ExposedHeightFill": 1,
+        "TriggerSenitivityPropagationDestuctiveSizeText": "You can trigger avalanches on a few steep slopes.  Avalanches can get large enough to bury a car or destroy a small house (size 3).",
+        "DangerLevel": 2,
+        "DangerLevelName": "2 Moderate"
+      },
+      {
+        "AvalancheProblemId": 1,
+        "AvalancheExtId": 20,
+        "AvalancheExtName": "Dry slab avalanche",
+        "AvalCauseId": 10,
+        "AvalCauseName": "Buried weak layer of new snow",
+        "AvalProbabilityId": 3,
+        "AvalProbabilityName": "Possible",
+        "AvalTriggerSimpleId": 21,
+        "AvalTriggerSimpleName": "Easy to trigger",
+        "AvalTriggerSensitivityId": 30,
+        "AvalTriggerSensitivityName": "Easy to trigger\r\n",
+        "DestructiveSizeExtId": 2,
+        "DestructiveSizeExtName": "2 - Medium",
+        "AvalPropagationId": 1,
+        "AvalPropagationName": "Few steep slopes",
+        "AvalancheTypeId": 10,
+        "AvalancheTypeName": "Slab avalanche",
+        "AvalancheProblemTypeId": 10,
+        "AvalancheProblemTypeName": "Wind drifted snow (slab avalanches)",
+        "ValidExpositions": "00111111",
+        "ExposedHeight1": 0,
+        "ExposedHeight2": 0,
+        "ExposedHeightFill": 1,
+        "TriggerSenitivityPropagationDestuctiveSizeText": "You can easily trigger avalanches on a few steep slopes.  Avalanches can get large enough to bury or even kill you (size 2).",
+        "DangerLevel": 2,
+        "DangerLevelName": "2 Moderate"
+      }
+    ],
+    "AvalancheAdvices": [
+      {
+        "AdviceID": 0,
+        "ImageUrl": "https://api01.nve.no/hydrology/forecast/avalanche/v6.3.2/Images/AvalancheAdvice/3.jpg",
+        "Text": "Avoid terrain steeper than 30 degrees and runout zones where the avalanche problem is present. Remote triggering of avalanches is possible. "
+      },
+      {
+        "AdviceID": 1,
+        "ImageUrl": "https://api01.nve.no/hydrology/forecast/avalanche/v6.3.2/Images/AvalancheAdvice/4.jpg",
+        "Text": "NB: Identifying the avalanche problem is very difficult."
+      },
+      {
+        "AdviceID": 2,
+        "ImageUrl": "https://api01.nve.no/hydrology/forecast/avalanche/v6.3.2/Images/AvalancheAdvice/10.jpg",
+        "Text": "Avoid terrain traps. "
+      }
+    ],
+    "ExtremWeatherId": null,
+    "ExtremWeatherName": null,
+    "IsTendency": false,
+    "RegId": 475119,
+    "RegionId": 3003,
+    "RegionName": "Nordenskiöld Land",
+    "RegionTypeId": 10,
+    "RegionTypeName": "A",
+    "DangerLevel": "2",
+    "ValidFrom": "2026-12-25T00:00:00",
+    "ValidTo": "2026-12-25T23:59:59",
+    "NextWarningTime": "2026-12-26T16:00:00",
+    "PublishTime": "2026-12-24T15:29:47.893",
+    "DangerIncreaseTime": null,
+    "DangerDecreaseTime": null,
+    "MainText": "Locally unstable conditions. Be aware that there can be pockets with persistent weak layers and unstable wind slabs.",
+    "LangKey": 2
+  },
+  {
+    "CountyList": [
+      {
+        "Id": "21",
+        "Name": "Svalbard"
+      }
+    ],
+    "MunicipalityList": [
+      {
+        "Id": "2100",
+        "Name": "Svalbard"
+      }
+    ],
+    "PreviousWarningRegId": null,
+    "DangerLevelName": "2 Moderate",
+    "UtmZone": 33,
+    "UtmEast": 520332,
+    "UtmNorth": 8663904,
+    "Author": "Snøskredvarslingen 26128",
+    "AvalancheDanger": null,
+    "EmergencyWarning": "Not given",
+    "SnowSurface": null,
+    "CurrentWeaklayers": null,
+    "LatestAvalancheActivity": null,
+    "LatestObservations": null,
+    "ExposedHeightFill": 1,
+    "ExposedHeight1": 0,
+    "MountainWeather": null,
+    "AvalancheProblems": null,
+    "AvalancheAdvices": null,
+    "ExtremWeatherId": null,
+    "ExtremWeatherName": null,
+    "IsTendency": true,
+    "RegId": 475166,
+    "RegionId": 3003,
+    "RegionName": "Nordenskiöld Land",
+    "RegionTypeId": 10,
+    "RegionTypeName": "A",
+    "DangerLevel": "2",
+    "ValidFrom": "2026-12-26T00:00:00",
+    "ValidTo": "2026-12-26T23:59:59",
+    "NextWarningTime": "2026-12-27T16:00:00",
+    "PublishTime": "2026-12-24T15:29:48.017",
+    "DangerIncreaseTime": null,
+    "DangerDecreaseTime": null,
+    "MainText": "Locally unstable conditions. Be aware that there can be pockets with persistent weak layers and unstable wind slabs.",
+    "LangKey": 2
+  },
+  {
+    "CountyList": [
+      {
+        "Id": "34",
+        "Name": "Innlandet"
+      }
+    ],
+    "MunicipalityList": [
+      {
+        "Id": "3452",
+        "Name": "Vestre Slidre"
+      },
+      {
+        "Id": "3435",
+        "Name": "Vågå"
+      }
+    ],
+    "PreviousWarningRegId": 474976,
+    "DangerLevelName": "2 Moderate",
+    "UtmZone": 33,
+    "UtmEast": 155607,
+    "UtmNorth": 6844417,
+    "Author": "Snøskredvarslingen 10",
+    "AvalancheDanger": "Vinden avtar, men det er fortsatt mulig å løse ut middels store skred i ferske fokksnøflak, eller på et vedvarende svakt lag av kantkorn under skare. \n\nVær særlig varsom i overganger mellom tynt og tykt, mykt og hardt snødekke. Her vil det være lettest å påvirke svake lag.\n\nDrønn og skytende sprekker er tydelige faretegn som kan indikere ustabile forhold og at du påvirker svake lag i snødekket.",
+    "EmergencyWarning": "Not given",
+    "SnowSurface": "Fortsatt tynt snødekkke mange plasser. Østre deler av regionen rundt Valdresflya fikk mest nysnø i helgen og her er det bedre skiføre. \nSnøoverflaten varier nå med nysnø og vindpakket myk til hard på vindutsatte plasser i høyfjellet. Fortsatt mulig å finne skjermede steder med løs og fin snø.\n",
+    "CurrentWeaklayers": "Det finnes vedvarende svake lag i snødekket, både ved bakken og høyere i snødekket.\nDet er likevel forskjeller innad i regionen hvor lett dette er å påvirke.",
+    "LatestAvalancheActivity": null,
+    "LatestObservations": "Observasjoner fra Valdresflya mandag og Tyin tirsdag viser at kantkornlaget etterhvert ligger under stedvis hard fokksnø og dermed er vanskeligere å påvirke flere steder.",
+    "ExposedHeightFill": 1,
+    "ExposedHeight1": 0,
+    "MountainWeather": {
+      "LastSavedTime": "2026-12-23T15:36:35.217",
+      "CloudCoverId": 20,
+      "CloudCoverName": "Partly cloudy",
+      "Comment": null,
+      "MeasurementTypes": [
+        {
+          "Id": 10,
+          "Name": "Rainfall",
+          "SortOrder": 10,
+          "MeasurementSubTypes": [
+            {
+              "Id": 60,
+              "Name": "Most exposed area",
+              "SortOrder": 20,
+              "Value": "2"
+            },
+            {
+              "Id": 70,
+              "Name": "Average",
+              "SortOrder": 10,
+              "Value": "0"
+            }
+          ]
+        },
+        {
+          "Id": 20,
+          "Name": "Wind",
+          "SortOrder": 20,
+          "MeasurementSubTypes": [
+            {
+              "Id": 20,
+              "Name": "Speed",
+              "SortOrder": 20,
+              "Value": "Breeze"
+            },
+            {
+              "Id": 50,
+              "Name": "Direction",
+              "SortOrder": 50,
+              "Value": "S"
+            }
+          ]
+        },
+        {
+          "Id": 30,
+          "Name": "Wind shift to",
+          "SortOrder": 30,
+          "MeasurementSubTypes": [
+            {
+              "Id": 20,
+              "Name": "Speed",
+              "SortOrder": 20,
+              "Value": null
+            },
+            {
+              "Id": 50,
+              "Name": "Direction",
+              "SortOrder": 50,
+              "Value": null
+            },
+            {
+              "Id": 100,
+              "Name": "Timeperiode start",
+              "SortOrder": 100,
+              "Value": null
+            },
+            {
+              "Id": 110,
+              "Name": "Timeperiode end",
+              "SortOrder": 110,
+              "Value": null
+            }
+          ]
+        },
+        {
+          "Id": 40,
+          "Name": "Temperature",
+          "SortOrder": 40,
+          "MeasurementSubTypes": [
+            {
+              "Id": 30,
+              "Name": "Min",
+              "SortOrder": 30,
+              "Value": "-13"
+            },
+            {
+              "Id": 40,
+              "Name": "Max",
+              "SortOrder": 40,
+              "Value": "-4"
+            },
+            {
+              "Id": 90,
+              "Name": "masl",
+              "SortOrder": 90,
+              "Value": "1800"
+            }
+          ]
+        },
+        {
+          "Id": 50,
+          "Name": "Freezing Level",
+          "SortOrder": 50,
+          "MeasurementSubTypes": [
+            {
+              "Id": 90,
+              "Name": "masl",
+              "SortOrder": 90,
+              "Value": "1400"
+            },
+            {
+              "Id": 100,
+              "Name": "Timeperiode start",
+              "SortOrder": 100,
+              "Value": null
+            },
+            {
+              "Id": 110,
+              "Name": "Timeperiode end",
+              "SortOrder": 110,
+              "Value": "06"
+            }
+          ]
+        },
+        {
+          "Id": 55,
+          "Name": "Rain/Snow Line Altitude",
+          "SortOrder": 55,
+          "MeasurementSubTypes": [
+            {
+              "Id": 90,
+              "Name": "masl",
+              "SortOrder": 90,
+              "Value": "800"
+            },
+            {
+              "Id": 100,
+              "Name": "Timeperiode start",
+              "SortOrder": 100,
+              "Value": null
+            },
+            {
+              "Id": 110,
+              "Name": "Timeperiode end",
+              "SortOrder": 110,
+              "Value": null
+            }
+          ]
+        }
+      ],
+      "MeasurementTexts": [
+        {
+          "SortOrder": 10,
+          "Text": "Little to no precipitation."
+        },
+        {
+          "SortOrder": 30,
+          "Text": "Breeze from south."
+        },
+        {
+          "SortOrder": 40,
+          "Text": "-13 °C to -4 °C at 1800 m a.s.l."
+        }
+      ]
+    },
+    "AvalancheProblems": [
+      {
+        "AvalancheProblemId": 2,
+        "AvalancheExtId": 20,
+        "AvalancheExtName": "Dry slab avalanche",
+        "AvalCauseId": 16,
+        "AvalCauseName": "Buried weak layer of faceted snow near the ground",
+        "AvalProbabilityId": 3,
+        "AvalProbabilityName": "Possible",
+        "AvalTriggerSimpleId": 10,
+        "AvalTriggerSimpleName": "Difficult to trigger",
+        "AvalTriggerSensitivityId": 20,
+        "AvalTriggerSensitivityName": "Difficult to trigger\r\n",
+        "DestructiveSizeExtId": 2,
+        "DestructiveSizeExtName": "2 - Medium",
+        "AvalPropagationId": 2,
+        "AvalPropagationName": "Some steep slopes",
+        "AvalancheTypeId": 10,
+        "AvalancheTypeName": "Slab avalanche",
+        "AvalancheProblemTypeId": 30,
+        "AvalancheProblemTypeName": "Persistent weak layer (slab avalanches)",
+        "ValidExpositions": "11100011",
+        "ExposedHeight1": 1200,
+        "ExposedHeight2": 1200,
+        "ExposedHeightFill": 1,
+        "TriggerSenitivityPropagationDestuctiveSizeText": "You can trigger avalanches on some steep slopes.  Avalanches can get large enough to bury or even kill you (size 2).",
+        "DangerLevel": 2,
+        "DangerLevelName": "2 Moderate"
+      },
+      {
+        "AvalancheProblemId": 1,
+        "AvalancheExtId": 20,
+        "AvalancheExtName": "Dry slab avalanche",
+        "AvalCauseId": 10,
+        "AvalCauseName": "Buried weak layer of new snow",
+        "AvalProbabilityId": 3,
+        "AvalProbabilityName": "Possible",
+        "AvalTriggerSimpleId": 21,
+        "AvalTriggerSimpleName": "Easy to trigger",
+        "AvalTriggerSensitivityId": 30,
+        "AvalTriggerSensitivityName": "Easy to trigger\r\n",
+        "DestructiveSizeExtId": 2,
+        "DestructiveSizeExtName": "2 - Medium",
+        "AvalPropagationId": 1,
+        "AvalPropagationName": "Few steep slopes",
+        "AvalancheTypeId": 10,
+        "AvalancheTypeName": "Slab avalanche",
+        "AvalancheProblemTypeId": 10,
+        "AvalancheProblemTypeName": "Wind drifted snow (slab avalanches)",
+        "ValidExpositions": "11000001",
+        "ExposedHeight1": 1100,
+        "ExposedHeight2": 1100,
+        "ExposedHeightFill": 1,
+        "TriggerSenitivityPropagationDestuctiveSizeText": "You can easily trigger avalanches on a few steep slopes.  Avalanches can get large enough to bury or even kill you (size 2).",
+        "DangerLevel": 2,
+        "DangerLevelName": "2 Moderate"
+      }
+    ],
+    "AvalancheAdvices": [
+      {
+        "AdviceID": 0,
+        "ImageUrl": "https://api01.nve.no/hydrology/forecast/avalanche/v6.3.2/Images/AvalancheAdvice/3.jpg",
+        "Text": "Avoid terrain steeper than 30 degrees and runout zones where the avalanche problem is present. Remote triggering of avalanches is possible. "
+      },
+      {
+        "AdviceID": 1,
+        "ImageUrl": "https://api01.nve.no/hydrology/forecast/avalanche/v6.3.2/Images/AvalancheAdvice/4.jpg",
+        "Text": "NB: Identifying the avalanche problem is very difficult."
+      },
+      {
+        "AdviceID": 2,
+        "ImageUrl": "https://api01.nve.no/hydrology/forecast/avalanche/v6.3.2/Images/AvalancheAdvice/10.jpg",
+        "Text": "Avoid terrain traps. "
+      }
+    ],
+    "ExtremWeatherId": null,
+    "ExtremWeatherName": null,
+    "IsTendency": false,
+    "RegId": 475035,
+    "RegionId": 3028,
+    "RegionName": "Jotunheimen",
+    "RegionTypeId": 10,
+    "RegionTypeName": "A",
+    "DangerLevel": "2",
+    "ValidFrom": "2026-12-24T00:00:00",
+    "ValidTo": "2026-12-24T23:59:59",
+    "NextWarningTime": "2026-12-25T16:00:00",
+    "PublishTime": "2026-12-23T15:36:35.2",
+    "DangerIncreaseTime": null,
+    "DangerDecreaseTime": null,
+    "MainText": "There is a persistent weak layer buried in the snow cover that may be triggered by a skier. Remote triggering possible on hotspots or on convex terrain where the snow cover is thin. ",
+    "LangKey": 2
+  },
+  {
+    "CountyList": [
+      {
+        "Id": "34",
+        "Name": "Innlandet"
+      }
+    ],
+    "MunicipalityList": [
+      {
+        "Id": "3452",
+        "Name": "Vestre Slidre"
+      },
+      {
+        "Id": "3435",
+        "Name": "Vågå"
+      }
+    ],
+    "PreviousWarningRegId": 475067,
+    "DangerLevelName": "2 Moderate",
+    "UtmZone": 33,
+    "UtmEast": 155607,
+    "UtmNorth": 6844417,
+    "Author": "Snøskredvarslingen 26128",
+    "AvalancheDanger": "Det er lett å løse ut middels store skred i ferske fokksnøflak, eller på et vedvarende svakt lag av kantkorn under skare. \n\nSnø i høyden vil øke belastningen på snødekket. Vær særlig varsom i overganger mellom tynt og tykt snødekke, og mellom myk og hard snø. Her vil det være lettest å påvirke svake lagene. Drønn og skytende sprekker er tydelige faretegn som kan indikere ustabile forhold og at du påvirker svake lag i snødekket.\n\nVåte løssnøskred kan løsne naturlig under mildværgrensen.",
+    "EmergencyWarning": "Not given",
+    "SnowSurface": "Fortsatt tynt snødekkke mange plasser. Østre deler av regionen rundt Valdresflya fikk mest nysnø sist helg og her er det bedre skiføre. \nSnøoverflaten varier nå med nysnø og vindpakket myk til hard på vindutsatte plasser i høyfjellet. Det er fortsatt mulig å finne skjermede steder med løs og fin snø.\n",
+    "CurrentWeaklayers": "Det finnes vedvarende svake lag i snødekket, både ved bakken og høyere i snødekket.\nDet er likevel forskjeller innad i regionen hvor lett dette er å påvirke.",
+    "LatestAvalancheActivity": null,
+    "LatestObservations": "Observasjoner fra Valdresflya mandag og Tyin tirsdag viser at kantkornlaget etterhvert ligger under stedvis hard fokksnø og dermed er vanskeligere å påvirke flere steder.",
+    "ExposedHeightFill": 1,
+    "ExposedHeight1": 0,
+    "MountainWeather": {
+      "LastSavedTime": "2026-12-24T15:29:50.91",
+      "CloudCoverId": 20,
+      "CloudCoverName": "Partly cloudy",
+      "Comment": null,
+      "MeasurementTypes": [
+        {
+          "Id": 10,
+          "Name": "Rainfall",
+          "SortOrder": 10,
+          "MeasurementSubTypes": [
+            {
+              "Id": 60,
+              "Name": "Most exposed area",
+              "SortOrder": 20,
+              "Value": "10"
+            },
+            {
+              "Id": 70,
+              "Name": "Average",
+              "SortOrder": 10,
+              "Value": "5"
+            }
+          ]
+        },
+        {
+          "Id": 20,
+          "Name": "Wind",
+          "SortOrder": 20,
+          "MeasurementSubTypes": [
+            {
+              "Id": 20,
+              "Name": "Speed",
+              "SortOrder": 20,
+              "Value": "Fresh breeze"
+            },
+            {
+              "Id": 50,
+              "Name": "Direction",
+              "SortOrder": 50,
+              "Value": "SW"
+            }
+          ]
+        },
+        {
+          "Id": 30,
+          "Name": "Wind shift to",
+          "SortOrder": 30,
+          "MeasurementSubTypes": [
+            {
+              "Id": 110,
+              "Name": "Timeperiode end",
+              "SortOrder": 110,
+              "Value": null
+            },
+            {
+              "Id": 20,
+              "Name": "Speed",
+              "SortOrder": 20,
+              "Value": null
+            },
+            {
+              "Id": 50,
+              "Name": "Direction",
+              "SortOrder": 50,
+              "Value": null
+            },
+            {
+              "Id": 100,
+              "Name": "Timeperiode start",
+              "SortOrder": 100,
+              "Value": null
+            }
+          ]
+        },
+        {
+          "Id": 40,
+          "Name": "Temperature",
+          "SortOrder": 40,
+          "MeasurementSubTypes": [
+            {
+              "Id": 30,
+              "Name": "Min",
+              "SortOrder": 30,
+              "Value": "-5"
+            },
+            {
+              "Id": 40,
+              "Name": "Max",
+              "SortOrder": 40,
+              "Value": "0"
+            },
+            {
+              "Id": 90,
+              "Name": "masl",
+              "SortOrder": 90,
+              "Value": "1800"
+            }
+          ]
+        },
+        {
+          "Id": 50,
+          "Name": "Freezing Level",
+          "SortOrder": 50,
+          "MeasurementSubTypes": [
+            {
+              "Id": 90,
+              "Name": "masl",
+              "SortOrder": 90,
+              "Value": "1300"
+            },
+            {
+              "Id": 100,
+              "Name": "Timeperiode start",
+              "SortOrder": 100,
+              "Value": null
+            },
+            {
+              "Id": 110,
+              "Name": "Timeperiode end",
+              "SortOrder": 110,
+              "Value": "12"
+            }
+          ]
+        },
+        {
+          "Id": 55,
+          "Name": "Rain/Snow Line Altitude",
+          "SortOrder": 55,
+          "MeasurementSubTypes": [
+            {
+              "Id": 90,
+              "Name": "masl",
+              "SortOrder": 90,
+              "Value": "1200"
+            },
+            {
+              "Id": 100,
+              "Name": "Timeperiode start",
+              "SortOrder": 100,
+              "Value": null
+            },
+            {
+              "Id": 110,
+              "Name": "Timeperiode end",
+              "SortOrder": 110,
+              "Value": null
+            }
+          ]
+        }
+      ],
+      "MeasurementTexts": [
+        {
+          "SortOrder": 10,
+          "Text": "5 mm precipitation, up to 10 mm in the most exposed areas."
+        },
+        {
+          "SortOrder": 20,
+          "Text": "Rain up to 1200 m a.s.l."
+        },
+        {
+          "SortOrder": 30,
+          "Text": "Fresh breeze from southwest."
+        },
+        {
+          "SortOrder": 40,
+          "Text": "-5 °C to 0 °C at 1800 m a.s.l."
+        }
+      ]
+    },
+    "AvalancheProblems": [
+      {
+        "AvalancheProblemId": 1,
+        "AvalancheExtId": 20,
+        "AvalancheExtName": "Dry slab avalanche",
+        "AvalCauseId": 10,
+        "AvalCauseName": "Buried weak layer of new snow",
+        "AvalProbabilityId": 3,
+        "AvalProbabilityName": "Possible",
+        "AvalTriggerSimpleId": 21,
+        "AvalTriggerSimpleName": "Easy to trigger",
+        "AvalTriggerSensitivityId": 30,
+        "AvalTriggerSensitivityName": "Easy to trigger\r\n",
+        "DestructiveSizeExtId": 2,
+        "DestructiveSizeExtName": "2 - Medium",
+        "AvalPropagationId": 1,
+        "AvalPropagationName": "Few steep slopes",
+        "AvalancheTypeId": 10,
+        "AvalancheTypeName": "Slab avalanche",
+        "AvalancheProblemTypeId": 10,
+        "AvalancheProblemTypeName": "Wind drifted snow (slab avalanches)",
+        "ValidExpositions": "11100001",
+        "ExposedHeight1": 1100,
+        "ExposedHeight2": 1100,
+        "ExposedHeightFill": 1,
+        "TriggerSenitivityPropagationDestuctiveSizeText": "You can easily trigger avalanches on a few steep slopes.  Avalanches can get large enough to bury or even kill you (size 2).",
+        "DangerLevel": 2,
+        "DangerLevelName": "2 Moderate"
+      },
+      {
+        "AvalancheProblemId": 2,
+        "AvalancheExtId": 20,
+        "AvalancheExtName": "Dry slab avalanche",
+        "AvalCauseId": 16,
+        "AvalCauseName": "Buried weak layer of faceted snow near the ground",
+        "AvalProbabilityId": 3,
+        "AvalProbabilityName": "Possible",
+        "AvalTriggerSimpleId": 21,
+        "AvalTriggerSimpleName": "Easy to trigger",
+        "AvalTriggerSensitivityId": 30,
+        "AvalTriggerSensitivityName": "Easy to trigger\r\n",
+        "DestructiveSizeExtId": 2,
+        "DestructiveSizeExtName": "2 - Medium",
+        "AvalPropagationId": 1,
+        "AvalPropagationName": "Few steep slopes",
+        "AvalancheTypeId": 10,
+        "AvalancheTypeName": "Slab avalanche",
+        "AvalancheProblemTypeId": 30,
+        "AvalancheProblemTypeName": "Persistent weak layer (slab avalanches)",
+        "ValidExpositions": "11100011",
+        "ExposedHeight1": 1200,
+        "ExposedHeight2": 1200,
+        "ExposedHeightFill": 1,
+        "TriggerSenitivityPropagationDestuctiveSizeText": "You can easily trigger avalanches on a few steep slopes.  Avalanches can get large enough to bury or even kill you (size 2). Remote triggering is possible.",
+        "DangerLevel": 2,
+        "DangerLevelName": "2 Moderate"
+      }
+    ],
+    "AvalancheAdvices": [
+      {
+        "AdviceID": 0,
+        "ImageUrl": "https://api01.nve.no/hydrology/forecast/avalanche/v6.3.2/Images/AvalancheAdvice/3.jpg",
+        "Text": "Avoid terrain steeper than 30 degrees and runout zones where the avalanche problem is present. Remote triggering of avalanches is possible. "
+      },
+      {
+        "AdviceID": 1,
+        "ImageUrl": "https://api01.nve.no/hydrology/forecast/avalanche/v6.3.2/Images/AvalancheAdvice/4.jpg",
+        "Text": "NB: Identifying the avalanche problem is very difficult."
+      },
+      {
+        "AdviceID": 2,
+        "ImageUrl": "https://api01.nve.no/hydrology/forecast/avalanche/v6.3.2/Images/AvalancheAdvice/10.jpg",
+        "Text": "Avoid terrain traps. "
+      }
+    ],
+    "ExtremWeatherId": null,
+    "ExtremWeatherName": null,
+    "IsTendency": false,
+    "RegId": 475135,
+    "RegionId": 3028,
+    "RegionName": "Jotunheimen",
+    "RegionTypeId": 10,
+    "RegionTypeName": "A",
+    "DangerLevel": "2",
+    "ValidFrom": "2026-12-25T00:00:00",
+    "ValidTo": "2026-12-25T23:59:59",
+    "NextWarningTime": "2026-12-26T16:00:00",
+    "PublishTime": "2026-12-24T15:29:50.847",
+    "DangerIncreaseTime": null,
+    "DangerDecreaseTime": null,
+    "MainText": "Be cautious in lee areas with fresh wind-deposited snow. Persistent weak layers are also present in the snowpack and may become easier to trigger. Wet loose snow avalanches may occur below the freezing level.",
+    "LangKey": 2
+  },
+  {
+    "CountyList": [
+      {
+        "Id": "34",
+        "Name": "Innlandet"
+      }
+    ],
+    "MunicipalityList": [
+      {
+        "Id": "3452",
+        "Name": "Vestre Slidre"
+      },
+      {
+        "Id": "3435",
+        "Name": "Vågå"
+      }
+    ],
+    "PreviousWarningRegId": null,
+    "DangerLevelName": "2 Moderate",
+    "UtmZone": 33,
+    "UtmEast": 155607,
+    "UtmNorth": 6844417,
+    "Author": "Snøskredvarslingen 26128",
+    "AvalancheDanger": null,
+    "EmergencyWarning": "Not given",
+    "SnowSurface": null,
+    "CurrentWeaklayers": null,
+    "LatestAvalancheActivity": null,
+    "LatestObservations": null,
+    "ExposedHeightFill": 1,
+    "ExposedHeight1": 0,
+    "MountainWeather": null,
+    "AvalancheProblems": null,
+    "AvalancheAdvices": null,
+    "ExtremWeatherId": null,
+    "ExtremWeatherName": null,
+    "IsTendency": true,
+    "RegId": 475189,
+    "RegionId": 3028,
+    "RegionName": "Jotunheimen",
+    "RegionTypeId": 10,
+    "RegionTypeName": "A",
+    "DangerLevel": "2",
+    "ValidFrom": "2026-12-26T00:00:00",
+    "ValidTo": "2026-12-26T23:59:59",
+    "NextWarningTime": "2026-12-27T16:00:00",
+    "PublishTime": "2026-12-24T15:29:50.91",
+    "DangerIncreaseTime": null,
+    "DangerDecreaseTime": null,
+    "MainText": "Be cautious in lee areas with fresh wind-deposited snow. Persistent weak layers are also present in the snowpack and may become easier to trigger. Wet loose snow avalanches may occur below the freezing level.",
+    "LangKey": 2
+  }
+]

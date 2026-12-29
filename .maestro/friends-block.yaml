@@ -1,0 +1,48 @@
+# Blocking (Phase 10b), scripts/e2e-sharing.sh: the friend (signed in) opens Friends, sees the owner as a friend, is asked before Remove
+# and before Block (Cancel changes nothing), blocks the owner, and the owner is under "Blocked" with Unblock. The script then asks, as
+# the owner, for the friend by name: the one refusal. Needs nothing but the signed-in friend.
+appId: no.turlink.app
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "map-dock"
+    timeout: 20000
+- tapOn:
+    id: "map-friends"
+- extendedWaitUntil:
+    visible:
+      id: "friends-list"
+    timeout: 20000
+- assertVisible:
+    id: "friend-remove-.*"
+- assertVisible:
+    id: "friend-block-.*"
+
+# Remove asks first; Cancel leaves the friend where they are.
+- tapOn:
+    id: "friend-remove-.*"
+- assertVisible:
+    id: "friend-confirm"
+- tapOn:
+    id: "friend-confirm-no"
+- assertNotVisible:
+    id: "friend-confirm"
+- assertVisible:
+    id: "friends-list"
+
+# Block asks first as well; Block then moves them to "Blocked", where Unblock is.
+- tapOn:
+    id: "friend-block-.*"
+- assertVisible:
+    id: "friend-confirm"
+- tapOn:
+    id: "friend-confirm-yes"
+- extendedWaitUntil:
+    visible:
+      id: "friends-blocked"
+    timeout: 20000
+- assertVisible:
+    id: "friend-unblock-.*"
+- assertNotVisible:
+    id: "friends-list"

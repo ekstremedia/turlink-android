@@ -1,0 +1,71 @@
+# Following a marked route, run by scripts/e2e-routes.sh: the route is found by its name, looked at and
+# followed from its start, where the emulator stands. Its end is chosen as the goal. Needs the variables ID and NAME. Nobody is signed in.
+appId: no.turlink.app
+---
+- launchApp:
+    clearState: true
+    # Only what following asks for. A question about anything else (physical activity) would stay over the app and
+    # fail the flow.
+    permissions:
+      location: allow
+      notifications: allow
+# The position button says how exact the position is only while the map follows ("GPS" otherwise), so it is pressed first.
+- tapOn:
+    id: "map-locate"
+- extendedWaitUntil:
+    visible:
+      id: "map-accuracy"
+      text: "±.*"
+    timeout: 30000
+- tapOn:
+    id: "map-find"
+- tapOn:
+    id: "route-search"
+- inputText: ${NAME}
+- hideKeyboard
+- extendedWaitUntil:
+    visible:
+      id: "route-row-${ID}"
+    timeout: 20000
+- tapOn:
+    id: "route-row-${ID}"
+- extendedWaitUntil:
+    visible:
+      id: "route-follow"
+    timeout: 20000
+- takeScreenshot: marked-route-look
+- tapOn:
+    id: "route-follow"
+- extendedWaitUntil:
+    visible:
+      id: "map-pair"
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: "map-follow-state"
+      text: "(På ruten|On the route)"
+    timeout: 20000
+- tapOn:
+    id: "map-pair-route"
+- tapOn:
+    id: "map-goal-end"
+- extendedWaitUntil:
+    visible:
+      id: "map-goal-clear"
+    timeout: 5000
+- takeScreenshot: marked-route-goal
+- tapOn:
+    id: "map-pair-route"
+- extendedWaitUntil:
+    visible:
+      id: "map-follow-state"
+      text: ".*(til slutt|to the end)"
+    timeout: 5000
+# The source is named on the map while its line is there.
+- tapOn:
+    id: "map-credits-button"
+- assertVisible:
+    id: "map-credits-routes"
+- takeScreenshot: marked-route-bar
+- tapOn:
+    id: "map-credits-ok"

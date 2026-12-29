@@ -1,0 +1,104 @@
+# Recording, hidden zones and GPX
+
+[All mobile features](../mobile-features.md) · [Decisions](../decisions.md)
+
+## Recording a walk
+
+- **What a person sees and can do** — Record, pause, continue, save, export or discard. After 30 minutes paused or within 50 m, prompt once. Never stop automatically.
+- **Rules it obeys** — R11–R19, R23, R24, R34, R36, R37, R44. Write each fix locally first. Drop accuracy worse than 150 m. Resume in a new segment and ask after gaps over 30 minutes.
+- **Decisions behind it** — [D16](../decisions/foundations.md#d16) · [D18](../decisions/foundations.md#d18) · [D20](../decisions/foundations.md#d20) · [D22](../decisions/foundations.md#d22) · [D23](../decisions/foundations.md#d23) · [D25](../decisions/maps.md#d25) · [D26](../decisions/maps.md#d26) · [D28](../decisions/maps.md#d28) · [D37](../decisions/maps.md#d37) · [D44](../decisions/controls.md#d44) · [D45](../decisions/controls.md#d45) · [D52](../decisions/controls.md#d52) · [D54](../decisions/controls.md#d54) · [D61](../decisions/controls.md#d61) · [D65](../decisions/controls.md#d65) · [D90](../decisions/guidance.md#d90)
+- **Shared across platforms** — Save from two fixes. Limit names to 120 characters. Render smoothed elevation and exclude pauses. Recording and following share one notification.
+- **Android's own mechanism** — A foreground location service runs the recorder. Only Record requests activity access for step counting.
+- **Where the code is** — `recording/Recorder.kt` `recording/service/` `ui/map/`
+- **How it was checked** — `RecorderTest` `RecorderLifecycleTest` `NumbersTest`. Test long screen-off sessions and battery use.
+
+<details>
+<summary>IDs and keys · behavior</summary>
+
+Default to one fix every 5 s. Ignore an isolated pressure jump over 10 m. Use separate segments after pauses and
+restarts. Only ask for activity access when the step counter is on.
+
+**Controls** — `map-record`, `map-numbers`, `map-status`, `map-time`, `map-distance`, `map-ascent`, `map-profile`,
+`map-finish-height`, `map-controller`, `map-pause`, `map-finish`, `map-finish-dialog`, `map-finish-name`,
+`map-finish-save`, `map-finish-gpx`, `map-finish-discard`, `map-finish-back`, `map-finish-note`, `map-finish-error`,
+`map-discard-dialog`, `map-discard-confirm`, `map-discard-back`, `map-still`, `map-still-stop`,
+`map-still-continue`, `map-resume`, `map-resume-continue`, `map-resume-stop`, `map-paused-reminder`,
+`map-paused-continue`, `map-paused-finish`, `map-leave`, `map-leave-go`, `map-leave-stay`, `map-note-saved`,
+`map-note-discarded`, `map-note-discard-waiting`, `map-note-no-position`, `map-note-account-changed`
+
+**Text** — `map.adopt.body`, `map.resume.body`, `map.zone.clean_done`
+
+</details>
+
+## Hidden zones
+
+- **What a person sees and can do** — Place a 100–1,000 m circle on the map from Settings or the first recording. Optionally clean prior uploads.
+- **Rules it obeys** — R19, R20, R21, R46. Keep originals on device. Clip before queuing and recheck before upload. Never log, sync or back up zones.
+- **Decisions behind it** — [D16](../decisions/foundations.md#d16) · [D19](../decisions/foundations.md#d19) · [D20](../decisions/foundations.md#d20) · [D23](../decisions/foundations.md#d23) · [D27](../decisions/maps.md#d27) · [D31](../decisions/maps.md#d31) · [D33](../decisions/maps.md#d33) · [D97](../decisions/guidance.md#d97)
+- **Shared across platforms** — Offset each cut by a fixed random 0.3–0.6 of its radius. Start a new segment after the gap. Explain rounded map weather requests.
+- **Android's own mechanism** — Room separates the originals, zones and upload queue.
+- **Where the code is** — `recording/Zones.kt` `recording/Library.kt` `ui/map/ZoneViews.kt`
+- **How it was checked** — `ZonesTest` `PrivacyBoundaryTest` `scripts/e2e-record.sh`. Check GPS drift on a phone.
+
+<details>
+<summary>IDs and keys</summary>
+
+**Controls** — `map-zones`, `map-zone-add`, `map-zone-{id}`, `map-zone-radius-{id}`, `map-zone-remove-{id}`,
+`map-zone-clean-{id}`, `map-zone-placing`, `map-zone-controls`, `map-zone-radius`, `map-zone-confirm`,
+`map-zone-cancel`, `map-zone-offer`, `map-zone-offer-add`, `map-zone-offer-skip`
+
+**Text** — `map.zone.*`
+
+</details>
+
+## Guest trips and upload
+
+- **What a person sees and can do** — Warn before replacing the oldest of three guest trips. Offer export or sign-in. Ask once per account before moving guest trips.
+- **Rules it obeys** — R9, R9a, R10a, R11, R16, R23, R24, R46. Upload for the active owner only, about every 15 s or 500 fixes. Retry by queue position and reconcile lost replies.
+- **Decisions behind it** — [D17](../decisions/foundations.md#d17) · [D18](../decisions/foundations.md#d18) · [D19](../decisions/foundations.md#d19) · [D21](../decisions/foundations.md#d21) · [D37](../decisions/maps.md#d37) · [D53](../decisions/controls.md#d53) · [D75](../decisions/weather.md#d75)
+- **Shared across platforms** — Choose live, after finishing or never. Warn only after 10 minutes on an allowed network with a finished trip still pending.
+- **Android's own mechanism** — The recording service sends live batches. WorkManager retries outstanding work.
+- **Where the code is** — `sync/Uploader.kt` `sync/UploadWorker.kt` `recording/Library.kt`
+- **How it was checked** — `UploaderTest` `NetworkGateTest` `LateUploadTest`. Check background retries on poor networks.
+
+<details>
+<summary>IDs and keys · API routes · behavior</summary>
+
+When a cut removes queued points, renumber by queue position. Retry safely against the server’s next sequence. An
+active walk deleted elsewhere becomes a new trip.
+
+**Controls** — `map-guest-limit`, `map-guest-limit-export`, `map-guest-limit-signin`, `map-guest-limit-continue`,
+`map-adopt`, `map-adopt-yes`, `map-adopt-no`, `map-note-upload-late`, `map-note-upload-failed`,
+`map-note-trip-gone`, `map-note-kept-as-new`, `map-note-sign-in-again`, `map-note-rate-limited`,
+`map-note-server-error`
+
+**Text** — `map.error.*`, `map.note.*`, `map.note.upload_late`
+
+**References** — `next_seq`
+
+**API** — `PUT /api/trips/{uuid}`, `POST /api/trips/{uuid}/points`, `PATCH /api/trips/{uuid}`,
+`DELETE /api/trips/{uuid}`, `GET /api/trips`, `GET /api/trips/{uuid}?fields=seq`
+
+</details>
+
+## GPX export
+
+- **What a person sees and can do** — Save from Finish, the guest limit, trip review or before deleting an account.
+- **Rules it obeys** — R9a, R19, R22, R24, R28, R37. Personal exports may include hidden originals. Shared GPX requires permission and respects the owner’s cuts.
+- **Decisions behind it** — [D26](../decisions/maps.md#d26) · [D34](../decisions/maps.md#d34)
+- **Shared across platforms** — Write GPX 1.1 in UTF-8 with creator `TurLink https://turlink.no`. Canceling the picker leaves the trip intact.
+- **Android's own mechanism** — CreateDocument handles the destination and survives rotation through the model.
+- **Where the code is** — `recording/Gpx.kt` `ui/map/ExportHost.kt`
+- **How it was checked** — `GpxTest` `MapScreenModelTest`. Check very long tracks and other GPX readers.
+
+<details>
+<summary>IDs and keys · API routes</summary>
+
+**Controls** — `map-finish-gpx`, `map-guest-limit-export`, `map-trip-gpx-{uuid}`, `account-export-before-delete`,
+`map-note-exported`, `map-note-export-none`, `map-error-export`, `shared-gpx`
+
+**Text** — `map.export.*`, `map.finish.gpx`
+
+**API** — `GET /api/trips/{uuid}/gpx`, `GET /api/shared/{code}/gpx`
+
+</details>

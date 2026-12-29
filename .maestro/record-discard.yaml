@@ -1,0 +1,18 @@
+# The second half of the discard run: throw the walk away. The question is asked once, and the answer is the red one; the idle map is
+# back and nothing of the walk is in the finder. The server's side (the walk is gone there too) is checked by scripts/e2e-record.sh.
+appId: no.turlink.app
+---
+- assertVisible:
+    id: "map-numbers"
+- tapOn:
+    id: "map-finish"
+- tapOn:
+    id: "map-finish-discard"
+- assertVisible:
+    id: "map-discard-dialog"
+- tapOn:
+    id: "map-discard-confirm"
+- assertVisible:
+    id: "map-dock"
+- assertNotVisible:
+    id: "map-numbers"

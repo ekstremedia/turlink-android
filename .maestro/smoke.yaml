@@ -1,0 +1,118 @@
+# The first screen is the map (decision 34): its panes are on it, the menu leads to the settings, and the language is a setting
+# (map-setting-language) there. Each language is chosen and its texts are checked on the settings screen and on the map's dock.
+appId: no.turlink.app
+---
+- launchApp:
+    clearState: true
+- assertVisible:
+    id: "map-screen"
+- assertVisible:
+    id: "map-dock"
+- assertVisible:
+    id: "map-tools"
+- assertVisible:
+    id: "map-record"
+# Nothing of a recording is on the map before one starts.
+- assertNotVisible:
+    id: "map-numbers"
+
+# R35, D99. One tap opens the options and a second closes them. The map stays on Outdoor.
+- tapOn:
+    id: "map-layers"
+- assertVisible:
+    id: "map-layers-menu"
+- assertVisible:
+    id: "map-layer-outdoor"
+- assertVisible:
+    id: "map-layer-satellite"
+# The map's details (R35), under the weather and the warnings where the server has those: the panel scrolls then.
+- scrollUntilVisible:
+    element:
+      id: "map-layer-peaks"
+- assertVisible:
+    id: "map-layer-paths"
+- assertVisible:
+    id: "map-layer-contours"
+- assertVisible:
+    id: "map-layer-huts"
+- assertVisible:
+    id: "map-layer-peaks"
+- tapOn:
+    id: "map-layers"
+- assertNotVisible:
+    id: "map-layers-menu"
+
+# The map's credits (D50, R42): a button on Outdoor, the box with its OK, and the button again.
+- tapOn:
+    id: "map-credits-button"
+- assertVisible:
+    id: "map-credits-box"
+- assertVisible: ".*OpenStreetMap contributors.*"
+- tapOn:
+    id: "map-credits-ok"
+- assertNotVisible:
+    id: "map-credits-box"
+- assertVisible:
+    id: "map-credits-button"
+
+- runFlow: steps/open-settings.yaml
+- assertVisible:
+    id: "map-setting-language"
+- tapOn:
+    id: "map-setting-language"
+- tapOn:
+    id: "map-setting-language-nn"
+- assertVisible: "Innstillingar"
+- tapOn:
+    id: "settings-back"
+- assertVisible: "Ta opp tur"
+
+- runFlow: steps/open-settings.yaml
+- tapOn:
+    id: "map-setting-language"
+- tapOn:
+    id: "map-setting-language-en"
+- assertVisible: "Settings"
+- tapOn:
+    id: "settings-back"
+- assertVisible: "Record a trip"
+
+- runFlow: steps/open-settings.yaml
+- tapOn:
+    id: "map-setting-language"
+- tapOn:
+    id: "map-setting-language-es"
+- assertVisible: "Ajustes"
+- tapOn:
+    id: "settings-back"
+- assertVisible: "Grabar ruta"
+
+- runFlow: steps/open-settings.yaml
+- runFlow: steps/choose-bokmal.yaml
+- assertVisible: "Innstillinger"
+# The device's settings are on the settings screen too: a row shows what is set and opens its choices (D47), and the zones have a page.
+- scrollUntilVisible:
+    element:
+      id: "map-setting-upload"
+- tapOn:
+    id: "map-setting-upload"
+- assertVisible:
+    id: "map-setting-upload-live"
+    checked: true
+- tapOn:
+    id: "map-setting-upload-after"
+- assertVisible: "Etter turen"
+- scrollUntilVisible:
+    direction: UP
+    element:
+      id: "map-zones-open"
+- tapOn:
+    id: "map-zones-open"
+- assertVisible:
+    id: "map-zones"
+# Back from a page is the overview, and from there the map.
+- pressKey: back
+- assertVisible:
+    id: "map-zones-open"
+- pressKey: back
+- assertVisible: "Ta opp tur"

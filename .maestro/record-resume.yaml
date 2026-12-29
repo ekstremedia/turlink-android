@@ -1,0 +1,17 @@
+# After the app's process was killed in the middle of a walk (scripts/e2e-record.sh does it with `kill -9`, and this flow's own
+# launchApp stops the app once more): a walk that was running goes on by itself where Android allows it (decision 15), with a break
+# in the line, and the numbers card says so. Only a gap of more than 30 minutes asks first (`map-resume`; the unit tests of the
+# recorder pin that, an emulator run cannot wait for it).
+appId: no.turlink.app
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "map-numbers"
+    timeout: 20000
+- assertVisible:
+    id: "map-controller"
+- assertNotVisible:
+    id: "map-resume"
+- assertNotVisible:
+    id: "map-dock"
