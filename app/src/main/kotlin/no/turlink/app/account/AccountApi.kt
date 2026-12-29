@@ -67,6 +67,12 @@ interface AccountApi {
         device: String,
     ): ApiResult<Session>
 
+    /** `GET /api/auth/terms`: requirements for a new native signup. */
+    suspend fun registrationTerms(): ApiResult<RegistrationTerms>
+
+    /** `POST /api/auth/username`: check a generated candidate, or keep it locally when the check cannot finish. */
+    suspend fun availableUsername(candidate: String): String?
+
     /** `POST /api/auth/register`: makes the account and logs it in. */
     suspend fun register(
         name: String,
@@ -74,6 +80,7 @@ interface AccountApi {
         email: String,
         password: String,
         device: String,
+        approval: RegistrationApproval,
     ): ApiResult<Session>
 
     /** `GET /api/me`. */

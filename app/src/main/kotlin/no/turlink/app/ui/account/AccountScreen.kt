@@ -185,6 +185,12 @@ fun AccountScreen(
                             RegisterContent(
                                 state = current,
                                 onRegister = viewModel::register,
+                                isCurrent = { isCurrent() && page == AccountPage.Register && shown.visit == loginVisit },
+                                suggest = viewModel::availableUsername,
+                                loadTerms = viewModel::registrationTerms,
+                                language = language,
+                                onTerms = { openInBrowser(ApiEndpoint.termsUrl(BuildConfig.API_BASE_URL, language)) },
+                                onPrivacy = { openInBrowser(ApiEndpoint.privacyUrl(BuildConfig.API_BASE_URL, language)) },
                                 onLogin = { go(AccountPage.Root) },
                                 header = header,
                             )

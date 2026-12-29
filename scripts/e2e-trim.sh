@@ -17,7 +17,6 @@ ADB="${ANDROID_HOME:-$HOME/Android/Sdk}/platform-tools/adb"
 USERNAME="mtrim_$(date +%s)"
 PASSWORD="$(openssl rand -hex 12)"
 TRIP="$(node -e 'console.log(require("crypto").randomUUID())')"
-TOKEN=""
 
 # The token never goes on a command line (`ps` shows those): the bearer header is read from a file only this user can read.
 SECRETS="$(mktemp -d)"
@@ -40,7 +39,7 @@ js() { node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=
 db() { "$ADB" shell "run-as no.turlink.app sqlite3 databases/turlink.db \"$1\"" | tr -d '\r'; }
 
 cleanup() {
-  if [ -n "$TOKEN" ]; then api DELETE me "{\"password\":\"$PASSWORD\"}" >/dev/null 2>&1 || true; fi
+  if [ -s "$AUTH" ]; then api DELETE me "{\"password\":\"$PASSWORD\"}" >/dev/null 2>&1 || true; fi
   "$ADB" shell pm clear no.turlink.app >/dev/null 2>&1 || true
   "$EMU" anim on >/dev/null 2>&1 || true
   rm -rf "$SECRETS"
@@ -48,9 +47,7 @@ cleanup() {
 trap cleanup EXIT
 
 say "account $USERNAME, and a finished trip over the API"
-REGISTER="{\"name\":\"Maestro Trim\",\"username\":\"$USERNAME\",\"email\":\"$USERNAME@example.test\",\"password\":\"$PASSWORD\",\"device\":\"e2e\"}"
-TOKEN="$(api POST auth/register "$REGISTER" | js 'j.token')"
-printf 'Authorization: Bearer %s\n' "$TOKEN" >"$AUTH"
+printf '%s\n' "$API" "$USERNAME" "$PASSWORD" "Maestro Trim" "$AUTH" | ./gradlew --quiet :app:registerLocalFixture
 START_MS="$(node -e 'console.log(Date.now() - 7200000)')"
 api PUT "trips/$TRIP" "{\"started_at_ms\":$START_MS,\"activity\":\"walking\",\"utc_offset_s\":3600}" >/dev/null
 POINTS="$(node -e '

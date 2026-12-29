@@ -2,6 +2,7 @@
 
 | Component | Notice |
 | --- | --- |
+| [ALTCHA Java](https://github.com/altcha-org/altcha-lib-java) for native signup | [MIT](app/src/main/assets/licences/ALTCHA-MIT.txt) |
 | DM Sans and Manrope | SIL Open Font License 1.1 · [DM Sans](app/src/main/assets/licences/DM-Sans-OFL.txt) · [Manrope](app/src/main/assets/licences/Manrope-OFL.txt) |
 | Lucide and Feather icons | [ISC and MIT](app/src/main/assets/licences/Lucide-ISC.txt) |
 | Map, imagery and libraries | [In-app credits and licence links](app/src/main/kotlin/no/turlink/app/ui/settings/Credits.kt) |

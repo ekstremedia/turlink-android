@@ -73,25 +73,70 @@ class HttpAccountApi(
             },
         ) { AccountJson.session(JSONObject(it)) }
 
+    override suspend fun registrationTerms(): ApiResult<RegistrationTerms> =
+        request("GET", "$baseUrl/auth/terms", limit = SIGNUP_BYTES) { RegistrationTerms.read(JSONObject(it)) }
+
+    // A check and a registration are separate protected requests. Neither can spend the other's proof.
+    private suspend fun <T> withSignupProof(
+        required: Boolean,
+        send: suspend (String?) -> ApiResult<T>,
+    ): ApiResult<T> {
+        if (!required) return send(null)
+        val proof =
+            when (val challenge = request("GET", "$baseUrl/auth/altcha", limit = SIGNUP_BYTES) { it }) {
+                is ApiResult.Ok -> SignupChallenge.proof(challenge.value) ?: return ApiResult.Refused("account.error.altcha")
+                ApiResult.NotFound -> return ApiResult.Refused("account.error.registration_closed")
+                ApiResult.Throttled -> return ApiResult.Throttled
+                ApiResult.Unreachable -> return ApiResult.Unreachable
+                else -> return ApiResult.Refused("account.error.altcha")
+            }
+        return send(proof)
+    }
+
+    override suspend fun availableUsername(candidate: String): String? {
+        if (!Regex("[a-z0-9]{3,24}").matches(candidate)) return null
+        val result =
+            withSignupProof(required = true) { proof ->
+                request(
+                    "POST",
+                    "$baseUrl/auth/username",
+                    body = { JSONObject().put("username", candidate).put("altcha", proof) },
+                    limit = SIGNUP_BYTES,
+                ) { JSONObject(it).opt("username") as? String }
+            }
+        val suggestion = (result as? ApiResult.Ok)?.value ?: return null
+        return checkedUsername(candidate, suggestion)
+    }
+
     override suspend fun register(
         name: String,
         username: String,
         email: String,
         password: String,
         device: String,
+        approval: RegistrationApproval,
     ): ApiResult<Session> =
-        call(
-            "POST",
-            "/auth/register",
-            body = {
-                JSONObject()
-                    .put("name", name)
-                    .put("username", username)
-                    .put("email", email)
-                    .put("password", password)
-                    .put("device", device.take(MAX_NAME_LENGTH))
-            },
-        ) { AccountJson.session(JSONObject(it)) }
+        withSignupProof(approval.terms.altchaRequired) { proof ->
+            call(
+                "POST",
+                "/auth/register",
+                body = {
+                    JSONObject()
+                        .put("name", name)
+                        .put("username", username)
+                        .put("email", email)
+                        .put("password", password)
+                        .put("device", device.take(MAX_NAME_LENGTH))
+                        .apply {
+                            approval.terms.version?.let {
+                                put("terms_version", it)
+                                put("terms_locale", approval.locale)
+                            }
+                            proof?.let { put("altcha", it) }
+                        }
+                },
+            ) { AccountJson.session(JSONObject(it)) }
+        }
 
     override suspend fun me(token: String): ApiResult<AccountProfile> = call("GET", "/me", token) { AccountJson.profile(JSONObject(it)) }
 
@@ -213,6 +258,7 @@ class HttpAccountApi(
         token: String? = null,
         body: (() -> JSONObject)? = null,
         accept: String = "application/json",
+        limit: Long? = null,
         parse: (String) -> T,
     ): ApiResult<T> =
         withContext<ApiResult<T>>(io) {
@@ -250,7 +296,13 @@ class HttpAccountApi(
                         ) {
                             val result =
                                 try {
-                                    response.use { answer(it, parse) }
+                                    response.use {
+                                        if (limit != null && it.body?.source()?.request(limit + 1) == true) {
+                                            ApiResult.Unexpected(it.code)
+                                        } else {
+                                            answer(it, parse)
+                                        }
+                                    }
                                 } catch (_: IOException) {
                                     // The body broke off while it was read.
                                     ApiResult.Unreachable
@@ -305,6 +357,14 @@ class HttpAccountApi(
     /** A `422`: its text key, or an empty one (shown as the generic line) when there is none, and the address of a closed account's. */
     private fun refusal(response: Response): ApiResult.Refused {
         val body = errorBody(response)
+        if (response.request.url.encodedPath
+                .endsWith("/auth/register")
+        ) {
+            // A validation response can also have a generic top-level message.
+            val fields = body.optJSONObject("errors")
+            if (fields?.optJSONArray("altcha")?.opt(0) == "account.error.altcha") return ApiResult.Refused("account.error.altcha")
+            if (fields?.optJSONArray("terms_version")?.opt(0) == "account.error.terms") return ApiResult.Refused("account.error.terms")
+        }
         return ApiResult.Refused(
             key = body.optString("message"),
             contactEmail = (body.opt("contact_email") as? String)?.trim()?.takeIf { it.isNotEmpty() },
@@ -323,6 +383,7 @@ class HttpAccountApi(
         /** `device` and `name` hold at most 60 characters (docs/passkeys.md). */
         const val MAX_NAME_LENGTH = 60
 
+        private const val SIGNUP_BYTES = 4096L
         private val JSON = "application/json; charset=utf-8".toMediaType()
         private const val HTTP_UNAUTHORIZED = 401
         private const val HTTP_NOT_FOUND = 404

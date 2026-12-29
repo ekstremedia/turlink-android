@@ -18,6 +18,8 @@ jna = "5.19.1"
 credentials = "1.6.0"
 # The version MapLibre Native 13.8.0 already brings, so that the app and the map share one HTTP stack.
 okhttp = "4.12.0"
+# The last ALTCHA v2 client before java.util.HexFormat became mandatory (Android 14+).
+altcha = "2.0.1"
 junit = "4.13.2"
 orgJson = "20260814"
 # Background drain of the upload queue (docs/decisions.md D17): the version Play Services already brings in is 2.9.1.
@@ -63,6 +65,7 @@ jna = { group = "net.java.dev.jna", name = "jna", version.ref = "jna" }
 androidx-credentials = { group = "androidx.credentials", name = "credentials", version.ref = "credentials" }
 androidx-credentials-play-services-auth = { group = "androidx.credentials", name = "credentials-play-services-auth", version.ref = "credentials" }
 
+altcha = { group = "org.altcha", name = "altcha", version.ref = "altcha" }
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }

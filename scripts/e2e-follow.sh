@@ -24,7 +24,6 @@ USERNAME="mfollow_$(date +%s)"
 PASSWORD="$(openssl rand -hex 12)"
 # record-finish.yaml names the trip itself (its `env` default wins over `-e NAME`), so this is its name.
 NAME="Maestro tur"
-TOKEN=""
 SERVICE="no.turlink.app/.follow.FollowService"
 
 # As in e2e-record.sh: the token and the password never go on a command line; the bearer header is read from a private file.
@@ -51,7 +50,7 @@ cleanup() {
   # The port forward the app reaches the backend through is put back, and only the feed this script started is stopped.
   "$ADB" reverse "tcp:$API_PORT" "tcp:$API_PORT" >/dev/null 2>&1 || true
   if [ -n "$FEED_PID" ]; then kill "$FEED_PID" 2>/dev/null || true; fi
-  if [ -n "$TOKEN" ]; then
+  if [ -s "$AUTH" ]; then
     api DELETE me "{\"password\":\"$PASSWORD\"}" >/dev/null 2>&1 || true
   fi
   rm -rf "$SECRETS"
@@ -91,9 +90,7 @@ START_LAT="${START% *}"
 START_LON="${START#* }"
 
 say "account $USERNAME"
-TOKEN="$(api POST auth/register "{\"name\":\"Maestro Follow\",\"username\":\"$USERNAME\",\"email\":\"$USERNAME@example.test\",\"password\":\"$PASSWORD\",\"device\":\"e2e\"}" |
-  node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);if(!j.token){console.error("register refused: "+(j.message||"no token"));process.exit(1)}console.log(j.token)})')"
-printf 'Authorization: Bearer %s\n' "$TOKEN" >"$AUTH"
+printf '%s\n' "$API" "$USERNAME" "$PASSWORD" "Maestro Follow" "$AUTH" | ./gradlew --quiet :app:registerLocalFixture
 
 "$EMU" anim off >/dev/null
 "$EMU" location "$START_LAT" "$START_LON"

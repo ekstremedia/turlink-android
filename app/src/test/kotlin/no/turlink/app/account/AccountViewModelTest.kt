@@ -185,7 +185,7 @@ class AccountViewModelTest {
             viewModel.signInWithPassword("mari@example.com", MARI_PASSWORD)
             viewModel.signInWithPassword("mari@example.com", MARI_PASSWORD)
             viewModel.signInWithPasskey(device)
-            viewModel.register("Mari Berg", "mariberg", "mari@example.com", "correct horse")
+            viewModel.register("Mari Berg", "mariberg", "mari@example.com", "correct horse", OPEN_REGISTRATION)
             advanceUntilIdle()
 
             assertEquals(listOf("POST /api/auth/login", "GET /api/me"), api.calls)
@@ -198,7 +198,7 @@ class AccountViewModelTest {
         runTest(dispatcher) {
             val viewModel = started()
 
-            viewModel.register(" Kari Nord ", " karinord ", " Kari@Example.com ", "a long password")
+            viewModel.register(" Kari Nord ", " karinord ", " Kari@Example.com ", "a long password", OPEN_REGISTRATION)
             assertEquals(AccountUiState.SignedOut(busy = true), viewModel.state.value)
             advanceUntilIdle()
 
@@ -224,12 +224,12 @@ class AccountViewModelTest {
                 )
 
             refusals.entries.forEachIndexed { index, (fields, line) ->
-                viewModel.register(fields.first, fields.second, fields.third, "a long password")
+                viewModel.register(fields.first, fields.second, fields.third, "a long password", OPEN_REGISTRATION)
                 advanceUntilIdle()
 
                 assertEquals(AccountUiState.SignedOut(message = line, completedAttempts = index + 1), viewModel.state.value)
             }
-            viewModel.register("Kari", "karinord", "kari@example.com", "short")
+            viewModel.register("Kari", "karinord", "kari@example.com", "short", OPEN_REGISTRATION)
             advanceUntilIdle()
             assertEquals(
                 AccountUiState.SignedOut(message = AccountMessage.PasswordShort, completedAttempts = refusals.size + 1),
@@ -1631,7 +1631,7 @@ class AccountViewModelTest {
             api.registrationClosed = true
             val viewModel = started()
 
-            viewModel.register("Mari Berg", "mari2", "mari2@example.com", MARI_PASSWORD)
+            viewModel.register("Mari Berg", "mari2", "mari2@example.com", MARI_PASSWORD, OPEN_REGISTRATION)
             advanceUntilIdle()
 
             assertEquals(AccountMessage.RegistrationClosed, (viewModel.state.value as AccountUiState.SignedOut).message)

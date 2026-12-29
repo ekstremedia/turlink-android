@@ -18,8 +18,6 @@ FRIEND="mshare_b_$STAMP"
 OWNER_PASSWORD="$(openssl rand -hex 12)"
 FRIEND_PASSWORD="$(openssl rand -hex 12)"
 NAME="Maestro delt tur"
-OWNER_TOKEN=""
-FRIEND_TOKEN=""
 TRIP="$(node -e 'console.log(require("crypto").randomUUID())')"
 
 # The tokens never go on a command line (`ps` shows those): the bearer header is read from a file only this user can read.
@@ -51,8 +49,8 @@ js() { node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=
 
 cleanup() {
   # Only what this script made: both accounts. The status of each is ignored (an account already gone is the aim).
-  if [ -n "$OWNER_TOKEN" ]; then api owner DELETE me "{\"password\":\"$OWNER_PASSWORD\"}" >/dev/null 2>&1 || true; fi
-  if [ -n "$FRIEND_TOKEN" ]; then api friend DELETE me "{\"password\":\"$FRIEND_PASSWORD\"}" >/dev/null 2>&1 || true; fi
+  if [ -s "$AUTH_OWNER" ]; then api owner DELETE me "{\"password\":\"$OWNER_PASSWORD\"}" >/dev/null 2>&1 || true; fi
+  if [ -s "$AUTH_FRIEND" ]; then api friend DELETE me "{\"password\":\"$FRIEND_PASSWORD\"}" >/dev/null 2>&1 || true; fi
   # The emulator as it was found: the app signed out (its data is wiped, which drops the throwaway token) and the animations back on.
   "$ADB" shell pm clear no.turlink.app >/dev/null 2>&1 || true
   "$EMU" anim on >/dev/null 2>&1 || true
@@ -60,16 +58,9 @@ cleanup() {
 }
 trap cleanup EXIT
 
-register() { # register USERNAME PASSWORD DISPLAYNAME -> token
-  curl -sS -X POST "$API/api/auth/register" -H 'Accept: application/json' -H 'Content-Type: application/json' --data @- <<<"{\"name\":\"$3\",\"username\":\"$1\",\"email\":\"$1@example.test\",\"password\":\"$2\",\"device\":\"e2e\"}" |
-    js 'j.token || (console.error("register refused: " + (j.message || "no token")), process.exit(1))'
-}
-
 say "two accounts: $OWNER and $FRIEND"
-OWNER_TOKEN="$(register "$OWNER" "$OWNER_PASSWORD" "Maestro Eier")"
-printf 'Authorization: Bearer %s\n' "$OWNER_TOKEN" >"$AUTH_OWNER"
-FRIEND_TOKEN="$(register "$FRIEND" "$FRIEND_PASSWORD" "Maestro Venn")"
-printf 'Authorization: Bearer %s\n' "$FRIEND_TOKEN" >"$AUTH_FRIEND"
+printf '%s\n' "$API" "$OWNER" "$OWNER_PASSWORD" "Maestro Eier" "$AUTH_OWNER" | ./gradlew --quiet :app:registerLocalFixture
+printf '%s\n' "$API" "$FRIEND" "$FRIEND_PASSWORD" "Maestro Venn" "$AUTH_FRIEND" | ./gradlew --quiet :app:registerLocalFixture
 
 say "the owner's finished trip, over the API (a synthetic walk, 5 s between fixes)"
 NOW_MS="$(node -e 'console.log(Date.now())')"

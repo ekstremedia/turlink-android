@@ -42,9 +42,9 @@
     <string name="account_change_password_in_browser">Passordet byttes på turlink.no, i nettleseren. Etterpå må du logge inn i appen på nytt.</string>
 
     <string name="account_register_title">Opprett konto</string>
-    <string name="account_register_intro">Velg et navn, et brukernavn og et passord. Du logger inn med e-postadressen din.</string>
+    <string name="account_register_intro">TurLink sjekker foreslått brukernavn. Andre kan finne deg med brukernavnet ditt.</string>
     <string name="account_register_submit">Opprett konto</string>
-    <string name="account_register_private">Profilen din er privat fra start.</string>
+    <string name="account_register_private">Turene dine er private til du deler dem.</string>
     <string name="account_register_have_account">Har du allerede en konto?</string>
 
     <string name="account_field_name">Navn</string>
@@ -136,6 +136,11 @@
     <string name="account_error_password_short">Passordet må ha minst 8 tegn.</string>
     <string name="account_error_password_long">Passordet er for langt. Velg et kortere.</string>
     <string name="account_error_password_wrong">Passordet er feil.</string>
+    <string name="account_error_terms">Les og godta gjeldende bruksvilkår for å opprette konto.</string>
+    <string name="account_error_altcha">Sikkerhetssjekken mislyktes. Prøv igjen.</string>
+    <string name="legal_accept">Jeg godtar bruksvilkårene av %1$s.</string>
+    <string name="nav_about_terms">Vilkår</string>
+    <string name="nav_about_privacy">Personvern</string>
     <string name="account_error_registration_closed">Det er ikke mulig å opprette nye kontoer akkurat nå.</string>
     <string name="api_error_out_of_range">Verdien er utenfor det som er tillatt.</string>
     <string name="api_error_invalid">Verdien mangler eller har feil form.</string>
@@ -367,6 +372,7 @@
     <string name="credits_usage_met">Værvarselet og nedbørradaren, hentet gjennom vår egen tjener.</string>
     <string name="credits_licence_bsd2">BSD-2-Clause</string>
     <string name="credits_licence_bsd3">BSD-3-Clause</string>
+    <string name="credits_licence_mit">MIT</string>
     <string name="credits_licence_apache">Apache License 2.0</string>
     <string name="credits_licence_android_sdk">Android Software Development Kit License</string>
     <string name="credits_licence_jna">LGPL-2.1 eller Apache License 2.0</string>

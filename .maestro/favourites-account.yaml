@@ -61,12 +61,13 @@ appId: no.turlink.app
 - runFlow: steps/open-account.yaml
 - tapOn:
     id: "account-register-open"
-- tapOn:
-    id: "account-field-name"
-- inputText: "Maestro Favourites"
+# Set the unique fixture username before leaving the name field.
 - tapOn:
     id: "account-field-username"
 - inputText: ${output.username}
+- tapOn:
+    id: "account-field-name"
+- inputText: "Maestro Favourites"
 - tapOn:
     id: "account-field-email"
 - inputText: ${output.username + '@example.test'}
@@ -74,11 +75,7 @@ appId: no.turlink.app
     id: "account-field-password"
 - inputText: ${output.password}
 - hideKeyboard
-- scrollUntilVisible:
-    element:
-      id: "account-submit"
-- tapOn:
-    id: "account-submit"
+- runFlow: steps/submit-registration.yaml
 - extendedWaitUntil:
     visible:
       id: "account-passkey-offer-later"

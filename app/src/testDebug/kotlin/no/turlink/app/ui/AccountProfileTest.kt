@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
@@ -34,6 +35,7 @@ import no.turlink.app.account.FakeLocalData
 import no.turlink.app.account.FakePasskeyClient
 import no.turlink.app.account.InMemorySessionStore
 import no.turlink.app.account.MARI_PASSWORD
+import no.turlink.app.account.OPEN_REGISTRATION
 import no.turlink.app.account.PasskeyOutcome
 import no.turlink.app.account.Session
 import no.turlink.app.account.appSignIn
@@ -99,7 +101,26 @@ class AccountProfileTest {
     private fun inside(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true)
 
     private fun register(model: AccountViewModel) =
-        compose.runOnUiThread { model.register("Ola Nordmann", "ola", "ola@example.com", MARI_PASSWORD) }
+        compose.runOnUiThread { model.register("Ola Nordmann", "ola", "ola@example.com", MARI_PASSWORD, OPEN_REGISTRATION) }
+
+    @Test
+    fun `editing the name, username and email together requires the current password and saves all three`() {
+        signedInScreen()
+        node("account-edit-open").performScrollTo().performClick()
+        node("account-field-name").performTextReplacement("Maja Hansen")
+        node("account-field-username").performTextReplacement("my_choice")
+        node("account-field-email").performTextReplacement("maja@example.test")
+        node("account-submit").assertIsNotEnabled()
+        node("account-field-current-password").performTextReplacement(MARI_PASSWORD)
+        node("account-submit").performScrollTo().performClick()
+        node("account-profile").assertExists()
+        assertEquals("Maja Hansen", api.user.name)
+        assertEquals("my_choice", api.user.username)
+        assertEquals("maja@example.test", api.user.email)
+        assertEquals(api.user, store.stored?.user)
+        assertEquals(1, api.calls.count { it == "PATCH /api/me" })
+        assertEquals(0, api.calls.count { it == "POST /api/auth/username" })
+    }
 
     @Test
     fun `the profile has the person, the site's rows, the four settings and the way out`() {

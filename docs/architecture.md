@@ -27,6 +27,13 @@ The app separately encrypts sign-in credentials with a Keystore key. Both cloud 
 and device transfer rules exclude the database. Signing out keeps walks on the device.
 Use **Remove everything from this device** to erase local recordings and zones.
 
+The registration form reads its requirements from TurLink. When requested, the
+[ALTCHA client](../app/src/main/kotlin/no/turlink/app/account/Registration.kt) performs
+the security check on the phone. When the site offers username suggestions,
+leaving the name field can send a username derived from the full name to TurLink
+before signup. The request includes only the candidate and a one-use proof.
+Registration gets a separate proof. No tracking service or third-party account is involved.
+
 Live sharing requires a choice for each walk. Treat a share URL like a password.
 The [3D viewer](../app/src/main/kotlin/no/turlink/app/flyover/) restricts web content to
 the configured site. See [decisions](decisions.md) for the privacy boundaries.

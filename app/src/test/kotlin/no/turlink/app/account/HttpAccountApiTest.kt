@@ -208,7 +208,7 @@ class HttpAccountApiTest {
         runBlocking {
             answer = ScriptedAnswer(201, SESSION_JSON)
 
-            val result = api.register("Mari Berg", "mariberg", "mari@example.com", "correct horse", "Pixel 9")
+            val result = api.register("Mari Berg", "mariberg", "mari@example.com", "correct horse", "Pixel 9", OPEN_REGISTRATION)
 
             assertEquals("POST", sent().method)
             assertEquals("/api/auth/register", sent().path)
@@ -216,6 +216,9 @@ class HttpAccountApiTest {
             val body = JSONObject(sent().body)
             assertEquals("Mari Berg", body.getString("name"))
             assertEquals("mariberg", body.getString("username"))
+            assertFalse(body.has("altcha"))
+            assertFalse(body.has("terms_version"))
+            assertFalse(body.has("terms_locale"))
             assertEquals("mari@example.com", body.getString("email"))
             assertEquals("correct horse", body.getString("password"))
             assertEquals("Pixel 9", body.getString("device"))
@@ -234,7 +237,7 @@ class HttpAccountApiTest {
 
             assertEquals(
                 ApiResult.Refused("account.error.username_taken"),
-                api.register("Mari Berg", "mariberg", "mari@example.com", "correct horse", "Pixel 9"),
+                api.register("Mari Berg", "mariberg", "mari@example.com", "correct horse", "Pixel 9", OPEN_REGISTRATION),
             )
         }
 
@@ -612,7 +615,10 @@ class HttpAccountApiTest {
             // the client behind the person's back: it would make the account twice or use a code twice.
             answer = ScriptedAnswer(200, reset = true)
 
-            assertEquals(ApiResult.Unreachable, api.register("Mari", "mari", "mari@example.com", "correct horse", "Pixel 9"))
+            assertEquals(
+                ApiResult.Unreachable,
+                api.register("Mari", "mari", "mari@example.com", "correct horse", "Pixel 9", OPEN_REGISTRATION),
+            )
             assertEquals(1, requests.size)
 
             assertEquals(ApiResult.Unreachable, api.loginWithPassword("mari@example.com", "pw", "Pixel 9"))

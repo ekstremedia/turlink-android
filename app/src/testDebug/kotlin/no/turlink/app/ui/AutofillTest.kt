@@ -54,6 +54,7 @@ import no.turlink.app.account.InMemorySessionStore
 import no.turlink.app.account.Passkey
 import no.turlink.app.account.PasskeyClient
 import no.turlink.app.account.PasskeyOutcome
+import no.turlink.app.account.RegistrationTerms
 import no.turlink.app.account.Remote
 import no.turlink.app.recording.NumbersFormat
 import no.turlink.app.recording.TrackVisibility
@@ -522,7 +523,7 @@ class AutofillTest {
             assertTrue(done())
         }
         node("account-register").assertExists()
-        assertTrue(api.calls.isEmpty())
+        assertEquals(listOf("GET /api/auth/terms"), api.calls)
     }
 
     /** Opening registration and immediately going Back must retire the old POST /api/auth/login callbacks. */
@@ -599,9 +600,10 @@ class AutofillTest {
     @Test
     fun leavingPendingRegistrationDoesNotOfferToSaveAnUnsubmittedLogin() {
         val finish = CompletableDeferred<Unit>()
-        val api = FakeAccountApi().apply { holdNext = finish }
+        val api = FakeAccountApi()
         val model = showAccount(api)
         node("account-register-open").performScrollTo().performClick()
+        compose.runOnIdle { api.holdNext = finish }
         node("account-field-name").performTextReplacement("Walker")
         node("account-field-username").performTextReplacement("walker")
         node("account-field-email").performTextReplacement("walker@example.test")
@@ -732,9 +734,9 @@ class AutofillTest {
     fun registrationAcceptsPasteAndImeWithoutExposingPassword() {
         var submitted: List<String>? = null
         compose.setContent {
-            RegisterContent(AccountUiState.SignedOut(), { name, username, email, password ->
+            RegisterContent(AccountUiState.SignedOut(), { name, username, email, password, _ ->
                 submitted = listOf(name, username, email, password)
-            }, {})
+            }, {}, { ApiResult.Ok(RegistrationTerms(null, false)) }, "nb", {}, {})
         }
         node("account-field-name").performTextReplacement("Walker")
         node("account-field-username").performTextReplacement("walker")
@@ -764,7 +766,9 @@ class AutofillTest {
             var register by remember { mutableStateOf(false) }
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (register) {
-                    RegisterContent(AccountUiState.SignedOut(), { _, _, _, _ -> }, { register = false })
+                    RegisterContent(AccountUiState.SignedOut(), { _, _, _, _, _ -> }, {
+                        register = false
+                    }, { ApiResult.Ok(RegistrationTerms(null, false)) }, "nb", {}, {})
                 } else {
                     SignInContent(AccountUiState.SignedOut(), null, { _, _ -> false }, {
                         cancellationsAtNavigation = session.cancellations

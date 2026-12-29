@@ -18,7 +18,6 @@ ROUTE="scripts/routes/walk-jotunheimen-synthetic.txt"
 USERNAME="maestro_rec_$(date +%s)"
 PASSWORD="$(openssl rand -hex 12)"
 NAME="Maestro tur"
-TOKEN=""
 SERVICE="no.turlink.app/.recording.service.RecordingService"
 
 # Keep credentials out of process arguments. Pass request bodies on stdin, read
@@ -42,7 +41,7 @@ api() { # api METHOD PATH [JSON]
 }
 
 cleanup() {
-  if [ -n "$TOKEN" ]; then
+  if [ -s "$AUTH" ]; then
     api DELETE me "{\"password\":\"$PASSWORD\"}" >/dev/null 2>&1 || true
   fi
   rm -rf "$SECRETS"
@@ -65,9 +64,7 @@ START_LAT="${START% *}"
 START_LON="${START#* }"
 
 say "account $USERNAME"
-TOKEN="$(api POST auth/register "{\"name\":\"Maestro Rec\",\"username\":\"$USERNAME\",\"email\":\"$USERNAME@example.test\",\"password\":\"$PASSWORD\",\"device\":\"e2e\"}" |
-  node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const j=JSON.parse(s);if(!j.token){console.error("register refused: "+(j.message||"no token"));process.exit(1)}console.log(j.token)})')"
-printf 'Authorization: Bearer %s\n' "$TOKEN" >"$AUTH"
+printf '%s\n' "$API" "$USERNAME" "$PASSWORD" "Maestro Rec" "$AUTH" | ./gradlew --quiet :app:registerLocalFixture
 
 "$EMU" anim off >/dev/null
 "$EMU" location "$START_LAT" "$START_LON"

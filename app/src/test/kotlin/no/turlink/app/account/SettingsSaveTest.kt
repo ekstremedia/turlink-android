@@ -249,7 +249,7 @@ class SettingsSaveTest {
         runTest(dispatcher) {
             val viewModel = started()
 
-            viewModel.register("Ola Nordmann", "ola", "ola@example.com", "a long password")
+            viewModel.register("Ola Nordmann", "ola", "ola@example.com", "a long password", OPEN_REGISTRATION)
             advanceUntilIdle()
             assertTrue(viewModel.signedIn.passkeyOffer)
 
@@ -448,7 +448,7 @@ class SettingsSaveTest {
     fun `a passkey added while the list cannot be read ends the offer all the same`() =
         runTest(dispatcher) {
             val viewModel = started()
-            viewModel.register("Ola Nordmann", "ola", "ola@example.com", "a long password")
+            viewModel.register("Ola Nordmann", "ola", "ola@example.com", "a long password", OPEN_REGISTRATION)
             advanceUntilIdle()
             api.passkeyListUnavailable = true
             viewModel.loadPasskeys()
@@ -470,7 +470,7 @@ class SettingsSaveTest {
             fun restarted() =
                 AccountViewModel(api, store, FakeLocalData(), deviceName = { "Pixel 9" }, io = dispatcher, kept = handle)
                     .also { advanceUntilIdle() }
-            restarted().register("Ola Nordmann", "ola", "ola@example.com", "a long password")
+            restarted().register("Ola Nordmann", "ola", "ola@example.com", "a long password", OPEN_REGISTRATION)
             advanceUntilIdle()
 
             val second = restarted()
@@ -486,7 +486,7 @@ class SettingsSaveTest {
             val handle = SavedStateHandle()
             AccountViewModel(api, store, FakeLocalData(), deviceName = { "Pixel 9" }, io = dispatcher, kept = handle)
                 .also { advanceUntilIdle() }
-                .register("Ola Nordmann", "ola", "ola@example.com", "a long password")
+                .register("Ola Nordmann", "ola", "ola@example.com", "a long password", OPEN_REGISTRATION)
             advanceUntilIdle()
 
             store.stored = Session(api.issueToken(), MARI)
@@ -565,7 +565,7 @@ class SettingsSaveTest {
         runTest(dispatcher) {
             for (oldLogin in listOf(false, true)) {
                 val viewModel = started()
-                viewModel.register("Ola Nordmann", "ola$oldLogin", "ola.$oldLogin@example.com", "a long password")
+                viewModel.register("Ola Nordmann", "ola$oldLogin", "ola.$oldLogin@example.com", "a long password", OPEN_REGISTRATION)
                 advanceUntilIdle()
                 api.oldLogin = oldLogin
                 val device = FakePasskeyClient()
@@ -597,7 +597,7 @@ class SettingsSaveTest {
                 AccountViewModel(api, store, FakeLocalData(), deviceName = { "Pixel 9" }, io = dispatcher, kept = handle)
                     .also { advanceUntilIdle() }
             val first = restarted()
-            first.register("Ola Nordmann", "ola", "ola@example.com", "a long password")
+            first.register("Ola Nordmann", "ola", "ola@example.com", "a long password", OPEN_REGISTRATION)
             advanceUntilIdle()
             first.addPasskey(FakePasskeyClient(), inOffer = true)
             advanceUntilIdle()
@@ -624,7 +624,7 @@ class SettingsSaveTest {
                 val viewModel =
                     AccountViewModel(api, store, FakeLocalData(), deviceName = { "Pixel 9" }, io = dispatcher, kept = handle)
                         .also { advanceUntilIdle() }
-                viewModel.register("Ola Nordmann", "ola$index", "ola.$index@example.com", "a long password")
+                viewModel.register("Ola Nordmann", "ola$index", "ola.$index@example.com", "a long password", OPEN_REGISTRATION)
                 advanceUntilIdle()
                 val user = viewModel.signedIn.user
                 assertEquals("${user.id}:Open", handle.get<String>("passkeyOffer"))

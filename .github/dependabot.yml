@@ -10,10 +10,10 @@ updates:
     # Leave room for the routine batch alongside two individual reviews.
     open-pull-requests-limit: 3
     groups:
-      # Review OkHttp separately against the version MapLibre brings.
+      # Review OkHttp against MapLibre and ALTCHA against the minimum Android API.
       gradle-minor-patch:
         update-types: ["minor", "patch"]
-        exclude-patterns: ["com.squareup.okhttp3:okhttp"]
+        exclude-patterns: ["com.squareup.okhttp3:okhttp", "org.altcha:altcha"]
       gradle-security:
         applies-to: "security-updates"
         update-types: ["minor", "patch"]

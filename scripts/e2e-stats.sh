@@ -11,7 +11,6 @@ EMU="./scripts/emu.sh"
 ADB="${ANDROID_HOME:-$HOME/Android/Sdk}/platform-tools/adb"
 USERNAME="mstats_$(date +%s)"
 PASSWORD="$(openssl rand -hex 12)"
-TOKEN=""
 
 # The token never goes on a command line (`ps` shows those): the bearer header is read from a file only this user can read.
 SECRETS="$(mktemp -d)"
@@ -35,9 +34,7 @@ read_response() {
   node -e '
     try {
       const data = JSON.parse(require("fs").readFileSync(0, "utf8"));
-      if (process.argv[1] === "token" && typeof data.token === "string" && data.token) {
-        console.log(data.token);
-      } else if (process.argv[1] === "dates" && Array.isArray(data.days)) {
+      if (process.argv[1] === "dates" && Array.isArray(data.days)) {
         console.log(data.days.length);
       } else {
         throw new Error();
@@ -50,7 +47,7 @@ read_response() {
 }
 
 cleanup() {
-  if [ -n "$TOKEN" ]; then api DELETE me "{\"password\":\"$PASSWORD\"}" >/dev/null 2>&1 || true; fi
+  if [ -s "$AUTH" ]; then api DELETE me "{\"password\":\"$PASSWORD\"}" >/dev/null 2>&1 || true; fi
   "$ADB" shell pm clear no.turlink.app >/dev/null 2>&1 || true
   "$EMU" anim on >/dev/null 2>&1 || true
   rm -rf "$SECRETS"
@@ -58,9 +55,7 @@ cleanup() {
 trap cleanup EXIT
 
 say "a private calendar with two active years and several walks in the latest month"
-REGISTER="{\"name\":\"Maestro Statistics\",\"username\":\"$USERNAME\",\"email\":\"$USERNAME@example.test\",\"password\":\"$PASSWORD\",\"device\":\"e2e\"}"
-TOKEN="$(api POST auth/register "$REGISTER" | read_response token)"
-printf 'Authorization: Bearer %s\n' "$TOKEN" >"$AUTH"
+printf '%s\n' "$API" "$USERNAME" "$PASSWORD" "Maestro Statistics" "$AUTH" | ./gradlew --quiet :app:registerLocalFixture
 # Keep each walk well away from a day boundary, even when the test runs at midnight.
 NOON="$(node -e 'console.log(new Date().setUTCHours(12, 0, 0, 0))')"
 for days in 405 58 47 38 31 26 19 13 8 3 2 1; do
