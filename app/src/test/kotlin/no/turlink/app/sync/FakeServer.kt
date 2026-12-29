@@ -474,11 +474,15 @@ class FakeServer :
     /** `GET trips/{uuid}?fields=seq,speed`, whole: set by a test. */
     val trimTracks = mutableMapOf<String, JSONObject>()
 
+    /** What that answer waits for: nothing, until a test keeps the trimmer opening. */
+    var beforeTrimTrack: suspend () -> Unit = {}
+
     override suspend fun trimTrack(
         token: String,
         uuid: String,
     ): Reply {
         intercept("trimTrack", token, uuid)?.let { return it }
+        beforeTrimTrack()
         return trimTracks[uuid]?.let { Reply(200, it) } ?: Reply(404, json("message" to "api.error.not_found"))
     }
 

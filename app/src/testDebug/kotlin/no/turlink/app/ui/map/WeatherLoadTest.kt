@@ -9,6 +9,7 @@ import android.os.Looper
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -1167,11 +1168,18 @@ class WeatherLoadTest : MapPaneHarness() {
         assertEquals(cells(home), asked)
     }
 
+    /** The trimmer opens and stays opening: signed out, or without the trip, it closes by itself, and at times before the next line. */
+    private fun openTrimmer() {
+        login = Login("synthetic-token", Owners.account(MARI.id))
+        server.beforeTrimTrack = { awaitCancellation() }
+        model.trim("a-made-up-trip")
+    }
+
     @Test
     fun `R46 a rest under the trimmer is nobody's look`() {
         answering()
         rest(home)
-        model.trim("a-made-up-trip")
+        openTrimmer()
 
         model.cameraRested(Rest(east, 14.0, Box(8.49, 61.695, 8.51, 61.705)))
         settle()
@@ -1185,7 +1193,7 @@ class WeatherLoadTest : MapPaneHarness() {
         val view = Box(8.0, 61.5, 8.6, 61.8)
         model.cameraRested(Rest(home, 12.0, view))
         settle()
-        model.trim("a-made-up-trip")
+        openTrimmer()
         // The map moves to keep the handle in view; home is still on the screen.
         val carried = LatLon(61.66, 8.40)
         model.cameraRested(Rest(carried, 12.0, view))
@@ -1205,7 +1213,7 @@ class WeatherLoadTest : MapPaneHarness() {
         val view = Box(8.0, 61.5, 8.6, 61.8)
         model.cameraRested(Rest(home, 12.0, view))
         settle()
-        model.trim("a-made-up-trip")
+        openTrimmer()
         val carried = LatLon(61.66, 8.40)
         // As the map does when it starts to move for the handle.
         model.cameraCarries(carried)
