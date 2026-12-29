@@ -4,6 +4,7 @@ import no.turlink.app.recording.Zone
 import no.turlink.app.recording.Zones
 import java.util.Locale
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan
 import kotlin.math.ceil
 import kotlin.math.cos
@@ -312,13 +313,15 @@ object BoxPrivacy {
         zone: Zone,
         box: Box,
     ): Boolean {
-        if (!(zone.lat.isFinite() && zone.lon.isFinite() && zone.radius.isFinite() && zone.radius > 0)) return true
-        val cut = Zones.cutCircle(zone)
+        val cut = Zones.checkedCircle(zone) ?: return true
         // The nearest point of the box to the circle's centre: the circle reaches in when that is within the radius.
         val nearestLat = min(box.north, max(box.south, cut.centre.lat))
-        val nearestLon = min(box.east, max(box.west, cut.centre.lon))
+        // The closest edge may be across the date line, including when the zone's own shift crossed it.
+        val delta = Math.IEEEremainder(cut.centre.lon - (box.east + box.west) / 2, 360.0)
+        val lonGap = max(0.0, abs(delta) - (box.east - box.west) / 2)
         val north = (nearestLat - cut.centre.lat) * FLAT_M_PER_DEGREE
-        val east = (nearestLon - cut.centre.lon) * FLAT_M_PER_DEGREE * cos(Math.toRadians(cut.centre.lat))
-        return hypot(north, east) <= cut.radius * 1.05 + 50
+        val east = lonGap * FLAT_M_PER_DEGREE * cos(Math.toRadians(cut.centre.lat))
+        val distance = hypot(north, east)
+        return !distance.isFinite() || distance <= cut.radius * 1.05 + 50
     }
 }

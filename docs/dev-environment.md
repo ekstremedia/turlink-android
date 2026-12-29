@@ -4,7 +4,10 @@ Install Git, GNU Make, Bash, unzip, JDK 17, Node.js 22+ and the Android SDK. Set
 and `ANDROID_HOME`. In Android Studio's SDK Manager, install platform **37.1**,
 Build Tools **36.0.0**, NDK **27.1.12297006**, Platform Tools and the emulator.
 Use the checked-in Gradle wrapper. `make verify` runs without an emulator, server,
-release credentials or Firebase. The first build downloads dependencies.
+release credentials or Firebase. The wrapper checks the Gradle ZIP when downloading
+it for the first time. For a wrapper upgrade, verify the JAR and update
+`distributionSha256Sum` for the binary ZIP using [Gradle's published checksums](https://gradle.org/release-checksums/)
+before running the new wrapper.
 
 | Goal | Command |
 | --- | --- |

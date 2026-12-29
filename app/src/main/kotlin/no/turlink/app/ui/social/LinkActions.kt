@@ -10,11 +10,9 @@ import android.os.Looper
 import android.os.PersistableBundle
 
 /**
- * What the share sheet does with a link's address. **Share** hands it to the system's share dialog as plain text (`ACTION_SEND`), which
- * is the person's choice of where it goes and touches nothing of ours; **Copy** is the only use of the clipboard, only on a tap on Copy,
- * and the clip is marked sensitive so that the system keeps it out of previews, and it is taken off the clipboard [CLEAR_AFTER_MS] later
- * if it is still ours. The address is a secret that opens a trip: it is never logged, never put in an intent's extras for anything but
- * the share dialog, and never kept after the screen.
+ * Hand links to the system share dialog as plain text. The trip sheet copies only on request. A map view also
+ * falls back to copying when no chooser is available. A link can contain a trip code or the centre of a map, so
+ * shield clipboard previews and clear an unchanged copy after [CLEAR_AFTER_MS].
  */
 internal object LinkActions {
     /** How long a copied address stays on the clipboard if nothing else was copied meanwhile. */

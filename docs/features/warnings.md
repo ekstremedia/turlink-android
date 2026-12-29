@@ -5,7 +5,7 @@
 ## Weather and rain
 
 - **What a person sees and can do** — Tap the weather chip for the next two hours of rain and a seven-day forecast. Tap outside to close.
-- **Rules it obeys** — R23, R38, R43, R46, R54. Map forecasts may overlap saved zones. Unreadable zones suppress requests. Withhold Yr coordinates and route-start forecasts unless the whole cell clears every zone.
+- **Rules it obeys** — R23, R38, R43, R46, R54. Map forecasts may overlap saved zones. Unreadable or damaged zones suppress requests, including requests waiting to leave. Withhold Yr coordinates and route-start forecasts unless the whole cell clears every zone.
 - **Decisions behind it** — [D68](../decisions/weather.md#d68) · [D79](../decisions/weather.md#d79) · [D83](../decisions/weather.md#d83) · [D84](../decisions/weather.md#d84) · [D97](../decisions/guidance.md#d97)
 - **Shared across platforms** — Use an anonymous two-decimal cell. Mark older forecasts with their update time. Drop them after six hours. Credit MET Norway.
 - **Android's own mechanism** — The device remembers cell identifiers and zone changes outside backups.

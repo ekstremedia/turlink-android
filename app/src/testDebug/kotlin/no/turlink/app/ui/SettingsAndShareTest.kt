@@ -200,6 +200,11 @@ class SettingsAndShareTest {
     @Test
     fun `Make a link is in view without scrolling on a small phone, with what the link will be above it`() {
         sheet()
+        node("share-link-intro")
+            .assertIsDisplayed()
+            .assertTextContains("navnet ditt", substring = true)
+            .assertTextContains("sende lenken videre", substring = true)
+        assertEquals(0, api.made.size)
         node("share-expiry").assertIsDisplayed().assertTextContains("7 dager")
         node("share-hide").assertIsDisplayed().assertTextContains("500 m")
         node("share-gpx").assertIsDisplayed()

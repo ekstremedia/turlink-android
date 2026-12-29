@@ -345,6 +345,32 @@ class PrivacyBoundaryTest {
         }
 
     @Test
+    fun `a damaged stored zone pauses uploads and preserves originals until repaired`() =
+        runBlocking {
+            val rig = Rig(db!!)
+            val recorder = rig.recorder(scope())
+            recorder.start()
+            with(rig) { recorder.take(fixAt(0), fixAt(10, metresNorth = 100.0)) }
+            clock(rig, 20)
+            val uuid = recorder.stop()!!.uuid
+            val stored = rig.walks.putZone(zoneAt(5_000.0, radius = 99.0, id = 0))
+            assertEquals(listOf(stored), rig.walks.zones())
+            val uploader = rig.uploader()
+            uploader.tick()
+            assertTrue(rig.server.calls.isEmpty())
+            assertEquals(2, rig.queue.length(uuid))
+            assertEquals(2, rig.originals.originals("a1", uuid).size)
+            rig.walks.putZone(stored.copy(radius = 100.0))
+            uploader.tick()
+            assertEquals(
+                2,
+                rig.server.trips
+                    .getValue(uuid)
+                    .points.size,
+            )
+        }
+
+    @Test
     fun `another account's walk is never sent under this one's token, on the real database`() =
         runBlocking {
             val rig = Rig(db!!)

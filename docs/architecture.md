@@ -21,6 +21,12 @@ Map requests reveal the area being viewed. Forecasts use the map centre rounded 
 two decimals, including over a hidden zone. Satellite requests imagery directly from
 Esri only while selected. Satellite tiles are excluded from the ambient cache.
 
+The app stores full recordings and hidden zones in its private Room database for
+offline recording and GPX export. These records rely on Android's storage protection.
+The app separately encrypts sign-in credentials with a Keystore key. Both cloud backup
+and device transfer rules exclude the database. Signing out keeps walks on the device.
+Use **Remove everything from this device** to erase local recordings and zones.
+
 Live sharing requires a choice for each walk. Treat a share URL like a password.
 The [3D viewer](../app/src/main/kotlin/no/turlink/app/flyover/) restricts web content to
 the configured site. See [decisions](decisions.md) for the privacy boundaries.

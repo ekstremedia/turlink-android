@@ -690,7 +690,7 @@
     <string name="share_sheet_title">Compartir la ruta</string>
     <string name="share_sheet_way_link">Con un enlace</string>
     <string name="share_sheet_way_friends">Con amigos</string>
-    <string name="share_sheet_link_lead">Cualquiera con el enlace puede ver la ruta, hasta que caduque o lo retires.</string>
+    <string name="share_sheet_link_lead">Cualquiera con el enlace puede ver tu nombre y tu ruta y reenviar el enlace. El acceso termina cuando el enlace caduca o lo retiras.</string>
     <string name="share_sheet_expiry">El enlace sirve durante</string>
     <string name="share_sheet_hide">Ocultar en los dos extremos de la ruta</string>
     <string name="share_sheet_gpx">Permitir que otros descarguen el archivo GPX</string>

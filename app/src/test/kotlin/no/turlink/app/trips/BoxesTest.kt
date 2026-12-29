@@ -95,6 +95,24 @@ class BoxesTest {
     }
 
     @Test
+    fun `unusable zones hide small boxes and places, and valid zones reach across the date line`() {
+        val street = Box(10.5, 60.5, 10.6, 60.6)
+        for (broken in listOf(
+            home.copy(lat = 91.0),
+            home.copy(lon = 181.0),
+            home.copy(radius = 99.0),
+            home.copy(radius = 1001.0),
+            home.copy(shiftBearing = Double.MAX_VALUE),
+        )) {
+            assertNull(BoxPrivacy.forServer(listOf(broken), street))
+            assertTrue(BoxPrivacy.hides(listOf(broken), LonLatPoint(10.6, 60.6)))
+        }
+        val edge = home.copy(lon = 179.9999)
+        assertNull(BoxPrivacy.forServer(listOf(edge), Box(-179.9999, 59.99, -179.999, 60.01)))
+        assertFalse(BoxPrivacy.hides(listOf(edge), LonLatPoint(-179.9, 60.0)))
+    }
+
+    @Test
     fun `the safety margin counts the box as reached a little before the circle touches it`() {
         // The cut circle is 390 m wide; a box 440 m east of its centre is outside it and inside the margin (5 % and 50 m: 459.5 m).
         val cut = Zones.cutCircle(home)

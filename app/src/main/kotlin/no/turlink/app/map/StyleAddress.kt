@@ -1,68 +1,88 @@
 package no.turlink.app.map
 
+import no.turlink.app.recording.MapLayer
 import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Makes the server's map styles readable for a native client (`docs/map-screen.md`, "How the app loads the style").
- *
- * `/map/outdoor.json` and `/map/satellite.json` name their sources, sprite and glyphs **relative to the site**
- * (`pmtiles:///tiles/basemap-….pmtiles`, `/map/sprites/outdoor`, `/map/glyphs/{fontstack}/{range}.pbf`), which a phone cannot resolve.
- * Every such address gets the app's own base address in front, and nothing else in the style changes. An address that is already
- * absolute is left exactly as it is: the satellite style's one foreign host (Esri, decision 8) stays Esri's.
+ * Checks every resource in TurLink's map styles before MapLibre sees it (R8, D24).
+ * A style may point at the configured site. Satellite alone can also name Esri's imagery tiles.
  */
 object StyleAddress {
     private const val PMTILES = "pmtiles://"
+    private val archive = Regex("""/tiles/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.pmtiles""")
 
-    /** [styleJson] with every site-relative address made absolute under [siteRoot] (the server's address, with or without a trailing `/`). */
+    // Compare the template supplied by the site. Never add an imagery source to a style ourselves.
+    private const val IMAGERY = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
+
+    /** Resolve relative addresses under [siteRoot]. Reject the entire style on an unsupported resource so [StyleLoader] can fall back. */
     fun absolute(
         styleJson: String,
         siteRoot: String,
+        layer: MapLayer = MapLayer.OUTDOOR,
     ): String {
         val root = siteRoot.trimEnd('/')
         val style = JSONObject(styleJson)
-        rewriteString(style, "sprite", root)
-        rewriteString(style, "glyphs", root)
-        style.optJSONObject("sources")?.let { sources ->
+        require(!style.has("imports") && !style.has("font-faces"))
+        for (key in listOf("sprite", "glyphs")) {
+            if (style.has(key)) style.put(key, root + sitePath(style.opt(key), root))
+        }
+        if (style.has("sources")) {
+            val sources = requireNotNull(style.optJSONObject("sources"))
             sources.keys().forEach { name ->
-                val source = sources.optJSONObject(name) ?: return@forEach
-                rewriteString(source, "url", root)
-                source.optJSONArray("tiles")?.let { rewriteTiles(it, root) }
+                rewriteSource(requireNotNull(sources.optJSONObject(name)), root, layer)
             }
         }
         return style.toString()
     }
 
-    private fun rewriteString(
-        owner: JSONObject,
-        key: String,
+    private fun rewriteSource(
+        source: JSONObject,
         root: String,
+        layer: MapLayer,
     ) {
-        val value = owner.opt(key) as? String ?: return
-        owner.put(key, address(value, root))
+        val type = source.opt("type")
+        require(!source.has("urls"))
+        if (type == "geojson") {
+            require(source.opt("data") is JSONObject && !source.has("url") && !source.has("tiles"))
+            return
+        }
+        require(type == "vector" || type == "raster" || type == "raster-dem")
+        require(!source.has("data") && source.has("url") != source.has("tiles"))
+        if (source.has("url")) {
+            // A TileJSON document could introduce further hosts after this check. TurLink uses local PMTiles archives.
+            val url = source.opt("url")
+            require(url is String && url.startsWith(PMTILES))
+            val path = sitePath(url.removePrefix(PMTILES), root)
+            require(archive.matches(path))
+            source.put("url", "$PMTILES$root$path")
+        } else {
+            val tiles = requireNotNull(source.optJSONArray("tiles"))
+            rewriteTiles(tiles, root, layer == MapLayer.SATELLITE && type == "raster")
+        }
     }
 
     private fun rewriteTiles(
         tiles: JSONArray,
         root: String,
+        allowImagery: Boolean,
     ) {
+        require(tiles.length() > 0)
         for (i in 0 until tiles.length()) {
-            val value = tiles.opt(i) as? String ?: continue
-            tiles.put(i, address(value, root))
+            val value = tiles.opt(i)
+            if (allowImagery && value == IMAGERY) continue
+            tiles.put(i, root + sitePath(value, root))
         }
     }
 
-    /** One address: `pmtiles:///x` becomes `pmtiles://<root>/x`, `/x` becomes `<root>/x`, anything else stays. */
-    private fun address(
-        value: String,
+    /** Leave MapLibre's braces intact. A slash must separate the complete site address from the path. */
+    private fun sitePath(
+        value: Any?,
         root: String,
-    ): String =
-        when {
-            value.startsWith(PMTILES) -> {
-                val rest = value.removePrefix(PMTILES)
-                if (rest.startsWith("/") && !rest.startsWith("//")) "$PMTILES$root$rest" else value
-            }
-            value.startsWith("/") && !value.startsWith("//") -> "$root$value"
-            else -> value
-        }
+    ): String {
+        require(value is String)
+        val path = value.removePrefix(root)
+        require(path.startsWith("/") && !path.startsWith("//") && '\\' !in path && path.none { it.isISOControl() })
+        return path
+    }
 }

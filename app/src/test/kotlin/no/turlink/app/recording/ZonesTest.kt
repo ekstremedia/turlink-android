@@ -2,6 +2,7 @@ package no.turlink.app.recording
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
@@ -205,6 +206,27 @@ class ZonesTest {
     @Test
     fun `a zone with no place or no radius cuts everything`() {
         val far = LatLon(10.0, -120.0)
+        val stored = zone(200.0, 0.0, 100.0)
+        for (broken in listOf(
+            stored.copy(lat = 90.01),
+            stored.copy(lat = -90.01),
+            stored.copy(lon = 180.01),
+            stored.copy(lon = -180.01),
+            stored.copy(radius = 99.99),
+            stored.copy(radius = 1000.01),
+            stored.copy(shiftBearing = Double.MAX_VALUE),
+        )) {
+            assertTrue(Zones.insideCut(broken, far, Geodesy))
+        }
+        for (edge in listOf(
+            stored.copy(lat = -90.0, lon = -180.0, radius = 100.0),
+            stored.copy(lat = 90.0, lon = 180.0, radius = 1000.0),
+        )) {
+            assertFalse(Zones.insideCut(edge, far, Geodesy))
+        }
+        for (badDistance in listOf(Double.NaN, Double.POSITIVE_INFINITY, -1.0)) {
+            assertTrue(Zones.insideCut(stored, far) { _, _ -> badDistance })
+        }
         for (
         broken in
         listOf(
@@ -222,10 +244,11 @@ class ZonesTest {
     }
 
     @Test
-    fun `a zone that is not whole has the server delete all of a track, not none of it`() {
+    fun `an unusable zone or distance cannot select stretches for deletion`() {
         val track = Zones.SeqTrack(listOf(0, 1, 2), listOf(60.0, 61.0, 62.0), listOf(10.0, 10.0, 10.0))
         val broken = Zone(1, 60.0, 10.0, Double.NaN, null, 0.0, 0.5)
-        assertEquals(listOf(SeqRange(0, 2)), Zones.stretchesInside(track, broken, Geodesy))
+        assertNull(Zones.stretchesInside(track, broken, Geodesy))
+        assertNull(Zones.stretchesInside(track, zone(200.0, 0.0, 100.0)) { _, _ -> Double.NaN })
     }
 
     @Test

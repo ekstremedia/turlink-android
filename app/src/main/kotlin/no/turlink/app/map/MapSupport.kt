@@ -86,7 +86,7 @@ object StyleLoader {
             runCatching {
                 ApiHttp.calls().newCall(Request.Builder().url("$root/map/$name.json").build()).execute().use { response ->
                     if (!response.isSuccessful) return@use null
-                    StyleAddress.absolute(response.body?.string().orEmpty(), root)
+                    StyleAddress.absolute(response.body?.string().orEmpty(), root, layer)
                 }
             }.getOrNull()?.also { synchronized(cache) { cache[key] = it } }
         }

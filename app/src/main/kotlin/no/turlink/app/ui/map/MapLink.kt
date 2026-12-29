@@ -1,7 +1,5 @@
 package no.turlink.app.ui.map
 
-import android.content.ClipData
-import android.content.ClipboardManager
 import android.content.Context
 import no.turlink.app.R
 import no.turlink.app.links.LinkedView
@@ -20,7 +18,7 @@ import kotlin.math.pow
 
 /**
  * Share this view: [link] goes to the system's share dialog. Where nothing answers it, the link is copied and [say] tells which of the
- * two happened, as the web does without a share sheet. A view link is an address and no secret, so it stays on the clipboard.
+ * two happened, as the web does without a share sheet. A view may centre on a private place, so the copy expires like a trip link.
  */
 internal fun shareViewLink(
     context: Context,
@@ -29,12 +27,7 @@ internal fun shareViewLink(
     say: (res: Int, args: List<Any>, tag: String) -> Unit,
 ) {
     if (LinkActions.send(context, link, title)) return
-    val copied =
-        runCatching {
-            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            clipboard.setPrimaryClip(ClipData.newPlainText(title, link))
-        }.isSuccess
-    if (copied) {
+    if (LinkActions.copy(context, link, title)) {
         say(R.string.map_tools_share_copied, emptyList(), "map-note-share-copied")
     } else {
         say(R.string.map_tools_share_failed, emptyList(), "map-note-share-failed")

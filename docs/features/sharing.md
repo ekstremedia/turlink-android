@@ -34,10 +34,10 @@
 - **What a person sees and can do** — Choose a link or friends, set expiry and trimming, allow GPX or revoke access. Guests can open a link. Dead links show one message and a contour heart.
 - **Rules it obeys** — R9, R22, R26, R28, R29, R44. Hide 200 m at both ends by default. Check the origin and 22 alphanumeric characters. Never persist or log the code.
 - **Decisions behind it** — [D2](../decisions/foundations.md#d2) · [D12](../decisions/foundations.md#d12) · [D36](../decisions/maps.md#d36) · [D47](../decisions/controls.md#d47) · [D98](../decisions/guidance.md#d98)
-- **Shared across platforms** — Copy only on request. Clear after 60 s. Read shared trips without credentials. Discard the code on leaving.
+- **Shared across platforms** — Before creating a link, explain that anyone with it can see the owner's name and trip and forward it. Copy only on request. Clear after 60 s. Read shared trips without credentials. Discard the code on leaving.
 - **Android's own mechanism** — Verified App Links accept only the site’s localized paths. Mark clipboard content sensitive.
 - **Where the code is** — `Screen.Share` `Screen.SharedLink` `social/SharesModel.kt` `links/LinkIntake.kt` `ui/social/`
-- **How it was checked** — `SharesModelTest` `AppLinksTest` `SharedTripUnavailableTest`. Verify signed links and clipboard expiry.
+- **How it was checked** — `SettingsAndShareTest` `SharesModelTest` `AppLinksTest` `SharedTripUnavailableTest`. Verify signed links and clipboard expiry.
 
 <details>
 <summary>IDs and keys · API routes · behavior</summary>
@@ -70,9 +70,9 @@ prefixes.
 - **Rules it obeys** — R20, R40, R46. Exclude private trips, share codes, tilt and the user’s location as a distinct field. Cancel pending actions on dismissal.
 - **Decisions behind it** — [D36](../decisions/maps.md#d36) · [D69](../decisions/weather.md#d69) · [D71](../decisions/weather.md#d71) · [D74](../decisions/weather.md#d74)
 - **Shared across platforms** — Opening a link temporarily overrides the view. Drawing and the GPX tool open the website.
-- **Android's own mechanism** — An intent filter accepts map paths. Use the system share sheet and external browser.
+- **Android's own mechanism** — An intent filter accepts map paths. Use the system share sheet and external browser. If the share sheet is unavailable, mark the clipboard copy sensitive and try to clear it after a minute if unchanged.
 - **Where the code is** — `links/ViewLink.kt` `ui/map/MapLink.kt` `links/Browser.kt`
-- **How it was checked** — `ViewLinkTest` `MapLinkTest` `BrowserLinkTest`. Check verified links on a signed phone.
+- **How it was checked** — `ViewLinkTest` `MapLinkTest` `LinkActionsTest` `BrowserLinkTest`. Check verified links on a signed phone.
 
 <details>
 <summary>IDs and keys</summary>

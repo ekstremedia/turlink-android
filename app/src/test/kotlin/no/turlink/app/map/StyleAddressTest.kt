@@ -1,7 +1,14 @@
 package no.turlink.app.map
 
+import kotlinx.coroutines.test.runTest
+import no.turlink.app.account.LoopbackHttpServer
+import no.turlink.app.account.ScriptedAnswer
+import no.turlink.app.recording.MapLayer
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -31,6 +38,40 @@ class StyleAddressTest {
          "layers":[]}
         """.trimIndent()
 
+    @Test
+    fun `outdoor never accepts a foreign resource including satellite tiles`() {
+        listOf(
+            satellite,
+            outdoor.replace("/map/glyphs", "https://other.test/map/glyphs"),
+            outdoor.replace("/map/sprites", "//other.test/map/sprites"),
+            outdoor.replace("pmtiles:///tiles", "pmtiles://https://other.test/tiles"),
+            outdoor.replace("pmtiles:///tiles", "pmtiles://$root.other.test/tiles"),
+            outdoor.replace("pmtiles:///tiles", "pmtiles:///uploads"),
+            outdoor.replace("/map/sprites", "file:///map/sprites"),
+            """{"sources":{"a":{"type":"raster","tiles":["/tiles/a","https://other.test/tiles"]}}}""",
+        ).forEach { style ->
+            assertThrows(IllegalArgumentException::class.java) { StyleAddress.absolute(style, root) }
+        }
+    }
+
+    @Test
+    fun `a style cannot delegate its choice of host to another document`() {
+        listOf(
+            """{"imports":[{"url":"/style.json"}]}""",
+            """{"font-faces":{"X":[{"url":"https://other.test/font"}]}}""",
+            """{"sprite":[{"id":"sprite","url":"https://other.test/asset"}]}""",
+            """{"sources":{"a":{"type":"vector","url":"/tiles.json"}}}""",
+            """{"sources":{"a":{"type":"image","url":"https://other.test/image"}}}""",
+            """{"sources":{"a":{"type":"geojson","data":"https://other.test/data"}}}""",
+            """{"sources":{"a":{"type":"raster","tiles":[false]}}}""",
+            """{"sources":{"a":{"type":"raster","tiles":[]}}}""",
+            """{"sources":{"a":{"type":"raster","tiles":["/tiles/a"],"url":"pmtiles:///tiles/x.pmtiles"}}}""",
+            """{"sources":{"a":{"type":"geojson","data":{},"urls":["https://other.test/map"]}}}""",
+        ).forEach { style ->
+            assertThrows(IllegalArgumentException::class.java) { StyleAddress.absolute(style, root) }
+        }
+    }
+
     private fun rewritten(
         style: String,
         base: String = root,
@@ -52,7 +93,7 @@ class StyleAddressTest {
 
     @Test
     fun `the satellite style is rewritten the same way and its one foreign host is left exactly as it is`() {
-        val style = rewritten(satellite)
+        val style = JSONObject(StyleAddress.absolute(satellite, root, MapLayer.SATELLITE))
         val sources = style.getJSONObject("sources")
         assertEquals("pmtiles://http://10.0.2.2:8140/tiles/basemap-2026-12.pmtiles", sources.getJSONObject("basemap").getString("url"))
         assertEquals(
@@ -62,17 +103,43 @@ class StyleAddressTest {
     }
 
     @Test
-    fun `a relative tile template is made absolute and an absolute address is never touched twice`() {
+    fun `satellite admits only the approved raster template`() {
+        listOf(
+            satellite.replace("https:", "http:"),
+            satellite.replace("World_Imagery", "Something_Else"),
+            satellite.replace("{x}", "{x}?extra"),
+            satellite.replace("raster", "vector"),
+            satellite.replace("/map/sprites", "https://other.test/sprites"),
+        ).forEach { style ->
+            assertThrows(IllegalArgumentException::class.java) { StyleAddress.absolute(style, root, MapLayer.SATELLITE) }
+        }
+    }
+
+    @Test
+    fun `the loader discards a refused style and can retry with the right layer`() =
+        runTest {
+            LoopbackHttpServer().use { server ->
+                val api = server.url + "/api"
+                server.answer = ScriptedAnswer(200, satellite)
+                assertNull(StyleLoader.load(api, MapLayer.OUTDOOR))
+                assertNotNull(StyleLoader.load(api, MapLayer.SATELLITE))
+                server.answer = ScriptedAnswer(200, outdoor)
+                assertNotNull(StyleLoader.load(api, MapLayer.OUTDOOR))
+                assertEquals(listOf("/map/outdoor.json", "/map/satellite.json", "/map/outdoor.json"), server.requests.map { it.path })
+            }
+        }
+
+    @Test
+    fun `a relative tile template is made absolute and a site address is never touched twice`() {
         val style =
-            """{"version":8,"sources":{"a":{"type":"raster","tiles":["/tiles/{z}/{x}/{y}.png","https://example.test/{z}/{x}/{y}.png"]},
-              "b":{"type":"vector","url":"pmtiles://https://example.test/x.pmtiles"},"c":{"type":"vector","url":"https://example.test/tiles.json"}},
+            """{"version":8,"sources":{"a":{"type":"raster","tiles":["/tiles/{z}/{x}/{y}.png","$root/{z}/{x}/{y}.png"]},
+              "b":{"type":"vector","url":"pmtiles://$root/tiles/x.pmtiles"}},
               "layers":[]}"""
         val sources = rewritten(style).getJSONObject("sources")
         val tiles = sources.getJSONObject("a").getJSONArray("tiles")
         assertEquals("http://10.0.2.2:8140/tiles/{z}/{x}/{y}.png", tiles.getString(0))
-        assertEquals("https://example.test/{z}/{x}/{y}.png", tiles.getString(1))
-        assertEquals("pmtiles://https://example.test/x.pmtiles", sources.getJSONObject("b").getString("url"))
-        assertEquals("https://example.test/tiles.json", sources.getJSONObject("c").getString("url"))
+        assertEquals("$root/{z}/{x}/{y}.png", tiles.getString(1))
+        assertEquals("pmtiles://$root/tiles/x.pmtiles", sources.getJSONObject("b").getString("url"))
 
         // Rewriting what was rewritten changes nothing: the layers screen may be asked twice.
         val once = StyleAddress.absolute(outdoor, root)
@@ -109,17 +176,20 @@ class StyleAddressTest {
     }
 
     @Test
-    fun `no source of the app names the satellite host, only the server's style does`() {
-        // The satellite layer's photographs come from Esri, but the host is in the server's satellite.json only: the app writes no address
-        // of its own to it (AGENTS.md, "Privacy and zero third-party hosts"), so a new place that knows it is a failure.
-        val offences =
+    fun `only the style validator names the satellite host`() {
+        val references =
             java.io
                 .File("src/main/kotlin")
                 .walkTopDown()
                 .filter { it.extension == "kt" }
-                .filter { file -> file.readLines().any { it.contains("arcgisonline") } }
-                .map { it.name }
+                .flatMap { file -> file.readLines().filter { "arcgisonline" in it }.map { file.name to it.trim() } }
                 .toList()
-        assertTrue(offences.toString(), offences.isEmpty())
+        val template =
+            JSONObject(satellite)
+                .getJSONObject("sources")
+                .getJSONObject("imagery")
+                .getJSONArray("tiles")
+                .getString(0)
+        assertEquals(listOf("StyleAddress.kt" to "private const val IMAGERY = \"$template\""), references)
     }
 }

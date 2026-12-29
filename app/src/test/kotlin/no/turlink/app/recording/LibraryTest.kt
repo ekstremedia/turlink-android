@@ -435,6 +435,17 @@ class LibraryTest {
         }
 
     @Test
+    fun `a damaged zone cannot delete points from uploaded walks or clear the queue`() =
+        rig {
+            seed("w1")
+            val broken = zoneAt(0.0, radius = 99.0)
+            assertEquals(Cleaned(0, 0, Cleaned.Stopped.FAILED), library.cleanZone("a1", broken))
+            assertTrue(server.calls.isEmpty())
+            assertEquals(0, library.cutUnsent(broken))
+            assertEquals(3, stores.queue.length("w1"))
+        }
+
+    @Test
     fun `cleaning stops at a 429 and at a 401 and says how far it got`() =
         rig {
             server.listed = listOf("t1", "t2")
@@ -458,6 +469,8 @@ class LibraryTest {
                     """{"seq":[0,1,2],"lat":[60.0,"60",60.0],"lon":[10.0,10.0,10.0]}""",
                     """{"seq":[0,1.5,2],"lat":[60.0,60.0,60.0],"lon":[10.0,10.0,10.0]}""",
                     """{"seq":[0,1],"lat":[60.0,60.0],"lon":[10.0,null]}""",
+                    """{"seq":[0,1],"lat":[90.1,60.0],"lon":[10.0,10.0]}""",
+                    """{"seq":[0,1],"lat":[60.0,60.0],"lon":[10.0,-180.1]}""",
                     """{"seq":[0,-1],"lat":[60.0,60.0],"lon":[10.0,10.0]}""",
                 )
             for (json in bad) {

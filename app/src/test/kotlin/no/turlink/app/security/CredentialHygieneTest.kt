@@ -3,7 +3,9 @@ package no.turlink.app.security
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.w3c.dom.Element
 import java.io.File
+import javax.xml.parsers.DocumentBuilderFactory
 
 /**
  * Rules about where a login must never end up, pinned as tests because they are broken by an
@@ -18,23 +20,41 @@ class CredentialHygieneTest {
     @Test
     fun `the app opts out of backups, and says so for the 12 and later mechanism too`() {
         assertTrue(manifest.contains("""android:allowBackup="false""""))
+        assertTrue(manifest.contains("""android:fullBackupContent="false""""))
         assertTrue(manifest.contains("""android:dataExtractionRules="@xml/data_extraction_rules""""))
     }
 
     @Test
     fun `the extraction rules leave out every folder, for a cloud backup and for a device transfer`() {
-        val rules = File(main, "res/xml/data_extraction_rules.xml").readText()
-        val domains = listOf("root", "file", "database", "sharedpref", "external")
+        val rules = DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File(main, "res/xml/data_extraction_rules.xml"))
+        val domains =
+            setOf(
+                "root",
+                "file",
+                "database",
+                "sharedpref",
+                "external",
+                "device_root",
+                "device_file",
+                "device_database",
+                "device_sharedpref",
+            )
 
         listOf("cloud-backup", "device-transfer").forEach { section ->
-            val body = rules.substringAfter("<$section").substringBefore("</$section>")
-            assertTrue("$section exists", rules.contains("<$section"))
-            domains.forEach { domain ->
-                assertTrue("$section excludes $domain", body.contains("""<exclude domain="$domain""""))
-            }
-            // An include would put something back.
-            assertTrue("$section includes nothing", !body.contains("<include"))
+            val sections = rules.getElementsByTagName(section)
+            assertEquals(section, 1, sections.length)
+            val body = sections.item(0) as Element
+            val excluded = body.getElementsByTagName("exclude")
+            val folders =
+                (0 until excluded.length).map { index ->
+                    val rule = excluded.item(index) as Element
+                    assertEquals("$section excludes the entire folder", ".", rule.getAttribute("path"))
+                    rule.getAttribute("domain")
+                }
+            assertEquals(section, domains, folders.toSet())
         }
+        assertEquals(0, rules.getElementsByTagName("include").length)
+        assertEquals(0, rules.getElementsByTagName("cross-platform-transfer").length)
     }
 
     @Test

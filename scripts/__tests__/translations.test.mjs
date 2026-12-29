@@ -161,3 +161,17 @@ test('values/strings.xml default matches values-nb/strings.xml', () => {
   const flat = (parsed) => [...parsed.plurals.entries()].map(([name, items]) => [name, [...items.entries()]]);
   assert.deepEqual(flat(base), flat(nb));
 });
+
+test('the link introduction explains who can see the name and forward the link in every language', () => {
+  const wording = {
+    nb: ['Alle med lenken', 'navnet ditt', 'sende lenken videre'],
+    nn: ['Alle med lenka', 'namnet ditt', 'sende lenka vidare'],
+    en: ['Anyone with the link', 'your name', 'forward the link'],
+    es: ['Cualquiera con el enlace', 'tu nombre', 'reenviar el enlace'],
+  };
+  for (const locale of LOCALES) {
+    const file = path.join(RES_DIR, `values-${locale}`, 'strings.xml');
+    const text = parseStringsXml(file).entries.get('share_sheet_link_lead');
+    for (const phrase of wording[locale]) assert.ok(text.includes(phrase), locale + ' ' + phrase);
+  }
+});
