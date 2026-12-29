@@ -1,17 +1,28 @@
 package no.turlink.app.map.contours
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import no.turlink.app.map.MapRetry
 import no.turlink.app.ui.map.MapDefaults
 import no.turlink.app.ui.map.contourZooms
 import no.turlink.app.ui.map.terrainOf
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.maplibre.android.style.sources.TileData
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
@@ -22,6 +33,7 @@ import kotlin.math.abs
 import kotlin.math.sqrt
 
 /** The contour lines made on the phone (R35): the archive, the lines, the vector tile and what is kept, on made-up ground. */
+@OptIn(ExperimentalCoroutinesApi::class)
 class ContourTilesTest {
     @get:Rule
     val files = TemporaryFolder()
@@ -51,7 +63,7 @@ class ContourTilesTest {
             // 2 m higher for every row of the terrain's pixels: a 10 m line crosses some tile of four pixels.
             val contours =
                 DemContours(
-                    Archive(mapOf((12 to (2048 to 1024)) to byteArrayOf(0))),
+                    { Archive(mapOf((12 to (2048 to 1024)) to byteArrayOf(0))) },
                     heightsOf = { FloatArray(DemContours.TILE * DemContours.TILE) { it / DemContours.TILE * 2f } },
                     work = Dispatchers.Unconfined,
                 )
@@ -61,6 +73,85 @@ class ContourTilesTest {
 
             val levels = tiles.filter { it.isNotEmpty() }.flatMap { Vector.layer(it).features }.map { it.tags.getValue("ele") }
             assertTrue(levels.toString(), 200 in levels)
+        }
+
+    /** Ground that rises 2 m for every row of the terrain's pixels, read from [terrain]; MapLibre asks for one of its tiles. */
+    private fun TestScope.slope(
+        retry: MapRetry,
+        terrain: suspend () -> RangeReader,
+    ) = DemContours(
+        terrain,
+        heightsOf = { FloatArray(DemContours.TILE * DemContours.TILE) { it / DemContours.TILE * 2f } },
+        work = StandardTestDispatcher(testScheduler),
+        retry = retry,
+    )
+
+    private suspend fun DemContours.wanted() = (fetchTile(12, 2048, 1024) as TileData.Mvt).data
+
+    private val ground = Archive(mapOf((11 to (1024 to 512)) to byteArrayOf(0)))
+
+    @Test
+    fun `lines whose terrain could not be read come when the network is back, without the map being moved`() =
+        runTest {
+            val retry = MapRetry().apply { seen(true) }
+            var signal = false
+            val contours =
+                slope(retry) {
+                    RangeReader {
+                        at,
+                        length,
+                        ->
+                        if (signal) ground.read(at, length) else throw IOException("no signal")
+                    }
+                }
+
+            val tile = async { contours.wanted() }
+            advanceTimeBy(30_000)
+            assertFalse(tile.isCompleted)
+
+            signal = true
+            retry.networkBack()
+            runCurrent()
+            assertTrue(tile.await().isNotEmpty())
+            assertEquals(30_000L, currentTime)
+        }
+
+    @Test
+    fun `they come after a while too, for a phone that counted as connected all the time`() =
+        runTest {
+            val asked = mutableListOf<Long>()
+            val contours =
+                slope(MapRetry().apply { seen(true) }) {
+                    asked += currentTime / 1000
+                    if (asked.size < 5) throw IOException("the style that names the terrain did not come") else ground
+                }
+
+            assertTrue(contours.wanted().isNotEmpty())
+            assertEquals(listOf(0L, 5L, 20L, 65L, 125L), asked)
+        }
+
+    @Test
+    fun `an archive that is gone is opened once more, by the address the style has then`() =
+        runTest {
+            val editions = ArrayDeque(listOf(RangeReader { _, _ -> throw ArchiveGone("old") }, ground))
+            val contours = slope(MapRetry().apply { seen(true) }) { editions.removeFirst() }
+
+            assertTrue(contours.wanted().isNotEmpty())
+            assertEquals("at once", 0L, currentTime)
+        }
+
+    @Test
+    fun `an archive that the style still names though it is gone is not asked for over and over`() =
+        runTest {
+            var opened = 0
+            val contours =
+                slope(MapRetry().apply { seen(true) }) {
+                    opened++
+                    RangeReader { _, _ -> throw ArchiveGone("old") }
+                }
+
+            assertTrue(runCatching { contours.wanted() }.exceptionOrNull() is ArchiveGone)
+            assertEquals(2, opened)
         }
 
     @Test
@@ -150,7 +241,14 @@ class ContourTilesTest {
             // Ground that rises to the south, the same in every terrain tile of the world's pixels: a line of one height runs east.
             val contours =
                 DemContours(
-                    Archive((0..63).flatMap { x -> (0..63).map { y -> (6 to (x to y)) to byteArrayOf(x.toByte(), y.toByte()) } }.toMap()),
+                    {
+                        Archive(
+                            (0..63)
+                                .flatMap { x ->
+                                    (0..63).map { y -> (6 to (x to y)) to byteArrayOf(x.toByte(), y.toByte()) }
+                                }.toMap(),
+                        )
+                    },
                     heightsOf = { tile -> FloatArray(DemContours.TILE * DemContours.TILE) { tile[1] * 512f + it / DemContours.TILE } },
                     work = Dispatchers.Unconfined,
                 )

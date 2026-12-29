@@ -5,12 +5,15 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import kotlinx.coroutines.flow.MutableStateFlow
+import no.turlink.app.map.MapRetry
 import no.turlink.app.map.MapStyles
 import no.turlink.app.map.TileCache
 import no.turlink.app.recording.DeviceSettings
 import no.turlink.app.recording.MapLayer
 import no.turlink.app.ui.Behind
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,6 +33,12 @@ class LayerStyleTest {
     private val settings = MutableStateFlow(DeviceSettings(layer = MapLayer.OUTDOOR))
     private var behind by mutableStateOf(false)
     private lateinit var drawn: LayerStyle
+
+    private val retry = MapRetry().apply { seen(true) }
+    private val edition = MutableStateFlow(0)
+    private var signal = true
+    private var served = "style"
+    private var failed = false
 
     /** What was done with the tile cache and the server, in order. */
     private val done = mutableListOf<String>()
@@ -60,9 +69,11 @@ class LayerStyleTest {
                         cache = { cache },
                         load = { layer ->
                             done += "load $layer"
-                            "style of $layer"
+                            "$served of $layer".takeIf { signal }
                         },
-                        onFailed = {},
+                        onFailed = { failed = it },
+                        retry = retry,
+                        edition = edition,
                     )
             }
         }
@@ -90,6 +101,56 @@ class LayerStyleTest {
 
         assertEquals("style of SATELLITE", drawn.style?.json)
         assertEquals("the cache holds nothing before the style is asked for", listOf("clear", "limit nothing", "load SATELLITE"), done)
+    }
+
+    @Test
+    fun `a map opened without a network says so, and comes by itself when the network is back`() {
+        signal = false
+        map()
+        compose.waitForIdle()
+        assertEquals(MapStyles.choose(null), drawn.style)
+        assertTrue(failed)
+
+        signal = true
+        on { retry.networkBack() }
+
+        assertEquals("style of OUTDOOR", drawn.style?.json)
+        assertFalse(failed)
+    }
+
+    @Test
+    fun `it is asked for again after a while too, and at once when the map comes in front`() {
+        signal = false
+        map()
+        compose.waitForIdle()
+        done.clear()
+        compose.mainClock.advanceTimeBy(5_100)
+        compose.waitForIdle()
+        assertEquals(1, done.count { it == "load OUTDOOR" })
+
+        on { retry.seen(false) }
+        compose.mainClock.advanceTimeBy(600_000)
+        compose.waitForIdle()
+        assertEquals("nothing is asked for behind a screen", 1, done.count { it == "load OUTDOOR" })
+
+        signal = true
+        on { retry.seen(true) }
+        assertEquals("style of OUTDOOR", drawn.style?.json)
+    }
+
+    @Test
+    fun `a new edition takes the old one's place when it is here, and not before`() {
+        map()
+        compose.waitForIdle()
+        signal = false
+        on { edition.value++ }
+        assertEquals("style of OUTDOOR", drawn.style?.json)
+        assertFalse("there is a map", failed)
+
+        signal = true
+        served = "new style"
+        on { retry.networkBack() }
+        assertEquals("new style of OUTDOOR", drawn.style?.json)
     }
 
     @Test

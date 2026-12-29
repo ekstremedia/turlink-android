@@ -93,6 +93,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -113,7 +114,9 @@ import no.turlink.app.map.Appearance
 import no.turlink.app.map.Heading
 import no.turlink.app.map.LocateMode
 import no.turlink.app.map.MapDetails
+import no.turlink.app.map.MapRetry
 import no.turlink.app.map.OwnPosition
+import no.turlink.app.map.PatientCalls
 import no.turlink.app.map.Questions
 import no.turlink.app.map.StyleLoader
 import no.turlink.app.map.ZoneDrawing
@@ -347,18 +350,22 @@ fun MapScreen(
             reload,
             cache = { offlineTileCache(context) },
             load = { StyleLoader.load(BuildConfig.API_BASE_URL, it) },
-            onFailed = { model.setTilesFailed(true) },
+            onFailed = model::setTilesFailed,
         )
     val contours =
         rememberContours(wanted = settings.contours && style?.fallback == false) {
             StyleLoader.load(BuildConfig.API_BASE_URL, MapLayer.OUTDOOR)
         }
-    // A map that did not load is tried again when it comes back in front.
-    LaunchedEffect(inFront) {
-        if (inFront && model.ui.value.tilesFailed && style?.fallback == true) {
-            model.setTilesFailed(false)
-            reload++
+    val calls =
+        remember {
+            // As it is chosen when a piece is to be asked for again, also before the screen has heard of a change.
+            val chosen = model.settings
+            PatientCalls.ofMap { chosen.value.layer == MapLayer.SATELLITE }
         }
+    // What did not load is asked for again while the map is in front, and at once when it comes back there.
+    LifecycleStartEffect(Unit) {
+        MapRetry.shared.seen(true)
+        onStopOrDispose { MapRetry.shared.seen(false) }
     }
 
     // ---- Permissions, and what each answer goes on to
@@ -572,6 +579,7 @@ fun MapScreen(
             Box(Modifier.fillMaxSize().closingTaps(taps, model)) {
                 MapCanvas(
                     styleJson = style?.json,
+                    calls = calls,
                     satellite = photo,
                     details = settings.details,
                     contours = contours,
@@ -582,7 +590,6 @@ fun MapScreen(
                     commands = model.commands,
                     onCamera = model::cameraMoved,
                     onGesture = model::gesture,
-                    onTilesFailed = model::setTilesFailed,
                     onSettled = model::viewSettled,
                     onTrip = model::openReview,
                     paths = paths,

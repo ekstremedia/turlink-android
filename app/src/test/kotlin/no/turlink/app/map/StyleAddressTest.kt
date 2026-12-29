@@ -130,6 +130,29 @@ class StyleAddressTest {
         }
 
     @Test
+    fun `a style whose map file is gone is read again, once for each file`() =
+        runTest {
+            LoopbackHttpServer().use { server ->
+                val api = server.url + "/api"
+                server.answer = ScriptedAnswer(200, outdoor)
+                val old = StyleLoader.load(api, MapLayer.OUTDOOR)
+                assertEquals("kept in memory", old, StyleLoader.load(api, MapLayer.OUTDOOR))
+                assertEquals(1, server.requests.size)
+
+                val edition = StyleLoader.edition.value
+                server.answer = ScriptedAnswer(200, outdoor.replace("basemap-2026-12", "basemap-2027-01"))
+                StyleLoader.gone(server.url + "/tiles/basemap-2026-12.pmtiles")
+                assertEquals(edition + 1, StyleLoader.edition.value)
+                val fresh = JSONObject(StyleLoader.load(api, MapLayer.OUTDOOR).orEmpty()).getJSONObject("sources").getJSONObject("basemap")
+                assertEquals("pmtiles://${server.url}/tiles/basemap-2027-01.pmtiles", fresh.getString("url"))
+
+                // The pieces that were still on their way say the same, and it was heard already.
+                StyleLoader.gone(server.url + "/tiles/basemap-2026-12.pmtiles")
+                assertEquals(edition + 1, StyleLoader.edition.value)
+            }
+        }
+
+    @Test
     fun `a relative tile template is made absolute and a site address is never touched twice`() {
         val style =
             """{"version":8,"sources":{"a":{"type":"raster","tiles":["/tiles/{z}/{x}/{y}.png","$root/{z}/{x}/{y}.png"]},

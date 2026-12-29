@@ -12,6 +12,7 @@ Record Google Play dates and versions only after public availability is confirme
 - 2026-12-29 · [Account](docs/features/account.md#account-and-sign-in) · Keep signup in the app. Read and accept the latest terms when published. The phone performs TurLink’s security check to discourage automated signups.
 
 - 2026-12-29 · [Sharing](docs/features/sharing.md) · Explain who can see your name and trip before you make a link. Treat copied map views as sensitive because they can pinpoint a place.
+- 2026-12-29 · [Map](docs/features/map.md#map-controls-and-layers) · Ask again for pieces of the map, contour lines and the style that did not load, without moving the map. Read the style anew when a new edition of the map has replaced the old one.
 - 2026-12-29 · R19–R21 · Keep recordings on the phone and pause uploads if a hidden zone is damaged. Protect nearby places across the date line and block cleanup until the zone is usable.
 - 2026-12-29 · [Map privacy](docs/features/map.md#map-controls-and-layers) · Check map styles before loading them so only Satellite can request Esri imagery. Exclude every app folder from cloud backups and device transfers.
 - 2026-12-29 · [Build setup](docs/dev-environment.md) · Verify new Gradle downloads against the published checksum before running the build.

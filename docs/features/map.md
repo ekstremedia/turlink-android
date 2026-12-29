@@ -48,9 +48,9 @@ Display language names in their own language. Keep the tags `nb`, `nn`, `en` and
 - **Rules it obeys** — R7, R8, R9, R10, R20, R25a, R34, R35, R38, R40, R41, R42, R43. Keep the chosen zoom. Show credits even in full screen. Fetch Esri imagery only on Satellite and never cache it.
 - **Decisions behind it** — [D12](../decisions/foundations.md#d12) · [D24](../decisions/maps.md#d24) · [D27](../decisions/maps.md#d27) · [D33](../decisions/maps.md#d33) · [D44](../decisions/controls.md#d44) · [D48](../decisions/controls.md#d48) · [D49](../decisions/controls.md#d49) · [D50](../decisions/controls.md#d50) · [D51](../decisions/controls.md#d51) · [D63](../decisions/controls.md#d63) · [D65](../decisions/controls.md#d65) · [D71](../decisions/weather.md#d71) · [D84](../decisions/weather.md#d84) · [D87](../decisions/guidance.md#d87) · [D88](../decisions/guidance.md#d88) · [D92](../decisions/guidance.md#d92) · [D99](../decisions/guidance.md#d99) · [D103](../decisions/guidance.md#d103)
 - **Shared across platforms** — Outdoor by default, contours off. Keep controls 12 dp from the edges and move zoom into Layers on short screens. Tap the compass to reset tilt and bearing.
-- **Android's own mechanism** — Check style resources before passing them to MapLibre. Unsupported styles leave the local map and recording available. On-device contour tracing uses terrain tiles. Keep Esri attribution visible after OK.
+- **Android's own mechanism** — Check style resources before passing them to MapLibre. Unsupported styles leave the local map and recording available. On-device contour tracing uses terrain tiles. Keep Esri attribution visible after OK. MapLibre gives up a tile at its first failed answer, so `PatientCalls` holds the failure back and asks again when `MapRetry` says. Letters, symbols and the finder's routes are not held back.
 - **Where the code is** — `Screen.Map` `ui/map/MapScreen.kt` `ui/map/MapCanvas.kt` `map/`
-- **How it was checked** — `MapStylesTest` `StyleAddressTest` `MapTurnTest`. Check compass, gestures and TalkBack on a phone.
+- **How it was checked** — `MapStylesTest` `StyleAddressTest` `PatientCallsTest` `LayerStyleTest` `MapTurnTest`. Check compass, gestures and TalkBack on a phone.
 
 <details>
 <summary>IDs and keys · behavior</summary>
