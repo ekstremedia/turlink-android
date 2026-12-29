@@ -66,6 +66,8 @@ data class WalkEntity(
     val live: String?,
     /** The hidden zones changed after the walk started: it is never shared live again (D72). */
     @ColumnInfo(defaultValue = "0") val zonesChanged: Boolean,
+    @ColumnInfo(defaultValue = "0") val uploadEpoch: Long,
+    @ColumnInfo(defaultValue = "0") val deletedTail: Int,
 )
 
 /**
@@ -185,6 +187,8 @@ internal fun Walk.toEntity() =
         cut?.toJson(),
         live?.toJson(),
         zonesChanged,
+        uploadEpoch,
+        deletedTail,
     )
 
 internal fun WalkEntity.toWalk() =
@@ -221,6 +225,8 @@ internal fun WalkEntity.toWalk() =
         cut?.let(Cut::ofJson),
         live?.let(::liveStateOfJson),
         zonesChanged,
+        uploadEpoch,
+        deletedTail,
     )
 
 internal fun Original.toEntity(tripUuid: String) = FixEntity(tripUuid, n, hidden, gap, fix)

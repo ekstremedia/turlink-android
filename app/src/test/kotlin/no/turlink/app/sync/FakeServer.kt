@@ -58,6 +58,7 @@ class FakeServer :
         /** The seqs that said `new_segment`. */
         val breaks: MutableList<Int> = mutableListOf(),
         val sharing: Sharing = Sharing(),
+        var uploadEpoch: Long = 0,
     )
 
     /** One request the server got. */
@@ -153,6 +154,7 @@ class FakeServer :
         startedAtMs: Long,
         utcOffsetS: Int,
         live: LivePut?,
+        fenceUpload: Boolean,
     ): Reply {
         intercept("put", token, uuid, live = live)?.let { return it }
         if (uuid in deleted) return Reply(404, json("message" to "api.error.not_found"))
@@ -161,6 +163,10 @@ class FakeServer :
         // The secret binds only when the trip is made.
         if (existing == null) trip.sharing.secret = live?.secret
         val body = tripBody(trip)
+        if (fenceUpload) {
+            trip.uploadEpoch++
+            body.put("upload_epoch", trip.uploadEpoch)
+        }
         if (live != null) body.put("revision", revision(trip)).put("generation", trip.sharing.generation)
         return answer("put", Reply(if (existing == null) 201 else 200, body))
     }
@@ -170,10 +176,14 @@ class FakeServer :
         uuid: String,
         points: List<NumberedPoint>,
         live: LiveBatch?,
+        uploadEpoch: Long,
     ): Reply {
         intercept("points", token, uuid, points.joinToString(",") { it.seq.toString() }, live)?.let { return it }
         if (uuid in deleted) return Reply(404, json("message" to "api.error.not_found"))
         val trip = trips[uuid] ?: return Reply(404, json("message" to "api.error.not_found"))
+        if (uploadEpoch != trip.uploadEpoch) {
+            return Reply(409, json("next_seq" to trip.nextSeq, "upload_epoch" to trip.uploadEpoch))
+        }
         if (points.isNotEmpty() && points.first().seq > trip.nextSeq) {
             return Reply(409, json("message" to "api.error.trip_seq_gap", "next_seq" to trip.nextSeq))
         }

@@ -31,8 +31,10 @@ class HttpTripApi(
         startedAtMs: Long,
         utcOffsetS: Int,
         live: LivePut?,
+        fenceUpload: Boolean,
     ): Reply {
         val body = JSONObject().put("started_at_ms", startedAtMs).put("activity", "walking").put("utc_offset_s", utcOffsetS)
+        if (fenceUpload) body.put("fence_upload", true)
         live?.secret?.let { body.put("live_secret", it) }
         return call("PUT", trip(uuid), token, body, if (live == null) emptyMap() else mapOf("revision" to "1"))
     }
@@ -42,8 +44,10 @@ class HttpTripApi(
         uuid: String,
         points: List<NumberedPoint>,
         live: LiveBatch?,
+        uploadEpoch: Long,
     ): Reply {
         val body = JSONObject().put("points", JSONArray(points.map(TripJson::point)))
+        if (uploadEpoch > 0) body.put("upload_epoch", uploadEpoch)
         if (live != null) {
             body.put("live_secret", live.secret).put("live_revision", live.revision)
             live.epoch?.let { body.put("live_epoch", it) }

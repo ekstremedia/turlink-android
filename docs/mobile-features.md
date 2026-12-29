@@ -11,8 +11,8 @@ Start with a feature or the [change log](#log). Expand an entry for its control 
 text keys and API routes. Android maps `map.note.welcome` to `map_note_welcome`.
 Code paths start in [the app package](../app/src/main/kotlin/no/turlink/app/).
 
-The [TurLink project](https://github.com/ekstremedia/turlink) owns the API, map,
-design and platform parity contracts. R numbers refer to map rules, D numbers to
+The [TurLink project](https://github.com/ekstremedia/turlink) owns the API, map
+and design contracts. R numbers refer to map rules, D numbers to
 [Android decisions](decisions.md). Use synthetic examples only.
 
 ## The entry template
@@ -53,8 +53,9 @@ For a visible change, update the linked topic and prepend a dated PR summary to 
 
 ## Log
 
-These PR numbers refer to the original Android development history.
+Earlier PR numbers refer to the original Android development history.
 
+- 2026-12-29 | R19–R21 | [Hidden zones and upload](features/recording.md#guest-trips-and-upload) now reconcile uncertain batches before renumbering points. Both apps keep empty walks local. Covered by `UploaderTest`, `HttpTripApiTest` and `MigrationTest`.
 - 2026-12-29 | #60 | Keep a closed trip review from reopening over the route finder when loading finishes.
 - 2026-12-29 | #59 | Read public release notes in Settings without signing in.
 - 2026-12-29 | #58 | Browse private walking statistics, choose which trips count and see summaries after saving.

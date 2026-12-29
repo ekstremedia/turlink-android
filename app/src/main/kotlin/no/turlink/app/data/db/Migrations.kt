@@ -122,6 +122,15 @@ val MIGRATION_7_8: Migration =
         }
     }
 
+/** Existing walks have never fenced an upload and have no tail removed by one. */
+val MIGRATION_8_9: Migration =
+    object : Migration(8, 9) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `trips` ADD COLUMN `uploadEpoch` INTEGER NOT NULL DEFAULT 0")
+            db.execSQL("ALTER TABLE `trips` ADD COLUMN `deletedTail` INTEGER NOT NULL DEFAULT 0")
+        }
+    }
+
 /** The 22 columns of a point, as Room writes the embedded `Fix` (both `fixes` and `upload_queue` have them). */
 private const val POINT_COLUMNS =
     "`t` INTEGER NOT NULL, `lat` REAL NOT NULL, `lon` REAL NOT NULL, `ele` REAL, `hAcc` REAL, `vAcc` REAL, `speed` REAL, " +

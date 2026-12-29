@@ -55,7 +55,7 @@ restarts. Only ask for activity access when the step counter is on.
 
 - **What a person sees and can do** — Warn before replacing the oldest of three guest trips. Offer export or sign-in. Ask once per account before moving guest trips.
 - **Rules it obeys** — R9, R9a, R10a, R11, R16, R23, R24, R46. Upload for the active owner only, about every 15 s or 500 fixes. Retry by queue position and reconcile lost replies.
-- **Decisions behind it** — [D17](../decisions/foundations.md#d17) · [D18](../decisions/foundations.md#d18) · [D19](../decisions/foundations.md#d19) · [D21](../decisions/foundations.md#d21) · [D37](../decisions/maps.md#d37) · [D53](../decisions/controls.md#d53) · [D75](../decisions/weather.md#d75)
+- **Decisions behind it** — [D17](../decisions/foundations.md#d17) · [D18](../decisions/foundations.md#d18) · [D19](../decisions/foundations.md#d19) · [D21](../decisions/foundations.md#d21) · [D37](../decisions/maps.md#d37) · [D53](../decisions/controls.md#d53) · [D75](../decisions/weather.md#d75) · [D102](../decisions/guidance.md#d102)
 - **Shared across platforms** — Choose live, after finishing or never. Warn only after 10 minutes on an allowed network with a finished trip still pending.
 - **Android's own mechanism** — The recording service sends live batches. WorkManager retries outstanding work.
 - **Where the code is** — `sync/Uploader.kt` `sync/UploadWorker.kt` `recording/Library.kt`
@@ -64,8 +64,11 @@ restarts. Only ask for activity access when the step counter is on.
 <details>
 <summary>IDs and keys · API routes · behavior</summary>
 
-When a cut removes queued points, renumber by queue position. Retry safely against the server’s next sequence. An
-active walk deleted elsewhere becomes a new trip.
+If a zone changes after a lost reply, repeat the PUT with `fence_upload` before cutting the uncertain batch.
+Wait for both `upload_epoch` and `next_seq`. Delete newly hidden points the server accepted in that batch by
+their original numbers. Renumber only unsent points and include the epoch on later batches. End at the last
+visible point. If no point remains, remove the empty server trip and keep the original on the phone.
+An active walk deleted elsewhere becomes a new trip.
 
 **Controls** — `map-guest-limit`, `map-guest-limit-export`, `map-guest-limit-signin`, `map-guest-limit-continue`,
 `map-adopt`, `map-adopt-yes`, `map-adopt-no`, `map-note-upload-late`, `map-note-upload-failed`,

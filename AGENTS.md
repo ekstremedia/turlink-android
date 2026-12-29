@@ -10,9 +10,9 @@ Read [Contributing](CONTRIBUTING.md), [Handoff](HANDOFF.md) and
 - Track cross-platform issues in the [server project](https://github.com/ekstremedia/turlink).
   Mark active work in progress. Return unfinished issues to ready with a progress note.
   Remove the platform label when done. Keep the issue open while other platforms need work.
-- Read the server's `docs/app-api.md`, `docs/map-screen.md`, `docs/design.md` and
-  `docs/feature-parity.md` before changing shared features. Update the contract first
-  for a new test tag or API change. Pair PRs by branch name and update the parity row.
+- Read the server's `docs/app-api.md`, `docs/map-screen.md` and `docs/design.md` alongside
+  the [mobile feature log](docs/mobile-features.md) before changing shared features.
+  Update the contract first for a new test tag or API change. Pair PRs by branch name.
 - Commit each finished step and open a PR with local results. CI needs both an explicit
   request and the `ci` label. Get permission before merging or distributing builds.
 
