@@ -61,3 +61,10 @@ test('CI uses pinned actions without retaining checkout credentials', () => {
   assert.match(workflow, /persist-credentials: false/);
   assert.doesNotMatch(workflow, /^\s*pull_request_target:/m);
 });
+
+test('the wrapper requires a SHA-256 checksum for its Gradle distribution', () => {
+  const config = fs.readFileSync(path.join(REPO_ROOT, 'gradle/wrapper/gradle-wrapper.properties'), 'utf8');
+  const checksums = config.split(/\r?\n/).filter(line => line.startsWith('distributionSha256Sum='));
+  assert.equal(checksums.length, 1);
+  assert.match(checksums[0], /^distributionSha256Sum=[a-f0-9]{64}$/);
+});
