@@ -10,6 +10,8 @@ Record Google Play dates and versions only after public availability is confirme
 - 2026-12-29 · [Map privacy](docs/features/map.md#map-controls-and-layers) · Check map styles before loading them so only Satellite can request Esri imagery. Exclude every app folder from cloud backups and device transfers.
 - 2026-12-29 · [Build setup](docs/dev-environment.md) · Verify new Gradle downloads against the published checksum before running the build.
 
+- 2026-12-29 · [Contributing](CONTRIBUTING.md) · Add issue forms and private reporting guidance. Review OkHttp updates separately for MapLibre compatibility.
+
 - 2026-12-29 · [Emulator checks](scripts/__tests__/emulator.test.mjs) · Check the simulated boot state once, allow a busy runner more time, and explain how to find the small test map.
 
 - 2026-12-29 · [Local setup](docs/dev-environment.md) · Check build prerequisites without Firebase, use the selected local port, and check DEX register limits in CI. Emulator commands check the device name to protect other working copies.

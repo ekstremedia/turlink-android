@@ -1,0 +1,27 @@
+name: Setup question
+description: Get help building or running the Android app locally
+labels: [question, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        [Report security or privacy problems privately](https://github.com/ekstremedia/turlink-android/blob/main/SECURITY.md).
+        Leave out real locations, share links, account details, tokens and passwords.
+        Never paste a full log or environment file.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Where are you stuck?
+      description: Tell us which instructions you followed and what happened at the first step that failed.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Which tools and versions are you using?
+      description: Include your operating system, JDK version and the Android version on the emulator or device.
+  - type: textarea
+    id: attempts
+    attributes:
+      label: What have you tried?
+      description: A short error message with all private details removed is helpful.
