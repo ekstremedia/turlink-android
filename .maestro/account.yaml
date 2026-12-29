@@ -36,12 +36,13 @@ appId: no.turlink.app
     id: "account-register-open"
 - assertVisible:
     id: "account-register"
-- tapOn:
-    id: "account-field-name"
-- inputText: "Maestro Tester"
+# Set the unique fixture username before leaving the name field.
 - tapOn:
     id: "account-field-username"
 - inputText: ${output.username}
+- tapOn:
+    id: "account-field-name"
+- inputText: "Maestro Tester"
 - tapOn:
     id: "account-field-email"
 - inputText: ${output.username + '@example.test'}

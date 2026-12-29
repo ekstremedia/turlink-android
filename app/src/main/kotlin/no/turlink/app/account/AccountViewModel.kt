@@ -249,6 +249,9 @@ class AccountViewModel(
     /** The registration form calls this on entry and on a change to the server's requirements. */
     suspend fun registrationTerms(): ApiResult<RegistrationTerms> = api.registrationTerms()
 
+    /** A best-effort suggestion scoped to the registration form. It never delays submission. */
+    suspend fun availableUsername(candidate: String): String? = api.availableUsername(candidate)
+
     /**
      * Makes an account and signs in as it. The username and the address are lower-cased here as the
      * server does, so that what is stored on the device is what the server holds.

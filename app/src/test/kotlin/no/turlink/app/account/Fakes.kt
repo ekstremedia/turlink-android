@@ -188,6 +188,9 @@ class FakeAccountApi : AccountApi {
     override suspend fun registrationTerms(): ApiResult<RegistrationTerms> =
         route("GET /api/auth/terms") { ApiResult.Ok(RegistrationTerms(null, false)) }
 
+    override suspend fun availableUsername(candidate: String): String? =
+        (route("POST /api/auth/username") { ApiResult.Ok(candidate) } as? ApiResult.Ok)?.value
+
     override suspend fun register(
         name: String,
         username: String,

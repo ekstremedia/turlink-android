@@ -76,6 +76,38 @@ class HttpAccountApi(
     override suspend fun registrationTerms(): ApiResult<RegistrationTerms> =
         request("GET", "$baseUrl/auth/terms", limit = SIGNUP_BYTES) { RegistrationTerms.read(JSONObject(it)) }
 
+    // A check and a registration are separate protected requests. Neither can spend the other's proof.
+    private suspend fun <T> withSignupProof(
+        required: Boolean,
+        send: suspend (String?) -> ApiResult<T>,
+    ): ApiResult<T> {
+        if (!required) return send(null)
+        val proof =
+            when (val challenge = request("GET", "$baseUrl/auth/altcha", limit = SIGNUP_BYTES) { it }) {
+                is ApiResult.Ok -> SignupChallenge.proof(challenge.value) ?: return ApiResult.Refused("account.error.altcha")
+                ApiResult.NotFound -> return ApiResult.Refused("account.error.registration_closed")
+                ApiResult.Throttled -> return ApiResult.Throttled
+                ApiResult.Unreachable -> return ApiResult.Unreachable
+                else -> return ApiResult.Refused("account.error.altcha")
+            }
+        return send(proof)
+    }
+
+    override suspend fun availableUsername(candidate: String): String? {
+        if (!Regex("[a-z0-9]{3,24}").matches(candidate)) return null
+        val result =
+            withSignupProof(required = true) { proof ->
+                request(
+                    "POST",
+                    "$baseUrl/auth/username",
+                    body = { JSONObject().put("username", candidate).put("altcha", proof) },
+                    limit = SIGNUP_BYTES,
+                ) { JSONObject(it).opt("username") as? String }
+            }
+        val suggestion = (result as? ApiResult.Ok)?.value ?: return null
+        return checkedUsername(candidate, suggestion)
+    }
+
     override suspend fun register(
         name: String,
         username: String,
@@ -83,40 +115,28 @@ class HttpAccountApi(
         password: String,
         device: String,
         approval: RegistrationApproval,
-    ): ApiResult<Session> {
-        // Fetch a new proof on every submit. The password and account fields never go to the challenge endpoint.
-        val proof =
-            if (approval.terms.altchaRequired) {
-                when (val challenge = request("GET", "$baseUrl/auth/altcha", limit = SIGNUP_BYTES) { it }) {
-                    is ApiResult.Ok -> SignupChallenge.proof(challenge.value) ?: return ApiResult.Refused("account.error.altcha")
-                    ApiResult.NotFound -> return ApiResult.Refused("account.error.registration_closed")
-                    ApiResult.Throttled -> return ApiResult.Throttled
-                    ApiResult.Unreachable -> return ApiResult.Unreachable
-                    else -> return ApiResult.Refused("account.error.altcha")
-                }
-            } else {
-                null
-            }
-        return call(
-            "POST",
-            "/auth/register",
-            body = {
-                JSONObject()
-                    .put("name", name)
-                    .put("username", username)
-                    .put("email", email)
-                    .put("password", password)
-                    .put("device", device.take(MAX_NAME_LENGTH))
-                    .apply {
-                        approval.terms.version?.let {
-                            put("terms_version", it)
-                            put("terms_locale", approval.locale)
+    ): ApiResult<Session> =
+        withSignupProof(approval.terms.altchaRequired) { proof ->
+            call(
+                "POST",
+                "/auth/register",
+                body = {
+                    JSONObject()
+                        .put("name", name)
+                        .put("username", username)
+                        .put("email", email)
+                        .put("password", password)
+                        .put("device", device.take(MAX_NAME_LENGTH))
+                        .apply {
+                            approval.terms.version?.let {
+                                put("terms_version", it)
+                                put("terms_locale", approval.locale)
+                            }
+                            proof?.let { put("altcha", it) }
                         }
-                        proof?.let { put("altcha", it) }
-                    }
-            },
-        ) { AccountJson.session(JSONObject(it)) }
-    }
+                },
+            ) { AccountJson.session(JSONObject(it)) }
+        }
 
     override suspend fun me(token: String): ApiResult<AccountProfile> = call("GET", "/me", token) { AccountJson.profile(JSONObject(it)) }
 

@@ -6,7 +6,7 @@
 
 - **What a person sees and can do** — Register or sign in, manage profile, devices and passkeys, export before deleting or log out.
 - **Rules it obeys** — R9, R10, R23, R24. On logout, allow up to 10 s for sync, then lock local trips to their owner. An account-deleted response erases that owner’s data.
-- **Decisions behind it** — [D9](../decisions/foundations.md#d9) · [D10](../decisions/foundations.md#d10) · [D11](../decisions/foundations.md#d11) · [D12](../decisions/foundations.md#d12) · [D14](../decisions/foundations.md#d14) · [D15](../decisions/foundations.md#d15) · [D37](../decisions/maps.md#d37) · [D39](../decisions/maps.md#d39) · [D40](../decisions/maps.md#d40) · [D41](../decisions/maps.md#d41) · [D43](../decisions/maps.md#d43) · [D56](../decisions/controls.md#d56) · [D62](../decisions/controls.md#d62) · [D64](../decisions/controls.md#d64) · [D74](../decisions/weather.md#d74) · [D105](../decisions/guidance.md#d105)
+- **Decisions behind it** — [D9](../decisions/foundations.md#d9) · [D10](../decisions/foundations.md#d10) · [D11](../decisions/foundations.md#d11) · [D12](../decisions/foundations.md#d12) · [D14](../decisions/foundations.md#d14) · [D15](../decisions/foundations.md#d15) · [D37](../decisions/maps.md#d37) · [D39](../decisions/maps.md#d39) · [D40](../decisions/maps.md#d40) · [D41](../decisions/maps.md#d41) · [D43](../decisions/maps.md#d43) · [D56](../decisions/controls.md#d56) · [D62](../decisions/controls.md#d62) · [D64](../decisions/controls.md#d64) · [D74](../decisions/weather.md#d74) · [D105](../decisions/guidance.md#d105) · [D106](../decisions/guidance.md#d106)
 - **Shared across platforms** — Autofill only at sign-in. Confirm sensitive changes with a password. Show errors by their fields. Ignore replies for a previous session.
 - **Android's own mechanism** — Credential Manager handles passkeys. Keystore protects the saved session and sensitive screens block capture.
 - **Where the code is** — `Screen.Account` `account/` `ui/account/`
@@ -17,6 +17,20 @@
 
 Use the device name at sign-in. Allow 8 s to connect, 15 s to read and 25 s total. A new email or a passkey added
 more than 10 minutes after sign-in requires password confirmation.
+
+Above the signup fields, explain that TurLink checks the suggestion and others can find the account by username.
+At signup, leaving `account-field-name` suggests a username if `account-field-username` is empty and untouched.
+Use the whole name without separators. For example, “Åse Nord” suggests `aasenord`. Keep only lowercase ASCII
+letters and digits, up to 24 characters. Leave results shorter than three characters blank.
+
+When `GET /api/auth/terms` advertises `username_suggestions`, ask `POST /api/auth/username` once with just
+the candidate and a fresh ALTCHA proof. TurLink can return the same name or add four random digits to its
+first 20 characters if taken. Keep the local candidate on older servers or when the lookup fails.
+Ignore late answers after edits, a deliberate clear, submission or leaving signup. Registration still
+checks availability and gets its own proof.
+
+On the profile, **Edit** changes the display name, username and email independently. Changing the email
+requires the current password. No signup suggestion changes an existing account.
 
 On opening registration, read `GET /api/auth/terms`. With a published version, show the dated agreement
 and the site's terms and privacy pages in the selected language. The links do not grant consent.
@@ -39,7 +53,7 @@ Do not save the password, proof or agreement. A refusal refreshes the site's req
 
 **Text** — `legal.accept`, `account.error.terms`, `account.error.altcha`, `account.*`, `nav.*`, `account.error.*`, `api.error.*`
 
-**API** — `POST /api/auth/login`, `POST /api/auth/register`, `POST /api/auth/passkey/options`,
+**API** — `GET /api/auth/terms`, `GET /api/auth/altcha`, `POST /api/auth/username`, `POST /api/auth/login`, `POST /api/auth/register`, `POST /api/auth/passkey/options`,
 `POST /api/auth/passkey`, `DELETE /api/auth/token`, `GET /api/me`, `PATCH /api/me`, `DELETE /api/me`,
 `GET /api/passkeys`, `POST /api/passkeys/options`, `POST /api/passkeys`, `PATCH /api/passkeys/{id}`,
 `DELETE /api/passkeys/{id}`, `GET /api/sign-ins`, `DELETE /api/sign-ins/{id}`, `DELETE /api/sign-ins`,
@@ -65,7 +79,7 @@ uses this greeting instead of `account.notice.registered`.
 
 **Controls** — `map-note-saved`
 
-**API** — `POST /api/auth/login`, `POST /api/auth/passkey`, `POST /api/auth/register`
+**API** — `GET /api/auth/terms`, `GET /api/auth/altcha`, `POST /api/auth/username`, `POST /api/auth/login`, `POST /api/auth/passkey`, `POST /api/auth/register`
 
 </details>
 

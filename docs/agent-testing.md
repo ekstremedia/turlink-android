@@ -9,7 +9,10 @@ The Maestro flows reset app data and create test accounts. Keep test output in
 Run the account flow on a disposable emulator against the paired local site.
 With terms published, open both legal notices, return to the form and confirm
 that signup stays disabled until the checkbox is ticked. With no terms version
-the form omits the checkbox. The security check runs only on submission.
+the form omits the checkbox. With suggestions enabled, leave the name field
+and check that a username appears. Try a taken name and check that four digits
+are added. Enter a different username, then edit the name and verify your choice
+remains. The optional lookup and registration use separate security checks.
 Try an offline submit and retry on reconnect. Confirm that registration still
 opens the passkey offer. Never capture passwords, challenge responses or tokens.
 

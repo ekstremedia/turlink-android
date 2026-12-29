@@ -24,6 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -35,6 +36,7 @@ import no.turlink.app.account.AccountUiState
 import no.turlink.app.account.ApiResult
 import no.turlink.app.account.RegistrationApproval
 import no.turlink.app.account.RegistrationTerms
+import no.turlink.app.account.suggestedUsername
 import no.turlink.app.ui.theme.MainButton
 import no.turlink.app.ui.theme.WebIcon
 
@@ -53,10 +55,15 @@ internal fun RegisterContent(
     language: String,
     onTerms: () -> Unit,
     onPrivacy: () -> Unit,
+    suggest: suspend (String) -> String? = { null },
+    isCurrent: () -> Boolean = { true },
     header: @Composable () -> Unit = {},
 ) {
     var name by rememberSaveable { mutableStateOf("") }
     var username by rememberSaveable { mutableStateOf("") }
+    var usernameEdited by rememberSaveable { mutableStateOf(false) }
+    var nameFocused by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<String?>(null) }
     var email by rememberSaveable { mutableStateOf("") }
     // Not saveable: a password must not be written into the saved instance state.
     var password by remember { mutableStateOf("") }
@@ -74,12 +81,31 @@ internal fun RegisterContent(
     val terms = (requirements as? ApiResult.Ok)?.value
     val failure = requirements?.let(AccountMessage::of)
 
+    // A fast blur can precede the terms response. Check at most once, only on a site that offers the lookup.
+    LaunchedEffect(pending, terms?.usernameSuggestions, state.busy, isCurrent()) {
+        val candidate = pending ?: return@LaunchedEffect
+        if (terms == null) return@LaunchedEffect
+        if (terms.usernameSuggestions && !state.busy && isCurrent()) {
+            val alternative = suggest(candidate)
+            if (alternative != null && pending == candidate && !usernameEdited && username == candidate && isCurrent()) {
+                username = alternative
+            }
+        }
+        pending = null
+    }
+
     // The keyboard can deliver Done just after the checkbox changed, before a new composition.
     fun approval(): RegistrationApproval? {
         if (state.busy || name.isBlank() || username.isBlank() || email.isBlank() || password.isEmpty()) return null
         return terms?.approve(language, accepted = terms.version == acceptedVersion)
     }
-    val submit = { approval()?.let { onRegister(name, username, email, password, it) } ?: Unit }
+
+    fun submit() {
+        if (!isCurrent()) return
+        val approved = approval() ?: return
+        pending = null
+        onRegister(name, username, email, password, approved)
+    }
 
     AccountForm(tag = "account-register", header = header) {
         AccountHeading(
@@ -89,16 +115,32 @@ internal fun RegisterContent(
         )
         AccountField(
             value = name,
-            onValueChange = { name = it },
+            onValueChange = {
+                pending = null
+                name = it
+            },
             label = stringResource(R.string.account_field_name),
             tag = "account-field-name",
             kind = FieldKind.Name,
+            modifier =
+                Modifier.onFocusChanged { focus ->
+                    if (nameFocused && !focus.isFocused && !usernameEdited && username.isEmpty() && isCurrent()) {
+                        username = suggestedUsername(name)
+                        pending = username.takeIf { it.isNotEmpty() }
+                    }
+                    nameFocused = focus.isFocused
+                },
             icon = R.drawable.ic_web_user_round,
             placeholder = stringResource(R.string.account_placeholder_name),
         )
         AccountField(
             value = username,
-            onValueChange = { username = it },
+            onValueChange = {
+                // Clearing the field is also a choice, including after a configuration change.
+                pending = null
+                usernameEdited = true
+                username = it
+            },
             label = stringResource(R.string.account_field_username),
             tag = "account-field-username",
             kind = FieldKind.Username,
@@ -157,7 +199,7 @@ internal fun RegisterContent(
             )
         }
         MainButton(
-            onClick = submit,
+            onClick = ::submit,
             enabled = approval() != null,
             modifier = Modifier.accountButton().testTag("account-submit"),
         ) {

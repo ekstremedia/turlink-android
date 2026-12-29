@@ -8,12 +8,46 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.altcha.altcha.v2.Altcha
 import org.json.JSONException
 import org.json.JSONObject
+import java.text.Normalizer
 import java.util.Base64
+
+/** An editable signup suggestion from the whole name, in the same alphabet as the site's suggestions. */
+internal fun suggestedUsername(name: String): String {
+    // Compose letters first so Å and A followed by a combining ring both expand to aa.
+    val expanded =
+        Normalizer
+            .normalize(name, Normalizer.Form.NFC)
+            .lowercase()
+            .replace("æ", "ae")
+            .replace("ø", "o")
+            .replace("å", "aa")
+            .replace("ß", "ss")
+    return Normalizer
+        .normalize(expanded, Normalizer.Form.NFD)
+        .replace(Regex("\\p{M}+"), "")
+        .replace(Regex("[^a-z0-9]+"), "")
+        .take(24)
+        .takeIf { it.length >= 3 }
+        .orEmpty()
+}
+
+/** The site either confirms the candidate or adds four digits, making room inside the 24-character limit. */
+internal fun checkedUsername(
+    candidate: String,
+    suggestion: String,
+): String? {
+    if (suggestion == candidate) return candidate
+    val prefix = candidate.take(20)
+    return suggestion.takeIf {
+        it.length == prefix.length + 4 && it.startsWith(prefix) && it.takeLast(4).all { digit -> digit in '0'..'9' }
+    }
+}
 
 /** The requirements returned to this visit of the registration form. A null version needs no consent. */
 data class RegistrationTerms(
     val version: String?,
     val altchaRequired: Boolean,
+    val usernameSuggestions: Boolean = false,
 ) {
     /** Keep the locale of the agreement together with the exact version displayed. */
     fun approve(
@@ -31,7 +65,7 @@ data class RegistrationTerms(
             if (version !== JSONObject.NULL && (version !is String || version.isBlank())) throw JSONException("Invalid version")
             val required = if (json.has("altcha_required")) json.opt("altcha_required") else false
             if (required !is Boolean) throw JSONException("Invalid signup requirements")
-            return RegistrationTerms(version as? String, required)
+            return RegistrationTerms(version as? String, required, usernameSuggestions = json.opt("username_suggestions") == true)
         }
     }
 }

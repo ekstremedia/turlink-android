@@ -34,9 +34,9 @@
     <string name="account_change_password_in_browser">Passordet blir bytt på turlink.no, i nettlesaren. Etterpå må du logge inn i appen på nytt.</string>
 
     <string name="account_register_title">Opprett konto</string>
-    <string name="account_register_intro">Vel eit namn, eit brukarnamn og eit passord. Du loggar inn med e-postadressa di.</string>
+    <string name="account_register_intro">TurLink sjekkar føreslege brukarnamn. Andre kan finne deg med brukarnamnet ditt.</string>
     <string name="account_register_submit">Opprett konto</string>
-    <string name="account_register_private">Profilen din er privat frå start.</string>
+    <string name="account_register_private">Turane dine er private til du deler dei.</string>
     <string name="account_register_have_account">Har du allereie ein konto?</string>
 
     <string name="account_field_name">Namn</string>

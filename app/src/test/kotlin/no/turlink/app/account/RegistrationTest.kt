@@ -26,6 +26,25 @@ class RegistrationTest {
     fun close() = server.close()
 
     @Test
+    fun `the suggested username joins the whole name and fits the site's alphabet`() {
+        for ((name, expected) in listOf(
+            "Åse Nord" to "aasenord",
+            "  A\u030Ase\u00A0Nord" to "aasenord",
+            "Anne---Lise Nord" to "annelisenord",
+            "___ÉvÀ_Ø_Æ_ẞ!!! Nord" to "evaoaessnord",
+            "Máría79\tNord" to "maria79nord",
+            "Bo Nord" to "bonord",
+            "Bo" to "",
+            "山田" to "",
+            "   " to "",
+            "q".repeat(30) to "q".repeat(24),
+            "q".repeat(23) + "-last" to "q".repeat(23) + "l",
+        )) {
+            assertEquals(name, expected, suggestedUsername(name))
+        }
+    }
+
+    @Test
     fun `only an explicit choice for the displayed version and supported language allows submission`() {
         assertNull(required.approve("en", accepted = false))
         assertNull(required.approve("no", accepted = true))
@@ -48,6 +67,8 @@ class RegistrationTest {
             assertNull(fetch.headers["authorization"])
             server.answer = ScriptedAnswer(200, """{"version":"2026-12-29","altcha_required":true}""")
             assertEquals(ApiResult.Ok(required), api.registrationTerms())
+            server.answer = ScriptedAnswer(200, """{"version":null,"altcha_required":true,"username_suggestions":true}""")
+            assertEquals(ApiResult.Ok(RegistrationTerms(null, true, usernameSuggestions = true)), api.registrationTerms())
             for (broken in listOf(
                 "{}",
                 """{"version":1}""",
@@ -152,6 +173,48 @@ class RegistrationTest {
             assertEquals("nb", body.getString("terms_locale"))
             assertEquals("mtrim_1234567890@example.test", body.getString("email"))
             assertTrue(body.has("altcha"))
+        }
+
+    @Test
+    fun `checking the candidate and then registering use separate proofs and no credentials on the lookup`() =
+        runBlocking {
+            server.respond = { request ->
+                when (request.path) {
+                    "/api/auth/altcha" -> ScriptedAnswer(200, issue(300).toJson())
+                    "/api/auth/username" -> ScriptedAnswer(200, """{"username":"aasenord1234"}""")
+                    else -> ScriptedAnswer(422, """{"message":"account.error.username_taken"}""")
+                }
+            }
+            assertEquals("aasenord1234", api.availableUsername("aasenord"))
+            assertEquals(ApiResult.Refused("account.error.username_taken"), submit(required))
+            assertEquals(
+                listOf("GET /api/auth/altcha", "POST /api/auth/username", "GET /api/auth/altcha", "POST /api/auth/register"),
+                server.requests.map { "${it.method} ${it.path}" },
+            )
+            val lookup = server.requests[1]
+            assertNull(lookup.headers["authorization"])
+            assertNull(lookup.headers["cookie"])
+            assertEquals("", lookup.query)
+            val body = JSONObject(lookup.body)
+            assertEquals(setOf("username", "altcha"), body.keys().asSequence().toSet())
+            assertEquals("aasenord", body.getString("username"))
+            assertTrue(body.getString("altcha") != JSONObject(server.requests.last().body).getString("altcha"))
+        }
+
+    @Test
+    fun `a username check can only return the candidate or its short numeric alternative`() =
+        runBlocking {
+            val long = "abcdefghijklmnopqrstuvwx"
+            assertEquals(long, checkedUsername(long, long))
+            assertEquals("abcdefghijklmnopqrst0123", checkedUsername(long, "abcdefghijklmnopqrst0123"))
+            for (wrong in listOf("other", long + "1234", "abcdefghijxxxx", "abcdefghijklmnopqrst1x23", "abcdefghijklmnopqrst123")) {
+                assertNull(checkedUsername(long, wrong))
+            }
+            assertNull(api.availableUsername("Not a Candidate"))
+            assertTrue(server.requests.isEmpty())
+            server.answer = ScriptedAnswer(429)
+            assertNull(api.availableUsername("aasenord"))
+            assertEquals("/api/auth/altcha", server.requests.single().path)
         }
 
     @Test

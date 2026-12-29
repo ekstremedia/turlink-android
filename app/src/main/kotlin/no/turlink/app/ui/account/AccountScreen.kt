@@ -184,11 +184,9 @@ fun AccountScreen(
                         if (shown.page == AccountPage.Register) {
                             RegisterContent(
                                 state = current,
-                                onRegister = { name, username, email, password, approval ->
-                                    if (isCurrent() && page == AccountPage.Register && shown.visit == loginVisit) {
-                                        viewModel.register(name, username, email, password, approval)
-                                    }
-                                },
+                                onRegister = viewModel::register,
+                                isCurrent = { isCurrent() && page == AccountPage.Register && shown.visit == loginVisit },
+                                suggest = viewModel::availableUsername,
                                 loadTerms = viewModel::registrationTerms,
                                 language = language,
                                 onTerms = { openInBrowser(ApiEndpoint.termsUrl(BuildConfig.API_BASE_URL, language)) },

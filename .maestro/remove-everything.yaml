@@ -21,12 +21,13 @@ appId: no.turlink.app
 - runFlow: steps/open-account.yaml
 - tapOn:
     id: "account-register-open"
-- tapOn:
-    id: "account-field-name"
-- inputText: "Maestro Wipe"
+# Set the unique fixture username before leaving the name field.
 - tapOn:
     id: "account-field-username"
 - inputText: ${output.username}
+- tapOn:
+    id: "account-field-name"
+- inputText: "Maestro Wipe"
 - tapOn:
     id: "account-field-email"
 - inputText: ${output.username + '@example.test'}

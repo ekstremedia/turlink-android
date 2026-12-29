@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
@@ -16,10 +17,12 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.requestFocus
 import kotlinx.coroutines.CompletableDeferred
 import no.turlink.app.account.AccountMessage
 import no.turlink.app.account.AccountUiState
@@ -47,6 +50,9 @@ class RegistrationFormTest {
     private var language by mutableStateOf("en")
     private var state by mutableStateOf(AccountUiState.SignedOut())
     private var submitted: RegistrationApproval? = null
+    private val lookups = mutableListOf<String>()
+    private val reply = CompletableDeferred<String?>()
+    private var current by mutableStateOf(true)
     private var termsOpened = 0
     private var privacyOpened = 0
 
@@ -70,6 +76,11 @@ class RegistrationFormTest {
                         onLogin = {},
                         loadTerms = load,
                         language = language,
+                        suggest = {
+                            lookups += it
+                            reply.await()
+                        },
+                        isCurrent = { current },
                         onTerms = { termsOpened++ },
                         onPrivacy = { privacyOpened++ },
                     )
@@ -84,6 +95,151 @@ class RegistrationFormTest {
         node("account-field-username").performTextReplacement("walker")
         node("account-field-email").performTextReplacement("walker@example.test")
         node("account-field-password").performTextReplacement("sample phrase")
+    }
+
+    private val nameField get() = node("account-field-name")
+    private val usernameField get() = node("account-field-username")
+    private val username get() = usernameField.fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+
+    @Test
+    fun `an older server still gets a local editable suggestion without a lookup`() {
+        var reads = 0
+        screen {
+            reads++
+            ApiResult.Ok(RegistrationTerms(null, false))
+        }
+        nameField.requestFocus().performTextReplacement("Åse Nord")
+        assertEquals("", username)
+        nameField.performImeAction()
+        assertEquals("aasenord", username)
+        nameField.requestFocus().performTextReplacement("Synnøve Nord")
+        usernameField.requestFocus()
+        assertEquals("aasenord", username)
+        usernameField.performTextReplacement("chosen_name")
+        nameField.requestFocus().performTextReplacement("Mari Nord")
+        node("account-field-email").requestFocus()
+        assertEquals("chosen_name", username)
+        assertEquals(1, reads)
+        assertTrue(lookups.isEmpty())
+        assertNull(submitted)
+    }
+
+    @Test
+    fun `a cleared username stays empty through a name change and restoration and cannot be submitted`() {
+        val restore = screen { ApiResult.Ok(RegistrationTerms(null, false)) }
+        usernameField.performTextReplacement("my_own")
+        nameField.requestFocus().performTextReplacement("Mari Nord")
+        usernameField.requestFocus()
+        assertEquals("my_own", username)
+        usernameField.performTextReplacement("")
+        nameField.requestFocus().performTextReplacement("Anne-Lise Nord")
+        usernameField.requestFocus()
+        assertEquals("", username)
+        restore.emulateSavedInstanceStateRestore()
+        nameField.requestFocus().performTextReplacement("Ola Nord")
+        node("account-field-email").requestFocus().performTextReplacement("walker@example.test")
+        node("account-field-password").performTextReplacement("sample phrase")
+        node("account-field-password").performImeAction()
+        assertEquals("", username)
+        submit.assertIsNotEnabled()
+        assertNull(submitted)
+    }
+
+    @Test
+    fun `a short name stays empty until a usable name is entered`() {
+        screen()
+        nameField.requestFocus().performTextReplacement("Bo")
+        usernameField.requestFocus()
+        assertEquals("", username)
+        nameField.requestFocus().performTextReplacement("Anne-Lise Nord")
+        usernameField.requestFocus()
+        assertEquals("annelisenord", username)
+    }
+
+    @Test
+    fun `the notice precedes the fields and an early suggestion waits for the site's permission`() {
+        val load = CompletableDeferred<ApiResult<RegistrationTerms>>()
+        screen { load.await() }
+        val notice =
+            compose
+                .onNodeWithText("TurLink checks the suggested username. People can find you by username.")
+                .fetchSemanticsNode()
+        assertTrue(notice.boundsInRoot.bottom <= nameField.fetchSemanticsNode().boundsInRoot.top)
+        nameField.requestFocus().performTextReplacement("Åse Nord")
+        usernameField.requestFocus()
+        assertEquals("aasenord", username)
+        assertTrue(lookups.isEmpty())
+        compose.runOnIdle { load.complete(ApiResult.Ok(RegistrationTerms(null, true, usernameSuggestions = true))) }
+        compose.runOnIdle { reply.complete("aasenord7492") }
+        assertEquals("aasenord7492", username)
+        assertEquals(listOf("aasenord"), lookups)
+    }
+
+    private fun pendingLookup() {
+        screen { ApiResult.Ok(RegistrationTerms(null, true, usernameSuggestions = true)) }
+        nameField.requestFocus().performTextReplacement("Åse Nord")
+        usernameField.requestFocus()
+        assertEquals("aasenord", username)
+        assertEquals(listOf("aasenord"), lookups)
+    }
+
+    @Test
+    fun `one lookup replaces an untouched suggestion with the server's alternative`() {
+        pendingLookup()
+        nameField.requestFocus()
+        usernameField.requestFocus()
+        compose.runOnIdle { reply.complete("aasenord1234") }
+        assertEquals("aasenord1234", username)
+        assertEquals(listOf("aasenord"), lookups)
+    }
+
+    @Test
+    fun `a late alternative cannot change a manual edit or a deliberate clear`() {
+        pendingLookup()
+        usernameField.performTextReplacement("chosen")
+        usernameField.performTextReplacement("")
+        compose.runOnIdle { reply.complete("aasenord1234") }
+        nameField.requestFocus()
+        usernameField.requestFocus()
+        assertEquals("", username)
+        assertEquals(listOf("aasenord"), lookups)
+    }
+
+    @Test
+    fun `a stale lookup cannot replace the username after the person's name changes`() {
+        pendingLookup()
+        nameField.requestFocus().performTextReplacement("Anna Nord")
+        usernameField.requestFocus()
+        compose.runOnIdle { reply.complete("aasenord1234") }
+        assertEquals("aasenord", username)
+        assertEquals(listOf("aasenord"), lookups)
+    }
+
+    @Test
+    fun `a lookup cannot replace the username after leaving registration`() {
+        pendingLookup()
+        compose.runOnIdle { current = false }
+        compose.runOnIdle { reply.complete("aasenord1234") }
+        assertEquals("aasenord", username)
+    }
+
+    @Test
+    fun `submitting does not wait for or accept a late alternative`() {
+        pendingLookup()
+        node("account-field-email").performTextReplacement("walker@example.test")
+        node("account-field-password").performTextReplacement("sample phrase")
+        submit.performScrollTo().performClick()
+        assertEquals(true, submitted?.terms?.altchaRequired)
+        compose.runOnIdle { reply.complete("aasenord1234") }
+        assertEquals("aasenord", username)
+    }
+
+    @Test
+    fun `the local suggestion survives an unavailable lookup`() {
+        pendingLookup()
+        compose.runOnIdle { reply.complete(null) }
+        assertEquals("aasenord", username)
+        node("account-error").assertDoesNotExist()
     }
 
     @Test

@@ -55,6 +55,7 @@ For a visible change, update the linked topic and prepend a dated PR summary to 
 
 Earlier PR numbers refer to the original Android development history.
 
+- 2026-12-29 | #9 | Registration suggests a username from the full name and checks it with TurLink when supported. A taken name gets a four-digit alternative. Editing or clearing the username keeps that choice. Covered by `RegistrationTest`, `RegistrationFormTest` and `AccountProfileTest`.
 - 2026-12-29 | D105 | [Native signup](features/account.md#account-and-sign-in) shows the current terms when published and checks each protected registration on the device. Covered by `RegistrationTest` and `RegistrationFormTest`.
 
 - 2026-12-29 | R28 | [Sharing](features/sharing.md#sharing-a-finished-trip) explains who sees the name and trip before creating a link. Android marks a copied map view sensitive. Covered by `SettingsAndShareTest` and `LinkActionsTest`.

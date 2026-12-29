@@ -34,9 +34,9 @@
     <string name="account_change_password_in_browser">La contraseña se cambia en turlink.no, en el navegador. Después tendrás que volver a iniciar sesión en la aplicación.</string>
 
     <string name="account_register_title">Crear cuenta</string>
-    <string name="account_register_intro">Elige un nombre, un nombre de usuario y una contraseña. Inicias sesión con tu correo electrónico.</string>
+    <string name="account_register_intro">TurLink comprueba el usuario sugerido. Otros pueden encontrarte por tu nombre de usuario.</string>
     <string name="account_register_submit">Crear cuenta</string>
-    <string name="account_register_private">Tu perfil es privado desde el principio.</string>
+    <string name="account_register_private">Tus rutas son privadas hasta que las compartas.</string>
     <string name="account_register_have_account">¿Ya tienes una cuenta?</string>
 
     <string name="account_field_name">Nombre</string>
