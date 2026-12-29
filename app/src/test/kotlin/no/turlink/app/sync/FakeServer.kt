@@ -87,6 +87,9 @@ class FakeServer :
     /** Runs before each call: a test's hook (the account changes while a request is on its way). */
     var onCall: (Call) -> Unit = {}
 
+    /** The time the caller sent when asking to fence a batch. */
+    var fenceTime: Long? = null
+
     /** The server's name for a trip once it ends (the web names it from where it was). */
     var serverName = "Tur ved Nordmarka"
 
@@ -164,6 +167,7 @@ class FakeServer :
         if (existing == null) trip.sharing.secret = live?.secret
         val body = tripBody(trip)
         if (fenceUpload) {
+            fenceTime = startedAtMs
             trip.uploadEpoch++
             body.put("upload_epoch", trip.uploadEpoch)
         }

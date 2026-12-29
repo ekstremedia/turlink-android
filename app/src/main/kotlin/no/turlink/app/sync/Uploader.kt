@@ -409,7 +409,7 @@ class Uploader(
                 putSent = false,
                 nextSeq = 0,
                 uploadEpoch = 0,
-                deletedTail = 0,
+                hiddenRanges = emptyList(),
                 maybeSentTo = null,
                 endSent = false,
                 pendingDeletes = emptyList(),
@@ -472,21 +472,17 @@ class Uploader(
         revision: String?,
     ): Walk {
         val removed = mutableListOf<SeqRange>()
-        var tail = deletedTail
         for (seq in nextSeq until next) {
             if (hidden(entries[seq - nextSeq])) {
-                tail++
                 val last = removed.lastOrNull()
                 if (last?.to == seq - 1) removed[removed.lastIndex] = last.copy(to = seq) else removed += SeqRange(seq, seq)
-            } else {
-                tail = 0
             }
         }
         return copy(
             nextSeq = next,
             maybeSentTo = null,
             uploadEpoch = epoch,
-            deletedTail = tail,
+            hiddenRanges = hiddenRanges + removed,
             pendingDeletes = pendingDeletes + removed,
             live = live?.copy(revision = revision),
         )
@@ -569,7 +565,9 @@ class Uploader(
 
             return null
         }
-        deletePending()?.let { return it }
+        // Still-stop shortened the queue. A delayed batch could recreate the dropped stretch after its DELETE.
+        var truncated = !walk.running && walk.pendingDeletes.isNotEmpty() && (walk.maybeSentTo ?: 0) > walk.nextSeq + waiting
+        if (!truncated) deletePending()?.let { return it }
 
         /**
          * `PUT`: makes the trip, or says where the server stands (its `next_seq`, and its revision for a walk that may be
@@ -578,11 +576,15 @@ class Uploader(
         suspend fun put(): Turn? {
             // A repeated PUT changes nothing and answers the server's `next_seq`: how a lost reply and a numbering bug are mended.
             val startedAt =
-                deps.queue
-                    .range(uuid, 0, 1)
-                    .firstOrNull()
-                    ?.fix
-                    ?.t ?: walk.startedAtMs
+                if (walk.created) {
+                    now
+                } else {
+                    deps.queue
+                        .range(uuid, 0, 1)
+                        .firstOrNull()
+                        ?.fix
+                        ?.t ?: now
+                }
             // Written down before the request goes: a reply that is lost still leaves the server holding the trip, and a
             // Discard (R13) must then delete it there.
             if (!walk.putSent) {
@@ -636,7 +638,8 @@ class Uploader(
         var gaps = 0
         var reread = owesRevision(walk) && walk.maybeSentTo != null
         var stale = false
-        while (deps.queue.length(uuid) > walk.nextSeq) {
+        var rejected = emptyList<Int>()
+        while (truncated || deps.queue.length(uuid) > walk.nextSeq) {
             // A batch that was sent and not answered goes again exactly as it was, nothing added, or the walk can no longer be
             // shared (`docs/app-api.md`, step 4).
             val doubt = walk.maybeSentTo
@@ -647,13 +650,13 @@ class Uploader(
                     BATCH_SIZE
                 }
             val entries = deps.queue.range(uuid, walk.nextSeq, size)
-            if (entries.isEmpty()) break
+            if (entries.isEmpty() && !truncated) break
 
             // The last gate: nothing inside a zone as stored NOW goes up, whatever put it in the queue.
             val zones = deps.zones() ?: return Turn.STOP
             val doomed = { entry: QueueEntry -> Zones.insideAny(zones, entry.fix.place, deps.metres) }
             val recut = entries.any(doomed)
-            if (stale || (recut && doubt != null)) {
+            if (truncated || stale || rejected.isNotEmpty() || (recut && doubt != null)) {
                 // A read alone can pass the batch whose reply was lost. The fence also stops it from committing later.
                 // The PUT repeats an existing trip, so do not send a newly hidden first fix's time.
                 val reply =
@@ -668,11 +671,20 @@ class Uploader(
                         is Int -> value.toLong()
                         else -> return backOffWalk(uuid)
                     }
-                val next = body.optJSONObject("trip")?.opt("next_seq") as? Int ?: return backOffWalk(uuid)
-                val limit = minOf(doubt ?: return backOffWalk(uuid), walk.nextSeq + entries.size)
-                if (epoch <= walk.uploadEpoch || next !in walk.nextSeq..limit) return backOffWalk(uuid)
-                // Committed positions keep their numbers. Persist the deletes and epoch with the checkpoint before cutting.
-                walk = patch(uuid) { it.fenced(epoch, next, entries, doomed, body.opt("revision") as? String) }
+                val accepted = body.optJSONObject("trip")?.opt("next_seq") as? Int ?: return backOffWalk(uuid)
+                if (epoch <= walk.uploadEpoch || doubt == null || accepted !in walk.nextSeq..doubt) return backOffWalk(uuid)
+                val limit = walk.nextSeq + entries.size
+                val next = if (truncated) minOf(accepted, limit) else accepted
+                if (next > limit) return backOffWalk(uuid)
+                // A zone can be saved while the request is in flight, before the library obtains the upload lock.
+                // Persist the deletes and epoch with the checkpoint only while this zone snapshot is current.
+                walk = deps.walks.updateAfterZoneCheck(uuid, { deps.zones() == zones }) {
+                    it.fenced(epoch, next, entries, doomed, body.opt("revision") as? String)
+                } ?: return Turn.DONE
+                val unsent = rejected.filter { it >= next }
+                if (unsent.isNotEmpty()) deps.queue.remove(uuid, unsent)
+                rejected = emptyList()
+                truncated = false
                 ok()
                 stale = false
                 reread = false
@@ -711,7 +723,6 @@ class Uploader(
                         val held = it.live
                         it.copy(
                             nextSeq = next,
-                            deletedTail = if (next > from) 0 else it.deletedTail,
                             maybeSentTo = null,
                             live = if (live != null && held?.secret != null) held.copy(revision = revision) else held,
                         )
@@ -736,8 +747,15 @@ class Uploader(
             if (reply.status == 422) {
                 val (points, renumber) = named(reply.body)
                 if (points.isNotEmpty()) {
-                    deps.queue.remove(uuid, points.map { from + it })
-                    walk = patch(uuid) { it.copy(maybeSentTo = null) }
+                    // The refusal settles this attempt only. A previous, unanswered batch may still take these positions.
+                    val bad = points.filter { it in entries.indices }.map { from + it }
+                    if (bad.isEmpty()) return backOffWalk(uuid)
+                    walk = patch(uuid) { it.copy(maybeSentTo = doubt) }
+                    if (doubt != null && bad.any { it < doubt }) {
+                        rejected = bad
+                    } else {
+                        deps.queue.remove(uuid, bad)
+                    }
                     continue
                 }
                 if (renumber && ++numbering <= NUMBERING_TRIES) {

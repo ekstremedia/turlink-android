@@ -175,9 +175,20 @@ data class Walk(
     val zonesChanged: Boolean = false,
     /** After a cut, delayed batches bearing an older epoch must not reuse the new numbering. */
     val uploadEpoch: Long = 0,
-    /** Consecutive committed rows deleted by a fence at the tail. They still occupy their sequence numbers. */
-    val deletedTail: Int = 0,
+    /** Removed positions keep their numbers. Still-stop can move the end back into any earlier gap. */
+    val hiddenRanges: List<SeqRange> = emptyList(),
 ) {
+    /** How many of the currently confirmed positions at the end were removed by a hidden zone. */
+    val deletedTail: Int
+        get() {
+            var visible = nextSeq
+            for (range in hiddenRanges.asReversed()) {
+                if (range.to < visible - 1) break
+                visible = minOf(visible, range.from)
+            }
+            return nextSeq - visible
+        }
+
     /** The walk is paused (R13): the one fact that says so. */
     val paused: Boolean get() = pausedAtMs != null
 

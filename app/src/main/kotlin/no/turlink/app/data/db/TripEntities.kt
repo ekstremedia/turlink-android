@@ -67,7 +67,7 @@ data class WalkEntity(
     /** The hidden zones changed after the walk started: it is never shared live again (D72). */
     @ColumnInfo(defaultValue = "0") val zonesChanged: Boolean,
     @ColumnInfo(defaultValue = "0") val uploadEpoch: Long,
-    @ColumnInfo(defaultValue = "0") val deletedTail: Int,
+    @ColumnInfo(defaultValue = "''") val hiddenRanges: String,
 )
 
 /**
@@ -182,14 +182,19 @@ internal fun Walk.toEntity() =
         nextSeq,
         maybeSentTo,
         endSent,
-        pendingDeletes.joinToString(",") { "${it.from}-${it.to}" },
+        pendingDeletes.encodeRanges(),
         failed?.name,
         cut?.toJson(),
         live?.toJson(),
         zonesChanged,
         uploadEpoch,
-        deletedTail,
+        hiddenRanges.encodeRanges(),
     )
+
+private fun List<SeqRange>.encodeRanges() = joinToString(",") { "${it.from}-${it.to}" }
+
+private fun String.decodeRanges() =
+    split(',').filter(String::isNotEmpty).map { SeqRange(it.substringBefore('-').toInt(), it.substringAfter('-').toInt()) }
 
 internal fun WalkEntity.toWalk() =
     Walk(
@@ -217,16 +222,13 @@ internal fun WalkEntity.toWalk() =
         nextSeq,
         maybeSentTo,
         endSent,
-        pendingDeletes
-            .split(',')
-            .filter(String::isNotEmpty)
-            .map { SeqRange(it.substringBefore('-').toInt(), it.substringAfter('-').toInt()) },
+        pendingDeletes.decodeRanges(),
         failed?.let { runCatching { UploadFailure.valueOf(it) }.getOrNull() },
         cut?.let(Cut::ofJson),
         live?.let(::liveStateOfJson),
         zonesChanged,
         uploadEpoch,
-        deletedTail,
+        hiddenRanges.decodeRanges(),
     )
 
 internal fun Original.toEntity(tripUuid: String) = FixEntity(tripUuid, n, hidden, gap, fix)

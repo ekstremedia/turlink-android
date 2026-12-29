@@ -65,8 +65,10 @@ restarts. Only ask for activity access when the step counter is on.
 <summary>IDs and keys · API routes · behavior</summary>
 
 If a zone changes after a lost reply, repeat the PUT with `fence_upload` before cutting the uncertain batch.
-Wait for both `upload_epoch` and `next_seq`. Delete newly hidden points the server accepted in that batch by
-their original numbers. Renumber only unsent points and include the epoch on later batches. End at the last
+Wait for both `upload_epoch` and `next_seq`. If the zones changed while waiting, repeat the check.
+An earlier unanswered batch must also be settled before a rejected point in it can be renumbered, or
+before deleting a stretch taken back after “Still recording?”. Delete newly hidden points the server
+accepted in that batch by their original numbers. Renumber only unsent points and include the epoch on later batches. End at the last
 visible point. If no point remains, remove the empty server trip and keep the original on the phone.
 An active walk deleted elsewhere becomes a new trip.
 

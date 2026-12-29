@@ -646,7 +646,7 @@ class RecorderTest {
             // Three entries stay (0 to 2): the delete is from where the stretch began to as far as the doubt reaches (seq 5).
             assertEquals(listOf(SeqRange(3, 5)), ended.pendingDeletes)
             assertEquals(2, ended.nextSeq)
-            assertNull(ended.maybeSentTo)
+            assertEquals(6, ended.maybeSentTo)
         }
 
     @Test

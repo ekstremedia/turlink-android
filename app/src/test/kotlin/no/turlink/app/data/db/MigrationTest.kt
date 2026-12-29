@@ -9,6 +9,7 @@ import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.runBlocking
 import no.turlink.app.recording.Fix
 import no.turlink.app.recording.QueueEntry
+import no.turlink.app.recording.SeqRange
 import no.turlink.app.recording.Walk
 import no.turlink.app.routes.MarkedRoute
 import no.turlink.app.trips.Box
@@ -246,7 +247,7 @@ class MigrationTest {
                 assertEquals(3, old.maybeSentTo)
                 assertEquals(0L, old.uploadEpoch)
                 assertEquals(0, old.deletedTail)
-                val fenced = old.copy(nextSeq = 3, maybeSentTo = null, uploadEpoch = 1, deletedTail = 1)
+                val fenced = old.copy(nextSeq = 3, maybeSentTo = null, uploadEpoch = 1, hiddenRanges = listOf(SeqRange(2, 2)))
                 store.updateWalk("w") { fenced }
                 assertEquals(fenced, store.walk("w"))
             }
@@ -257,14 +258,9 @@ class MigrationTest {
 
     @Test
     fun `the schema files match the exported database versions`() {
-        assertEquals(9, schema(9).getInt("version"))
-        assertEquals(1, schema(1).getInt("version"))
-        assertEquals(2, schema(2).getInt("version"))
-        assertEquals(3, schema(3).getInt("version"))
-        assertEquals(4, schema(4).getInt("version"))
+        for (version in 1..9) assertEquals(version, schema(version).getInt("version"))
         assertEquals(listOf("discards", "fixes", "owner_meta", "trips", "upload_queue", "zones"), tableNames(2))
-        assertEquals(allTables, tableNames(3))
-        assertEquals(allTables, tableNames(4))
+        for (version in 3..9) assertEquals(allTables, tableNames(version))
     }
 
     @Test
