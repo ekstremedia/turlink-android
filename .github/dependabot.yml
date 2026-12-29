@@ -7,10 +7,13 @@ updates:
     directory: "/"
     schedule:
       interval: "monthly"
-    open-pull-requests-limit: 10
+    # Leave room for the routine batch alongside two individual reviews.
+    open-pull-requests-limit: 3
     groups:
+      # Review OkHttp separately against the version MapLibre brings.
       gradle-minor-patch:
         update-types: ["minor", "patch"]
+        exclude-patterns: ["com.squareup.okhttp3:okhttp"]
       gradle-security:
         applies-to: "security-updates"
         update-types: ["minor", "patch"]
@@ -19,7 +22,7 @@ updates:
     directory: "/"
     schedule:
       interval: "monthly"
-    open-pull-requests-limit: 10
+    open-pull-requests-limit: 1
     groups:
       github-actions:
         patterns: ["*"]

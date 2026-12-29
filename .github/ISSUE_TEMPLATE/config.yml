@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security or privacy problem
+    url: https://github.com/ekstremedia/turlink-android/blob/main/SECURITY.md
+    about: Find the private reporting channel and an alternative contact.
+  - name: Report an issue across platforms
+    url: https://github.com/ekstremedia/turlink/issues/new/choose
+    about: Open one shared issue for the website, API or multiple apps.

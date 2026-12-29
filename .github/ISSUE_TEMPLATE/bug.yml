@@ -1,0 +1,36 @@
+name: Bug report
+description: Report a problem with TurLink on Android
+labels: [bug, needs-triage]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        [Report security or privacy problems privately](https://github.com/ekstremedia/turlink-android/blob/main/SECURITY.md).
+        Use made-up routes and test accounts. Leave real locations, share links, account details
+        and credentials out of the report, screenshots and logs.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: What did you expect, and what did you see instead?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we reproduce it?
+      description: Start with the screen you opened. If it happened only once, tell us what you remember.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: App version, Android version and device model
+      description: Include what you know. For a local build, a commit ID helps.
+    validations:
+      required: true
+  - type: textarea
+    id: conditions
+    attributes:
+      label: Anything else that might matter?
+      description: For recording problems, mention screen lock, battery saver and location permissions.

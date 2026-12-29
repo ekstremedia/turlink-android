@@ -1,6 +1,7 @@
 ## What changed
 
-<!-- Explain the problem, the fix and any related issue. -->
+<!-- Explain the problem, the fix and any related issue. Link shared issues with their full URL. -->
+<!-- Report security or privacy problems privately using SECURITY.md. -->
 
 ## Verification
 
@@ -8,4 +9,4 @@
 
 - [ ] Tests cover the change.
 - [ ] Visible changes include all four languages, stable tags and the mobile feature log.
-- [ ] Screenshots and fixtures contain synthetic data only.
+- [ ] Screenshots, fixtures and logs contain only synthetic data, with no credentials or share links.

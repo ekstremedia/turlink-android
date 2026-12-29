@@ -35,6 +35,8 @@ with that port. [Try a simulated hike](docs/agent-testing.md) without leaving yo
 
 ## Explore the code
 
+[Get help or report a problem](SUPPORT.md) · [Code of conduct](CODE_OF_CONDUCT.md)
+
 Kotlin, Jetpack Compose, MapLibre Native and Room. Android 9 or later.
 Available in Bokmål, Nynorsk, English and Spanish.
 

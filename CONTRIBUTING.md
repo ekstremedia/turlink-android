@@ -3,6 +3,17 @@
 Start with [local setup](docs/dev-environment.md). Use a disposable emulator for
 [interactive tests](docs/agent-testing.md). Several flows erase the app's local data.
 
+## Questions, bugs and ideas
+
+Read the [code of conduct](CODE_OF_CONDUCT.md) and [search existing issues](https://github.com/ekstremedia/turlink-android/issues).
+Use the [Android issue forms](https://github.com/ekstremedia/turlink-android/issues/new/choose)
+for this app. If the change affects several platforms, open one
+[shared issue](https://github.com/ekstremedia/turlink/issues/new/choose).
+
+[Report security and privacy problems privately](SECURITY.md). Use made-up routes
+and test accounts in reports. Keep real locations, share links and credentials
+out of screenshots and logs.
+
 ## Make a change
 
 - Check existing issues and pull requests. Use a branch for each change.
@@ -19,9 +30,11 @@ Start with [local setup](docs/dev-environment.md). Use a disposable emulator for
 
 ## Before opening a pull request
 
+Dependabot groups routine updates monthly. Review OkHttp separately against the version MapLibre uses.
+Security fixes can arrive between batches.
+
 Run `make fmt` and `make verify`. For UI changes, run `make e2e` and inspect the affected
 screens on a small phone, in landscape, with large text and in both themes.
 
 Explain what changed, how to reproduce it and which checks ran. Call out gaps.
 A maintainer can opt into CI with the `ci` label.
-[Report security or privacy issues privately](SECURITY.md).
