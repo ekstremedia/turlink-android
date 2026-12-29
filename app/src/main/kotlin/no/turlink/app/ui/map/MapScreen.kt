@@ -93,7 +93,6 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
@@ -114,7 +113,6 @@ import no.turlink.app.map.Appearance
 import no.turlink.app.map.Heading
 import no.turlink.app.map.LocateMode
 import no.turlink.app.map.MapDetails
-import no.turlink.app.map.MapRetry
 import no.turlink.app.map.OwnPosition
 import no.turlink.app.map.PatientCalls
 import no.turlink.app.map.Questions
@@ -362,11 +360,6 @@ fun MapScreen(
             val chosen = model.settings
             PatientCalls.ofMap { chosen.value.layer == MapLayer.SATELLITE }
         }
-    // What did not load is asked for again while the map is in front, and at once when it comes back there.
-    LifecycleStartEffect(Unit) {
-        MapRetry.shared.seen(true)
-        onStopOrDispose { MapRetry.shared.seen(false) }
-    }
 
     // ---- Permissions, and what each answer goes on to
     val permissions = rememberPermissionFlow(model, settings.sensors, ui.walkAsk)

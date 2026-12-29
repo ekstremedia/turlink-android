@@ -8,6 +8,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.lifecycle.compose.LifecycleStartEffect
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
@@ -35,6 +36,8 @@ internal data class LayerStyle(
  * the dot, the zones and the camera work offline. [onFailed] is told so, and told when it has come: it is asked for again when [retry]
  * says, and at once when [reload] moves. What MapLibre says of its loading is no answer to this, for the empty style loads too.
  *
+ * [retry] is told here when the map is in front, for all that asks by it: the style, the pieces of the map and the contours.
+ *
  * When [edition] moves the style is asked for anew, and the one on the map stays until the new one is here.
  *
  * The layer is read as it is, also behind a screen (Settings changes it): the old layer's style leaves the kept map at once, so that
@@ -55,6 +58,10 @@ internal fun rememberLayerStyle(
     val layer by remember(all) { derivedStateOf { all.value.layer } }
     val front by rememberUpdatedState(LocalInFront.current)
     val guard = remember { CacheGuard(cache(), DEFAULT_CACHE_BYTES) }
+    LifecycleStartEffect(retry) {
+        retry.seen(true)
+        onStopOrDispose { retry.seen(false) }
+    }
     val style by produceState<StyleChoice?>(null, layer, reload) {
         value = MapStyles.choose(null)
         snapshotFlow { front }.first { it }

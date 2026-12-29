@@ -34,6 +34,11 @@ class MapRetry {
         since: Int,
     ) {
         withTimeoutOrNull(WAITS_S[minOf(tries, WAITS_S.lastIndex)].seconds) { now.first { it.seen && it.reasons != since } }
+        front()
+    }
+
+    /** Waits until the map is in front, if it is not. */
+    suspend fun front() {
         now.first { it.seen }
     }
 

@@ -1,6 +1,8 @@
 package no.turlink.app.map
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
@@ -38,6 +40,7 @@ class PatientCallsTest {
 
     /** What MapLibre was told. */
     private val told = mutableListOf<String>()
+    private var client: PatientCalls? = null
 
     private fun Request.answered(
         code: Int,
@@ -76,8 +79,11 @@ class PatientCallsTest {
             }
         }
 
+    /** The client of the map, one for each test. */
+    private fun TestScope.map() = client ?: PatientCalls(network(), retry, { photographs }, backgroundScope, gone::add).also { client = it }
+
     private fun TestScope.ask(url: String = GROUND): Call {
-        val call = PatientCalls(network(), retry, { photographs }, backgroundScope, gone::add).newCall(Request.Builder().url(url).build())
+        val call = map().newCall(Request.Builder().url(url).build())
         call.enqueue(
             object : Callback {
                 override fun onFailure(
@@ -219,14 +225,13 @@ class PatientCallsTest {
         }
 
     @Test
-    fun `letters and the finder's routes fail at once, as before`() =
+    fun `the finder's routes fail at once, as before, and are asked for by MapLibre alone`() =
         runTest {
             answer = { offline() }
-            ask("http://localhost/map/glyphs/Noto%20Sans%20Regular/0-255.pbf")
             ask("http://localhost/api/routes/tiles/10/540/280.mvt")
             advanceTimeBy(600_000)
-            assertEquals(listOf(0L, 0L), times())
-            assertEquals(listOf("failed", "failed"), told)
+            assertEquals(listOf(0L), times())
+            assertEquals(listOf("failed"), told)
         }
 
     @Test
@@ -243,6 +248,164 @@ class PatientCallsTest {
             retry.seen(true)
             advanceTimeBy(600_000)
             assertEquals(listOf(0L, 5L), times())
+            assertEquals(listOf("failed"), told)
+        }
+
+    @Test
+    fun `only the newest few pieces of an archive are held, and MapLibre is told of the others`() =
+        runTest {
+            answer = { offline() }
+            repeat(20) { ask() }
+            assertEquals(List(16) { "failed" }, told)
+            // The first sixteen are not asked for again, however long it lasts.
+            advanceTimeBy(6_000)
+            assertEquals(24, asked.size)
+        }
+
+    @Test
+    fun `an archive that fails leaves the places of the others alone, and what is asked of it first is held`() =
+        runTest {
+            answer = { if ("terrain" in it.url.encodedPath || "basemap" in it.url.encodedPath) offline() else it.answered(200, "letters") }
+            ask(TERRAIN)
+            repeat(20) { ask() }
+            ask(LETTERS)
+            assertEquals("200 letters", told.last())
+
+            told.clear()
+            answer = { it.answered(206, if ("terrain" in it.url.encodedPath) "head" else "ground") }
+            advanceTimeBy(5_001)
+            assertEquals(listOf("206 ground", "206 ground", "206 ground", "206 ground", "206 head"), told.sorted())
+        }
+
+    /** MapLibre, which asks for [pieces] of an archive again each time it is to, and at which seconds it was. */
+    private fun TestScope.rounds(pieces: Int): List<Long> {
+        val at = mutableListOf<Long>()
+        backgroundScope.launch {
+            map().again.drop(1).collect {
+                at += currentTime / 1000
+                repeat(pieces) { ask() }
+            }
+        }
+        return at
+    }
+
+    @Test
+    fun `MapLibre is to ask again for what it was told has failed after 5, 15, 45 and then every 60 seconds`() =
+        runTest {
+            val rounds = rounds(6)
+            answer = { offline() }
+            repeat(6) { ask() }
+            advanceTimeBy(127_000)
+            assertEquals(listOf(5L, 20L, 65L, 126L), rounds)
+
+            answer = { it.answered(206, "ground") }
+            told.clear()
+            advanceTimeBy(600_000)
+            assertEquals("once more, and then there is nothing left to ask for", 5, rounds.size)
+            assertTrue(told.takeLast(6).all { it == "206 ground" })
+
+            // Another time it does not wait as long as it had come to.
+            answer = { offline() }
+            repeat(6) { ask() }
+            val since = currentTime / 1000
+            advanceTimeBy(6_000)
+            assertEquals(since + 5, rounds.last())
+        }
+
+    @Test
+    fun `it is to ask at once when the network is back, and not while the map is behind a screen`() =
+        runTest {
+            val rounds = rounds(0)
+            answer = { offline() }
+            repeat(6) { ask() }
+            retry.seen(false)
+            advanceTimeBy(600_000)
+            assertEquals(emptyList<Long>(), rounds)
+
+            retry.seen(true)
+            advanceTimeBy(1_000)
+            assertEquals(listOf(600L), rounds)
+
+            repeat(6) { ask() }
+            retry.networkBack()
+            advanceTimeBy(1_000)
+            assertEquals(listOf(600L, 601L), rounds)
+        }
+
+    @Test
+    fun `what is on its way comes first, for MapLibre begins anew with it`() =
+        runTest {
+            val rounds = rounds(0)
+            answer = { if ("terrain" in it.url.encodedPath) TODO("no answer yet") else offline() }
+            val slow = ask(TERRAIN)
+            repeat(6) { ask() }
+            advanceTimeBy(20_000)
+            assertEquals(emptyList<Long>(), rounds)
+
+            slow.cancel()
+            advanceTimeBy(1_000)
+            assertEquals(listOf(20L), rounds)
+        }
+
+    @Test
+    fun `one or two pieces that failed come without MapLibre asking anew for anything`() =
+        runTest {
+            val rounds = rounds(0)
+            answer = { offline() }
+            repeat(4) { ask() }
+            advanceTimeBy(600_000)
+            assertEquals(emptyList<Long>(), rounds)
+            assertEquals(emptyList<String>(), told)
+        }
+
+    @Test
+    fun `letters that failed are asked for again as often, and the names are written once they are here`() =
+        runTest {
+            answer = { offline() }
+            ask(LETTERS)
+            assertEquals("a tile waits for its letters, so they are not held", listOf("failed"), told)
+            advanceTimeBy(66_000)
+            assertEquals(listOf(0L, 5L, 20L, 65L), times())
+            assertEquals(Again(3, names = false), map().again.value)
+
+            answer = { it.answered(200, "letters") }
+            advanceTimeBy(61_000)
+            assertEquals(Again(4, names = true), map().again.value)
+            advanceTimeBy(600_000)
+            assertEquals("once is enough", 5, asked.size)
+            assertEquals(4, map().again.value.turn)
+        }
+
+    @Test
+    fun `no photograph is asked for once another map is chosen, also one that MapLibre had waiting`() =
+        runTest {
+            photographs = false
+            ask(PHOTOGRAPH)
+            assertEquals(emptyList<Pair<Long, String>>(), asked)
+            assertEquals(listOf("failed"), told)
+        }
+
+    @Test
+    fun `a photograph that comes after another map was chosen is not handed on, so that it is not kept`() =
+        runTest {
+            answer = {
+                photographs = false
+                it.answered(200, "photograph")
+            }
+            ask(PHOTOGRAPH)
+            assertEquals(listOf("failed"), told)
+        }
+
+    @Test
+    fun `a photograph that comes behind a screen waits for the map to be in front, and for what is chosen then`() =
+        runTest {
+            answer = { it.answered(200, "photograph") }
+            retry.seen(false)
+            ask(PHOTOGRAPH)
+            assertEquals(emptyList<String>(), told)
+            photographs = false
+            retry.seen(true)
+            runCurrent()
             assertEquals(listOf("failed"), told)
         }
 
@@ -263,6 +426,8 @@ class PatientCallsTest {
 
     private companion object {
         const val GROUND = "http://localhost/tiles/basemap-2026-12.pmtiles"
+        const val TERRAIN = "http://localhost/tiles/terrain-2026-12.pmtiles"
+        const val LETTERS = "http://localhost/map/glyphs/Noto%20Sans%20Regular/0-255.pbf"
         const val PHOTOGRAPH = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/14/4500/8700"
     }
 }

@@ -34,7 +34,7 @@ class LayerStyleTest {
     private var behind by mutableStateOf(false)
     private lateinit var drawn: LayerStyle
 
-    private val retry = MapRetry().apply { seen(true) }
+    private val retry = MapRetry()
     private val edition = MutableStateFlow(0)
     private var signal = true
     private var served = "style"
@@ -128,13 +128,13 @@ class LayerStyleTest {
         compose.waitForIdle()
         assertEquals(1, done.count { it == "load OUTDOOR" })
 
-        on { retry.seen(false) }
+        on { behind = true }
         compose.mainClock.advanceTimeBy(600_000)
         compose.waitForIdle()
         assertEquals("nothing is asked for behind a screen", 1, done.count { it == "load OUTDOOR" })
 
         signal = true
-        on { retry.seen(true) }
+        on { behind = false }
         assertEquals("style of OUTDOOR", drawn.style?.json)
     }
 

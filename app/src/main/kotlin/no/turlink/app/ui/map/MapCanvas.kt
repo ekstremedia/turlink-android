@@ -40,6 +40,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.withContext
 import no.turlink.app.map.Circles
 import no.turlink.app.map.DetailChange
@@ -48,6 +49,7 @@ import no.turlink.app.map.Fit
 import no.turlink.app.map.FitTarget
 import no.turlink.app.map.MapDetails
 import no.turlink.app.map.MapTurn
+import no.turlink.app.map.PatientCalls
 import no.turlink.app.map.TrackPaint
 import no.turlink.app.map.contours.DemContours
 import no.turlink.app.recording.LatLon
@@ -65,7 +67,6 @@ import no.turlink.app.ui.reach
 import no.turlink.app.ui.theme.Motion
 import no.turlink.app.weather.Rest
 import no.turlink.app.weather.Seen
-import okhttp3.Call
 import org.json.JSONArray
 import org.json.JSONObject
 import org.maplibre.android.MapLibre
@@ -211,7 +212,7 @@ data class MapColumn(
  * The camera starts at [start] (what the map showed before another screen took its place), or on the whole of Norway, and is driven by
  * [commands] (zoom, fit, follow, north up); a gesture of the person is [onGesture], which lets go of Follow. [satellite] says what
  * [styleJson] is: over photographs the saved tracks are drawn stronger ([TrackPaint]). [turnable]: see [MapGestures].
- * [calls] is what MapLibre asks for the map with ([no.turlink.app.map.PatientCalls]).
+ * [calls] is what MapLibre asks for the map with, and says when it is to ask again.
  * [details] are what the layers panel takes off the style's own layers (R35), also on the style already drawn and without a network.
  * [contours] makes the contour lines' tiles ([rememberContours]), null until they have been wanted.
  *
@@ -227,7 +228,7 @@ data class MapColumn(
 @Composable
 internal fun MapCanvas(
     styleJson: String?,
-    calls: Call.Factory,
+    calls: PatientCalls,
     satellite: Boolean,
     details: MapDetails,
     contours: DemContours?,
@@ -504,6 +505,12 @@ internal fun MapCanvas(
     }
 
     LaunchedEffect(map, turnable) { map?.uiSettings?.let { MapGestures.apply(it, turnable) } }
+
+    // What MapLibre was told has failed. A map made anew asks for everything by itself.
+    LaunchedEffect(map, calls) {
+        val loaded = map ?: return@LaunchedEffect
+        calls.again.drop(1).collect { loaded.askAgain(mapView, it.names) }
+    }
 
     // The style: set when it arrives or changes, and our layers go on top of it.
     LaunchedEffect(map, styleJson) {
