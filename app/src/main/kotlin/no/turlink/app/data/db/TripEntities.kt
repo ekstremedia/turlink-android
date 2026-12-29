@@ -145,7 +145,7 @@ data class DiscardEntity(
     val uuid: String,
 )
 
-/** A small answer the device keeps for an owner (`adopt-asked`, the `server_time` of the last trip list). */
+/** A small answer the device keeps for an owner (`adopt-declined`, the `server_time` of the last trip list). */
 @Entity(tableName = "owner_meta", primaryKeys = ["owner", "name"])
 data class MetaEntity(
     val owner: String,

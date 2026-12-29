@@ -885,16 +885,51 @@ class RecorderTest {
             assertEquals(3, originals(uuid, "a1").size)
         }
 
+    /** Somebody signs in during a guest's walk, and the app is killed: the walk goes on, still the guest's (R10a, R15). */
+    @Test
+    fun `a guest's walk is taken up again after a kill also when somebody has signed in, and stays the guest's`() =
+        rig { _ ->
+            owner = Owners.GUEST
+            val before = recorder(backgroundScope)
+            before.start()
+            val uuid =
+                before.state.value.walk!!
+                    .uuid
+            before.take(fixAt(0), fixAt(10, metresNorth = 10.0))
+
+            owner = "a1"
+            val after = recorder(backgroundScope)
+            assertEquals(Recovered.RESUMED, after.recover())
+            after.take(fixAt(20, metresNorth = 20.0))
+
+            assertEquals(Owners.GUEST, stores.walks.walk(uuid)!!.owner)
+            assertEquals(3, originals(uuid, Owners.GUEST).size)
+        }
+
+    @Test
+    fun `the account's own unfinished walk is taken up before the guest's`() =
+        rig { _ ->
+            stores.walks.putWalk(Walk("guest", Owners.GUEST, TestClock.START, nextN = 1, lastFixMs = TestClock.START))
+            stores.walks.putWalk(Walk("mine", "a1", TestClock.START - 1000, nextN = 1, lastFixMs = TestClock.START))
+            owner = "a1"
+            val after = recorder(backgroundScope)
+            assertEquals(Recovered.RESUMED, after.recover())
+            assertEquals(
+                "mine",
+                after.state.value.walk
+                    ?.uuid,
+            )
+        }
+
     @Test
     fun `an account that is signed in does not find the walk of one whose login ended, and a guest finds their own first`() =
         rig { _ ->
-            for ((uuid, by) in listOf("theirs" to "a1", "guest" to Owners.GUEST)) {
-                stores.walks.putWalk(Walk(uuid = uuid, owner = by, startedAtMs = clock.now()))
-            }
+            stores.walks.putWalk(Walk(uuid = "theirs", owner = "a1", startedAtMs = clock.now()))
             ended = "a1"
             owner = "a2"
             assertEquals(Recovered.NONE, recorder(backgroundScope).recover())
 
+            stores.walks.putWalk(Walk(uuid = "guest", owner = Owners.GUEST, startedAtMs = clock.now()))
             owner = Owners.GUEST
             val guest = recorder(backgroundScope)
             assertEquals(Recovered.RESUMED, guest.recover())

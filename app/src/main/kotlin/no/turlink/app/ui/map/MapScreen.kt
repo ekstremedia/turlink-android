@@ -306,9 +306,18 @@ fun MapScreen(
         onDispose { view.keepScreenOn = false }
     }
 
-    // ---- The late note (R46): back from the background, the time the phone slept through counts too
+    // ---- The upload: what waits is sent while the map is seen (R11), and for the late note (R46) the time the phone slept through
+    // counts too
     LaunchedEffect(lifecycleOwner) {
-        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { model.lookAtUploads() }
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            model.lookAtUploads()
+            model.setInView(true)
+            try {
+                awaitCancellation()
+            } finally {
+                model.setInView(false)
+            }
+        }
     }
 
     // ---- The compass, only while the map turns with the person and is in front (D49)

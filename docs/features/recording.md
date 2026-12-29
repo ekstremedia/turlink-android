@@ -78,13 +78,13 @@ that signs in again ([D109](../decisions/guidance.md#d109)).
 
 ## Guest trips and upload
 
-- **What a person sees and can do** — Warn before replacing the oldest of three guest trips. Offer export or sign-in. Ask once per account before moving guest trips.
+- **What a person sees and can do** — Warn before replacing the oldest of three guest trips. Offer export or sign-in. Ask each account before moving guest trips, and remember which it said no to.
 - **Rules it obeys** — R9, R9a, R10a, R11, R16, R23, R24, R46. Upload for the active owner only, about every 15 s or 500 fixes. Retry by queue position and reconcile lost replies.
 - **Decisions behind it** — [D17](../decisions/foundations.md#d17) · [D18](../decisions/foundations.md#d18) · [D19](../decisions/foundations.md#d19) · [D21](../decisions/foundations.md#d21) · [D37](../decisions/maps.md#d37) · [D53](../decisions/controls.md#d53) · [D75](../decisions/weather.md#d75) · [D102](../decisions/guidance.md#d102)
 - **Shared across platforms** — Choose live, after finishing or never. Warn only after 10 minutes on an allowed network with a finished trip still pending.
-- **Android's own mechanism** — The recording service sends live batches. WorkManager retries outstanding work.
+- **Android's own mechanism** — The recording service sends live batches. The map sends what waits while it is seen. WorkManager retries the rest, 15 s later each time.
 - **Where the code is** — `sync/Uploader.kt` `sync/UploadWorker.kt` `recording/Library.kt`
-- **How it was checked** — `UploaderTest` `NetworkGateTest` `LateUploadTest`. Check background retries on poor networks.
+- **How it was checked** — `UploaderTest` `UploadWorkerTest` `NetworkGateTest` `LateUploadTest` `CutFollowerTest`. Check background retries on poor networks.
 
 <details>
 <summary>IDs and keys · API routes · behavior</summary>
@@ -97,6 +97,21 @@ accepted in that batch by their original numbers. Renumber only unsent points an
 visible point. If no point remains, remove the empty server trip and keep the original on the phone.
 An active walk deleted elsewhere becomes a new trip.
 
+A guest who signs in during a walk goes on with it as the guest's, and nothing of it is sent. The question comes when the walk ends.
+After a restart it is taken up again under the account, after a running walk of the account's own. The `adopt-asked` mark of
+earlier versions counts as not asked.
+
+After no answer at all, a new batch has half as many points as the one that was lost, rounded up and at least 50. It doubles with
+each `200`, up to 500. A `429` or a `5xx` changes nothing. A batch in doubt that is larger than that is settled with
+`fence_upload` first. Always keep the epoch and go on from the number the server then names. Any other than the old one and the end
+of the batch says that somebody else wrote to the walk: drop the live secret, so that sharing ends and the walker is told. When the
+number is past the batch, check the points up to it against the hidden zones too.
+
+A sent trip follows the server's name, ends and corrections. With a new `edit_version` or `updated_at`, read `fields=seq`, and
+`corrections?original=1` when points were moved. Keep the result as an overlay. Never change the originals. A name given on the
+phone after the server was asked is newer than the answer and stays. The time of the last whole list is kept as `lastList`. The
+`lastSync` of earlier versions is not read, so that the whole list is read once after the update.
+
 **Controls** — `map-guest-limit`, `map-guest-limit-export`, `map-guest-limit-signin`, `map-guest-limit-continue`,
 `map-adopt`, `map-adopt-yes`, `map-adopt-no`, `map-note-upload-late`, `map-note-upload-failed`,
 `map-note-trip-gone`, `map-note-kept-as-new`, `map-note-sign-in-again`, `map-note-rate-limited`,
@@ -107,7 +122,8 @@ An active walk deleted elsewhere becomes a new trip.
 **References** — `next_seq`
 
 **API** — `PUT /api/trips/{uuid}`, `POST /api/trips/{uuid}/points`, `PATCH /api/trips/{uuid}`,
-`DELETE /api/trips/{uuid}`, `GET /api/trips`, `GET /api/trips/{uuid}?fields=seq`
+`DELETE /api/trips/{uuid}`, `GET /api/trips`, `GET /api/trips/{uuid}?fields=seq`,
+`GET /api/trips/{uuid}/corrections?original=1`
 
 </details>
 

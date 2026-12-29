@@ -115,7 +115,7 @@ interface TrimDeps {
     /** This device's copy of the trip, or null. */
     suspend fun walk(uuid: String): Walk?
 
-    /** Brings that copy in step with the server's summary; says whether it marked anything. */
+    /** Brings that copy, read before the server was asked, in step with the server's summary; says whether it marked anything. */
     suspend fun follow(
         walk: Walk,
         summary: JSONObject?,
@@ -164,6 +164,7 @@ class Trimmer(
         scope.launch {
             val session = epoch
             val login = deps.login()
+            val walk = login?.let { held(it, uuid) }
             val subject = login?.let { read(it, uuid) }
             if (mine != opening) return@launch
             if (subject == null) {
@@ -171,8 +172,6 @@ class Trimmer(
                 say(TrimSaid.NOT_OPENED)
                 return@launch
             }
-            // One that cannot be read (the storage is full) is not in the way of looking: a cut reads it again, and is refused then.
-            val walk = quietly { deps.walk(uuid) }?.takeIf { it.owner == login.owner }
             // A cut made elsewhere reaches this device's copy before another is made on top of it.
             val followed = walk != null && quietly { deps.follow(walk, subject.summary) } == true
             if (session != epoch) return@launch
@@ -184,6 +183,15 @@ class Trimmer(
             count()
         }
     }
+
+    /**
+     * This device's copy, read before the server is asked: what it says is compared with that ([TrimDeps.follow]). One that cannot be
+     * read (the storage is full) is not in the way of looking: a cut reads it again, and is refused then.
+     */
+    private suspend fun held(
+        login: Login,
+        uuid: String,
+    ): Walk? = quietly { deps.walk(uuid) }?.takeIf { it.owner == login.owner }
 
     private suspend fun read(
         login: Login,
@@ -297,15 +305,14 @@ class Trimmer(
         val session = epoch
         scope.launch {
             val login = deps.login()
+            val walk = login?.let { held(it, now.uuid) }
             val subject = login?.let { read(it, now.uuid) }
             if (session != epoch) return@launch
             if (subject == null) {
                 if (mine == opening) mutable.update { it?.copy(busy = false) }
                 return@launch
             }
-            quietly { deps.walk(now.uuid) }?.takeIf { it.owner == login.owner }?.let { walk ->
-                quietly { deps.follow(walk, subject.summary) }
-            }
+            if (walk != null) quietly { deps.follow(walk, subject.summary) }
             if (session != epoch) return@launch
             if (isCut(asked, subject.seq)) return@launch done(now.uuid, mine)
             // Not cut: the person may save again.

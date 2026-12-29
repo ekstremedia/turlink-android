@@ -351,7 +351,7 @@ class MapStorageTest {
         stores.failing = false
         val library = Library(stores.walks, stores.queue, FakeServer(), { null })
         assertNull("the answer was not kept", runBlocking { library.favouritesAskedUntil(mari) })
-        assertTrue("the question comes again", runBlocking { library.shouldAskAdopt(mari) })
+        assertEquals("the question comes again", listOf("g1"), runBlocking { library.adoptable(mari) })
     }
 
     @Test

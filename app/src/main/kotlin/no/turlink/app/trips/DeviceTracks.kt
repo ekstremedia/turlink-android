@@ -6,7 +6,8 @@ import no.turlink.app.recording.Original
 /**
  * The places of a trip this device holds, as the map and the review draw them: the originals **outside the hidden zones** (R19), and
  * a new segment after a stretch that was left out or after a pause, so that no line crosses a zone. The originals themselves, and
- * the person's own GPX file, keep every fix; this is only what is drawn. What was cut off the trip ([Cut], R44) is left out as well.
+ * the person's own GPX file, keep every fix; this is only what is drawn. What was cut off the trip ([Cut], R44) is left out as well,
+ * and what was corrected in it is drawn as corrected.
  */
 object DeviceTracks {
     /**
@@ -35,7 +36,9 @@ object DeviceTracks {
                 continue
             }
             val fix = original.fix
-            points += DevicePoint(fix.lon, fix.lat, fix.ele, newSegment = original.gap || (skipped && points.isNotEmpty()), timeMs = fix.t)
+            val at = cut?.correction?.moved?.get(original.n) ?: fix.place
+            val gap = original.gap || cut?.correction?.gaps?.contains(original.n) == true
+            points += DevicePoint(at.lon, at.lat, fix.ele, newSegment = gap || (skipped && points.isNotEmpty()), timeMs = fix.t)
             skipped = false
         }
         return points

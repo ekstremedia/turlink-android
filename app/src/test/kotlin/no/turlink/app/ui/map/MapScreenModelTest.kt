@@ -17,7 +17,10 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -63,6 +66,7 @@ import no.turlink.app.social.Badges
 import no.turlink.app.social.FakeSocialApi
 import no.turlink.app.social.SocialApi
 import no.turlink.app.social.Wire
+import no.turlink.app.sync.Connection
 import no.turlink.app.sync.FakeServer
 import no.turlink.app.sync.Login
 import no.turlink.app.sync.Reply
@@ -111,11 +115,12 @@ class MapScreenModelTest {
     private val clock = TestClock()
     private val scope = CoroutineScope(Dispatchers.Default + Job())
     private val feed = FakeFeed()
+    private val main = UnconfinedTestDispatcher()
     private lateinit var model: MapScreenModel
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Dispatchers.setMain(main)
         RecordingGraph.install(
             RecordingGraph(
                 walks = stores.walks,
@@ -1092,6 +1097,7 @@ class MapScreenModelTest {
         saveChoices: suspend (String, Map<String, Any>) -> Reply = { _, _ -> Reply(200) },
         server: FakeServer = FakeServer(),
         trips: TripsCache = MemoryTripsCache(),
+        connection: Flow<Connection> = flowOf(Connection.NONE),
     ): MapScreenModel {
         RecordingGraph.install(
             RecordingGraph(
@@ -1107,9 +1113,84 @@ class MapScreenModelTest {
                 browse = browse,
                 saveMapChoices = saveChoices,
                 tripsCache = trips,
+                connection = connection,
             ),
         )
         return made(MapScreenModel(app))
+    }
+
+    /** A finished walk of Mari's that the server has nothing of. */
+    private fun unsent(uuid: String = "w1") =
+        runBlocking {
+            WorkManagerTestInitHelper.initializeTestWorkManager(app, Configuration.Builder().build())
+            stored = Login("synthetic-token", mariOwner)
+            stores.walks.putWalk(
+                Walk(uuid, mariOwner, TestClock.START, running = false, endedAtMs = TestClock.START + 10_000, nextN = 2),
+            )
+            repeat(2) { stores.queue.append(uuid, QueueEntry(it, fixAt(it * 10L, metresNorth = it * 100.0))) }
+        }
+
+    private fun sent(uuid: String = "w1") = eventually { runBlocking { stores.walks.walk(uuid) }?.takeIf { it.endSent } }
+
+    /** The time a pause of the upload takes, on both clocks. */
+    private fun pass(ms: Long) {
+        clock.advance(ms)
+        main.scheduler.advanceTimeBy(ms + 1)
+        idle()
+    }
+
+    @Test
+    fun `what could not be sent goes when the map is seen, and again each time the pause after a failure is over`() {
+        unsent()
+        val server = FakeServer().apply { fail("put", Reply(0), times = 3) }
+        val again = restarted(server = server)
+
+        fun tries() = server.callsOf("put").size
+        idle()
+        assertEquals("nothing before it is seen", 0, tries())
+
+        again.setInView(true)
+        eventually { (tries() == 1).takeIf { it } }
+        pass(14_000)
+        assertEquals(1, tries())
+        pass(1_000)
+        assertEquals(2, tries())
+
+        // Put away, the app leaves it to the system's own rounds.
+        again.setInView(false)
+        pass(60_000)
+        assertEquals(2, tries())
+        again.setInView(true)
+        eventually { (tries() == 3).takeIf { it } }
+        idle()
+        pass(60_000)
+        sent()
+    }
+
+    @Test
+    fun `a network that comes back sends what waits at once, whatever the pause after the failures`() {
+        unsent()
+        val server = FakeServer().apply { fail("put", Reply(0)) }
+        val connection = MutableStateFlow(Connection.NONE)
+        restarted(server = server, connection = connection)
+        runBlocking { RecordingGraph.current()!!.uploader.tick() }
+        assertEquals(1, server.callsOf("put").size)
+
+        connection.value = Connection(online = true, metered = true)
+
+        sent()
+    }
+
+    @Test
+    fun `a sign-in sends what the account's ended login left behind at once`() {
+        unsent()
+        val server = FakeServer().apply { fail("put", Reply(0)) }
+        val again = restarted(server = server)
+        runBlocking { RecordingGraph.current()!!.uploader.tick() }
+
+        again.mariSignsIn()
+
+        sent()
     }
 
     /** A finished walk of [owner] with two places, synthetic. */
@@ -1374,6 +1455,92 @@ class MapScreenModelTest {
         } finally {
             FollowHost.clear()
         }
+    }
+
+    /** A guest records, and Mari signs in during the walk, as she does to share it live. */
+    private fun guestWalkMariSignsIn(): Pair<MapScreenModel, Recorder> {
+        WorkManagerTestInitHelper.initializeTestWorkManager(app, Configuration.Builder().build())
+        stored = null
+        val again = restarted()
+        again.sessionNow(AccountUiState.SignedOut(), mapCovered = false)
+        again.setOwner(Owners.GUEST)
+        val recorder = RecordingGraph.current()!!.newRecorder(feed, scope)
+        RecordingHost.attach(recorder)
+        runBlocking {
+            recorder.start()
+            feed.deliver(fixAt(0))
+            recorder.idle()
+            feed.deliver(fixAt(10, metresNorth = 20.0))
+            recorder.idle()
+        }
+        eventually { again.recorder.value.takeIf { it.phase == Phase.RECORDING } }
+        again.mariSignsIn()
+        return again to recorder
+    }
+
+    private fun MapScreenModel.mariSignsIn() {
+        stored = Login("synthetic-token", mariOwner)
+        sessionNow(member, mapCovered = false)
+        setOwner(mariOwner)
+        idle()
+    }
+
+    @Test
+    fun `a guest's walk that ends after somebody signed in during it is asked about, and a yes moves it`() {
+        walkOf(Owners.GUEST, "older")
+        val (again, recorder) = guestWalkMariSignsIn()
+        val uuid =
+            recorder.state.value.walk!!
+                .uuid
+        // The finished trip is asked about at the sign-in, and the walk that goes on is not.
+        assertEquals(listOf("older"), eventually { again.ui.value.adopt }.walks)
+        again.adopt(true)
+        eventually { runBlocking { stores.walks.walk("older") }?.takeIf { it.owner == mariOwner } }
+        assertEquals(Phase.RECORDING, recorder.state.value.phase)
+
+        again.save("")
+
+        assertEquals(listOf(uuid), eventually { again.ui.value.adopt }.walks)
+        again.adopt(true)
+        eventually { runBlocking { stores.walks.walk(uuid) }?.takeIf { it.owner == mariOwner } }
+        eventually {
+            again.trips.value
+                .firstOrNull { it.walk.uuid == uuid }
+        }
+    }
+
+    @Test
+    fun `an account that answered before is asked about what a guest recorded since, and a no is remembered`() {
+        walkOf(Owners.GUEST, "first")
+        val again = restarted()
+        again.mariSignsIn()
+        assertEquals(listOf("first"), eventually { again.ui.value.adopt }.walks)
+        again.adopt(false)
+        idle()
+        again.loginEnds()
+        again.mariSignsIn()
+        assertNull("a no is remembered", again.ui.value.adopt)
+
+        again.loginEnds()
+        walkOf(Owners.GUEST, "second")
+        again.mariSignsIn()
+
+        assertEquals(listOf("second"), eventually { again.ui.value.adopt }.walks)
+        again.adopt(true)
+        eventually { runBlocking { stores.walks.walk("second") }?.takeIf { it.owner == mariOwner } }
+        assertEquals(Owners.GUEST, runBlocking { stores.walks.walk("first") }!!.owner)
+    }
+
+    @Test
+    fun `a guest's walk left by a kill is taken up again though somebody has signed in since`() {
+        runBlocking { stores.walks.putWalk(runningWalk()) }
+        stored = Login("synthetic-token", mariOwner)
+        val again = restarted()
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+
+        again.restoreIfRunning()
+
+        assertEquals(RecordingService.ACTION_RESTORE, eventually { shadowOf(app).nextStartedService }.action)
     }
 
     /** Holds the upload's lock until the test lets go of it, as a request on a dead connection does. */

@@ -11,7 +11,7 @@ import org.json.JSONObject
 
 /**
  * What [Library.refreshTrips] did. [status] is the answer's, or 0 for the network; [removed] is only what was taken away, and [cut] the
- * walks that were marked as cut (R44).
+ * walks that were marked as cut, corrected or renamed (R44).
  */
 data class Refreshed(
     val status: Int,
@@ -57,8 +57,8 @@ class Library(
     private val metres: Metres = Geodesy,
     private val exclusive: suspend (suspend () -> Any?) -> Any? = { it() },
     private val settle: suspend () -> Unit = {},
-    /** [CutFollower.follow]: marks what the server's summary says was cut off a walk. */
-    private val followCut: suspend (Walk, JSONObject?) -> Boolean = { _, _ -> false },
+    /** [CutFollower.follow]: marks what the server's summary says was cut off a walk, corrected in it or renamed. */
+    private val followCut: suspend (Walk, JSONObject?, suspend (original: Boolean) -> Reply?) -> Boolean = { _, _, _ -> false },
     /** Told every answer with the token it was asked with, so that a `401` reaches the login (`RecordingGraph.heard`). */
     private val heard: suspend (token: String, reply: Reply) -> Unit = { _, _ -> },
 ) {
@@ -84,25 +84,45 @@ class Library(
         trips.take(maxOf(0, trips.size - (GUEST_LIMIT - 1))).forEach { walks.deleteWalk(it.uuid) }
     }
 
-    /** Whether the first sign-in of this account should ask about the guest's trips: some are here, and it was not asked before. */
-    suspend fun shouldAskAdopt(owner: Owner): Boolean {
-        if (walks.meta(owner, ADOPT_ASKED) != null) return false
-        return guestWalks().isNotEmpty()
+    /**
+     * The guest's finished trips that [owner] is to be asked about, the oldest first (R10a): all but those it has said no to. A trip
+     * recorded after an answer is a new question. One that is being deleted is none.
+     *
+     * Earlier versions noted only that the question had been asked, under another name (`adopt-asked`). That note says nothing of
+     * which trips, so it is not read, and what it hid is asked about.
+     */
+    suspend fun adoptable(owner: Owner): List<String> {
+        if (owner == Owners.GUEST) return emptyList()
+        val declined = declined(owner)
+        return movable().filter { it !in declined }
     }
 
+    private suspend fun movable(): List<String> = guestWalks().filter { it.failed != UploadFailure.DISCARDED }.map { it.uuid }
+
+    private suspend fun declined(owner: Owner): List<String> = walks.meta(owner, ADOPT_DECLINED).orEmpty().split(',')
+
     /**
-     * Moves the guest's finished trips to the account; they go up like any trip. Says how many, and that the question was asked.
-     * Only the owner changes: a guest's trip is never sent under another account's token by anything but this (R10a).
+     * The yes: moves those of [uuids], the trips that were asked about, that still are a guest's finished trips to the account; they go
+     * up like any trip. Says how many. Only the owner changes: a guest's trip is never sent under another account's token by anything
+     * but this (R10a).
      */
-    suspend fun adopt(owner: Owner): Int {
-        val trips = guestWalks()
-        walks.reassign(trips.map { it.uuid }, owner)
-        walks.putMeta(owner, ADOPT_ASKED, "1")
+    suspend fun adopt(
+        owner: Owner,
+        uuids: List<String>,
+    ): Int {
+        val trips = movable().filter { it in uuids }
+        walks.reassign(trips, owner)
         return trips.size
     }
 
-    /** The person said "keep them as they are": the question is not asked again for this account. */
-    suspend fun declineAdopt(owner: Owner) = walks.putMeta(owner, ADOPT_ASKED, "1")
+    /** The no: this account is not asked about [uuids] again. Only trips that are still here are remembered, so the note stays short. */
+    suspend fun declineAdopt(
+        owner: Owner,
+        uuids: List<String>,
+    ) {
+        val declined = declined(owner) + uuids
+        walks.putMeta(owner, ADOPT_DECLINED, movable().filter { it in declined }.joinToString(","))
+    }
 
     /**
      * When the newest of the guest's favourite routes that [owner] has been asked about was saved (R10a, R51), in milliseconds; null
@@ -186,10 +206,12 @@ class Library(
      * `GONE`, stays with its originals and its GPX, and the screen says so. A walk the upload already marked `GONE` (its `404`) is
      * removed here once nothing of it is unsent, whether or not the list still names it.
      *
-     * A walk whose ends were cut since, here or elsewhere, is marked so ([Cut]).
+     * A walk whose ends were cut since, here or elsewhere, is marked so ([Cut]), and one that was corrected or renamed follows too.
      */
     suspend fun refreshTrips(owner: Owner): Refreshed {
-        val since = walks.meta(owner, LAST_SYNC)
+        val since = walks.meta(owner, LAST_LIST)
+        // A name given here while the list is on its way is newer than the list.
+        val before = walks.walks(owner).associateBy { it.uuid }
         // The trips the list named, with the summaries it gave of them.
         val present = mutableMapOf<String, JSONObject>()
         val deleted = mutableSetOf<String>()
@@ -233,8 +255,9 @@ class Library(
                 if (!left && summary == null) unjudged = true
             }
             // One walk that cannot be judged must not stop the rest of the list.
-            if (summary != null && walk.created) {
-                runCatching { followCut(walk, summary) }.onSuccess { if (it) cut += walk.uuid }.onFailure { unjudged = true }
+            val asked = before[walk.uuid]
+            if (summary != null && walk.created && asked != null) {
+                runCatching { follow(asked, summary) }.onSuccess { if (it) cut += walk.uuid }.onFailure { unjudged = true }
             }
             val listedGone = left || (walk.created && walk.uuid in deleted)
             if (!listedGone && walk.failed == UploadFailure.GONE && summary != null) {
@@ -251,9 +274,21 @@ class Library(
             walks.deleteWalk(walk.uuid)
             removed += walk.uuid
         }
-        if (!unjudged) serverTime?.let { walks.putMeta(owner, LAST_SYNC, it) }
+        if (!unjudged) serverTime?.let { walks.putMeta(owner, LAST_LIST, it) }
         return Refreshed(200, removed, cut)
     }
+
+    /**
+     * Marks on [walk], as it was before the server was asked, what the server's [summary] says of it ([CutFollower.follow]); the line of
+     * a corrected one is asked for as its owner. Says whether anything was marked, and throws when that cannot be told.
+     */
+    suspend fun follow(
+        walk: Walk,
+        summary: JSONObject?,
+    ): Boolean =
+        followCut(walk, summary) { original ->
+            asking(walk.owner) { if (original) api.originalTrack(it, walk.uuid) else api.seqTrack(it, walk.uuid) }
+        }
 
     private fun uuids(array: JSONArray?): List<String> = trips(array).map { it.first }
 
@@ -394,8 +429,13 @@ class Library(
         const val RANGES_PER_REQUEST = 100
 
         /** The owner's meta keys. */
-        const val ADOPT_ASKED = "adopt-asked"
+        const val ADOPT_DECLINED = "adopt-declined"
         const val FAVOURITES_ASKED = "favourites-asked"
-        const val LAST_SYNC = "lastSync"
+
+        /**
+         * The `server_time` of the last list that was read whole. Earlier versions kept it as `lastSync` and passed over corrections and
+         * names: without that mark the whole list is read once more, and what was changed meanwhile is caught up with.
+         */
+        const val LAST_LIST = "lastList"
     }
 }

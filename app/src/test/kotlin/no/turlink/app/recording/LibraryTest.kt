@@ -5,6 +5,9 @@ import kotlinx.coroutines.test.runTest
 import no.turlink.app.sync.FakeServer
 import no.turlink.app.sync.Login
 import no.turlink.app.sync.Reply
+import no.turlink.app.sync.TripApi
+import org.json.JSONArray
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -96,39 +99,107 @@ class LibraryTest {
     // Adopting -----------------------------------------------------------------------------------------------------------
 
     @Test
-    fun `the first sign-in asks about the guest's trips once for each account`() =
+    fun `an account is asked about the guest's trips until it says no to them`() =
         rig {
-            assertFalse(library.shouldAskAdopt("a1"))
-            seed("g1", Owners.GUEST)
-            assertTrue(library.shouldAskAdopt("a1"))
-            assertTrue(library.shouldAskAdopt("a2"))
-            library.declineAdopt("a1")
-            assertFalse(library.shouldAskAdopt("a1"))
+            assertEquals(emptyList<String>(), library.adoptable("a1"))
+            seed("g2", Owners.GUEST, at = 2)
+            seed("g1", Owners.GUEST, at = 1)
+            assertEquals(listOf("g1", "g2"), library.adoptable("a1"))
+            library.declineAdopt("a1", listOf("g1", "g2"))
+            assertEquals(emptyList<String>(), library.adoptable("a1"))
             // Another account is asked for itself.
-            assertTrue(library.shouldAskAdopt("a2"))
-            // The guest's trips stay the guest's.
-            assertEquals(setOf("g1"), uuids(Owners.GUEST))
+            assertEquals(listOf("g1", "g2"), library.adoptable("a2"))
+            // The guest's trips stay the guest's, and a guest is asked nothing.
+            assertEquals(setOf("g1", "g2"), uuids(Owners.GUEST))
+            assertEquals(emptyList<String>(), library.adoptable(Owners.GUEST))
         }
 
     @Test
-    fun `a guest's running walk is not asked about`() =
+    fun `a trip recorded after a yes is asked about at the next sign-in`() =
+        rig {
+            seed("g1", Owners.GUEST)
+            library.adopt("a1", library.adoptable("a1"))
+            seed("g2", Owners.GUEST)
+            assertEquals(listOf("g2"), library.adoptable("a1"))
+        }
+
+    @Test
+    fun `a yes after a no moves only the trips it was about`() =
+        rig {
+            seed("no", Owners.GUEST)
+            library.declineAdopt("a1", listOf("no"))
+            seed("new", Owners.GUEST)
+            val asked = library.adoptable("a1")
+            assertEquals(listOf("new"), asked)
+            assertEquals(1, library.adopt("a1", asked))
+            assertEquals(setOf("new"), uuids("a1"))
+            assertEquals(setOf("no"), uuids(Owners.GUEST))
+            // The no is still remembered.
+            assertEquals(emptyList<String>(), library.adoptable("a1"))
+        }
+
+    @Test
+    fun `a trip that ended while the question was open is neither moved nor declined by its answer`() =
+        rig {
+            seed("asked", Owners.GUEST)
+            val asked = library.adoptable("a1")
+            seed("later", Owners.GUEST)
+            library.adopt("a1", asked)
+            assertEquals(listOf("later"), library.adoptable("a1"))
+            library.declineAdopt("a2", asked)
+            assertEquals(listOf("later"), library.adoptable("a2"))
+        }
+
+    /** Earlier versions noted only that the question had been asked, and trips recorded since were never offered. */
+    @Test
+    fun `the mark of an earlier version does not hide the guest's trips`() =
+        rig {
+            stores.walks.putMeta("a1", "adopt-asked", "1")
+            seed("stranded", Owners.GUEST)
+            assertEquals(listOf("stranded"), library.adoptable("a1"))
+        }
+
+    @Test
+    fun `the trips that were declined are forgotten when they are gone`() =
+        rig {
+            seed("g1", Owners.GUEST)
+            seed("g2", Owners.GUEST)
+            library.declineAdopt("a1", listOf("g1", "g2"))
+            stores.walks.deleteWalk("g1")
+            seed("g3", Owners.GUEST)
+            library.declineAdopt("a1", listOf("g3"))
+            assertEquals("g2,g3", stores.walks.meta("a1", Library.ADOPT_DECLINED))
+        }
+
+    @Test
+    fun `a guest's running walk is not asked about, and is when it has ended`() =
         rig {
             seed("g1", Owners.GUEST, running = true)
-            assertFalse(library.shouldAskAdopt("a1"))
+            assertEquals(emptyList<String>(), library.adoptable("a1"))
+            stores.walks.updateWalk("g1") { it.copy(running = false) }
+            assertEquals(listOf("g1"), library.adoptable("a1"))
         }
 
     @Test
-    fun `adopting moves the finished guest trips to the account and nothing else, and says how many`() =
+    fun `a guest's trip that is being deleted is not asked about`() =
+        rig {
+            seed("g1", Owners.GUEST)
+            library.markDiscarded("g1")
+            assertEquals(emptyList<String>(), library.adoptable("a1"))
+            assertEquals(0, library.adopt("a1", listOf("g1")))
+        }
+
+    @Test
+    fun `adopting moves the guest trips it is given and nothing else, and says how many`() =
         rig {
             seed("g1", Owners.GUEST)
             seed("g2", Owners.GUEST)
             seed("running", Owners.GUEST, running = true)
             seed("other", "a2")
-            assertEquals(2, library.adopt("a1"))
+            assertEquals(2, library.adopt("a1", listOf("g1", "g2", "running", "other", "gone")))
             assertEquals(setOf("g1", "g2"), uuids("a1"))
             assertEquals(setOf("running"), uuids(Owners.GUEST))
             assertEquals(setOf("other"), uuids("a2"))
-            assertFalse(library.shouldAskAdopt("a1"))
             // Their queues came along: the walk row is all that names an owner.
             assertEquals(3, stores.queue.length("g1"))
             assertEquals(3, stores.queue.waiting("a1") / 2)
@@ -138,7 +209,7 @@ class LibraryTest {
     fun `an adopted trip is the account's to send, and no other account's`() =
         rig {
             seed("g1", Owners.GUEST)
-            library.adopt("a1")
+            library.adopt("a1", listOf("g1"))
             assertEquals("a1", stores.walks.walk("g1")!!.owner)
             assertEquals(0, stores.queue.waiting(Owners.GUEST))
             assertEquals(0, stores.queue.waiting("a2"))
@@ -233,10 +304,10 @@ class LibraryTest {
             assertEquals(Refreshed(200, listOf("gone")), library.refreshTrips("a1"))
             assertEquals(setOf("moved", "unsure"), uuids("a1"))
             // One that could not be asked about is named again: the next list starts where this one did.
-            assertNull(stores.walks.meta("a1", Library.LAST_SYNC))
+            assertNull(stores.walks.meta("a1", Library.LAST_LIST))
             server.onCall = {}
             assertEquals(listOf("unsure"), library.refreshTrips("a1").removed)
-            assertNotNull(stores.walks.meta("a1", Library.LAST_SYNC))
+            assertNotNull(stores.walks.meta("a1", Library.LAST_LIST))
         }
 
     @Test
@@ -244,7 +315,7 @@ class LibraryTest {
         rig {
             val seen = mutableListOf<String>()
             val library =
-                Library(stores.walks, stores.queue, server, { login }, followCut = { walk, summary ->
+                Library(stores.walks, stores.queue, server, { login }, followCut = { walk, summary, _ ->
                     seen += "${walk.uuid} ${summary?.optString("uuid")}"
                     if (walk.uuid == "a") error("the zones cannot be read")
                     true
@@ -253,7 +324,122 @@ class LibraryTest {
             server.listed = listOf("a", "b")
             assertEquals(Refreshed(200, emptyList(), cut = listOf("b")), library.refreshTrips("a1"))
             assertEquals(setOf("a a", "b b"), seen.toSet())
-            assertNull(stores.walks.meta("a1", Library.LAST_SYNC))
+            assertNull(stores.walks.meta("a1", Library.LAST_LIST))
+        }
+
+    /**
+     * The sent walk "a", called "Old" here, whose middle fix was taken out on the website, where it is called "New" now. Gives the
+     * library that follows it.
+     */
+    private suspend fun Rig.corrected(api: TripApi = server): Library {
+        seed("a", build = { it.copy(created = true, nextSeq = 3, endSent = true, name = "Old") })
+        val fixes = (0..2).map { fixAt(it.toLong(), metresNorth = it * 100.0) }
+        fixes.forEachIndexed { n, fix -> stores.originals.append("a", Original(n, fix, hidden = false)) }
+        val trip =
+            JSONObject()
+                .put("uuid", "a")
+                .put("name", "New")
+                .put("edit_version", 1)
+                .put("updated_at", "2026-12-18T09:00:00Z")
+                .put("started_at_ms", fixes[0].t)
+                .put("ended_at_ms", fixes[2].t)
+                .put("totals", JSONObject().put("distance_m", 200.0))
+        val kept = listOf(fixes[0], fixes[2])
+        val track =
+            JSONObject()
+                .put("seq", JSONArray(listOf(0, 2)))
+                .put("t", JSONArray(kept.map { it.t }))
+                .put("lat", JSONArray(kept.map { it.lat }))
+                .put("lon", JSONArray(kept.map { it.lon }))
+                .put("starts", JSONArray(listOf(1)))
+        server.listed = listOf("a")
+        server.summaries["a"] = trip
+        server.lines["a"] = JSONObject().put("trip", trip).put("track", track)
+        return Library(stores.walks, stores.queue, api, { login }, followCut = CutFollower(stores.walks, stores.originals)::follow)
+    }
+
+    private suspend fun Rig.shown(uuid: String) = stores.walks.walk(uuid)!!.run { typedName ?: name }
+
+    private suspend fun Rig.removed(uuid: String) =
+        stores.walks
+            .walk(uuid)!!
+            .cut
+            ?.correction
+            ?.removed
+
+    /** The list's word that a walk was corrected leads to its line, asked for as its owner, and to the mark on the walk. */
+    @Test
+    fun `a corrected walk is followed from the list to its line, and read again only when it could not be`() =
+        rig {
+            val library = corrected()
+            server.fail("seqTrack", Reply(0))
+            assertEquals(Refreshed(200, emptyList()), library.refreshTrips("a1"))
+            assertNull("asked again from the same time", stores.walks.meta("a1", Library.LAST_LIST))
+
+            assertEquals(Refreshed(200, emptyList(), cut = listOf("a")), library.refreshTrips("a1"))
+            assertEquals(listOf(SeqRange(1, 1)), removed("a"))
+            library.refreshTrips("a1")
+            assertEquals("one that failed and one that was read", 2, server.callsOf("seqTrack").size)
+            assertEquals(0, server.callsOf("originalTrack").size)
+        }
+
+    /** Earlier versions passed over corrections and names, and moved their mark past them. */
+    @Test
+    fun `after an update the whole list is read once, so that what was corrected and renamed before it is caught up with`() =
+        rig {
+            // As the server does: with a time, only what changed after it is named.
+            val changes =
+                object : TripApi by server {
+                    override suspend fun list(
+                        token: String,
+                        since: String?,
+                        cursor: String?,
+                    ): Reply {
+                        server.listed = if (since == null) listOf("a") else emptyList()
+                        return server.list(token, since, cursor)
+                    }
+                }
+            val library = corrected(changes)
+            stores.walks.putMeta("a1", "lastSync", "2026-12-18T09:30:00Z")
+            stores.walks.putMeta("a2", "lastSync", "2026-12-18T09:30:00Z")
+
+            // The app was closed, or the network went, before the list was whole.
+            server.fail("list", Reply(0))
+            library.refreshTrips("a1")
+            assertEquals("Old", shown("a"))
+
+            assertEquals(Refreshed(200, emptyList(), cut = listOf("a")), library.refreshTrips("a1"))
+            assertEquals("New" to listOf(SeqRange(1, 1)), shown("a") to removed("a"))
+            assertEquals(Refreshed(200, emptyList()), library.refreshTrips("a1"))
+            // Another account on the phone has its own to catch up with.
+            login = Login("tok-a2", "a2")
+            library.refreshTrips("a2")
+            assertEquals(listOf(null, server.serverTime, null), server.listQueries.map { it.first })
+        }
+
+    /** The rename waits for its own answer only, and the list may have been written before it. */
+    @Test
+    fun `a name given here while the list was on its way stays, and the next list settles it`() =
+        rig {
+            val library = corrected()
+            listOf("typed", "plain").forEach { uuid ->
+                seed(uuid, build = { it.copy(created = true, nextSeq = 3, endSent = true, name = "Old") })
+                server.summaries[uuid] = JSONObject().put("uuid", uuid).put("name", if (uuid == "typed") "Old" else "New")
+            }
+            server.pages = listOf(listOf("a"), listOf("typed", "plain"))
+            // One is renamed while the list is waited for, and one while the line of its correction is.
+            server.onCall = { call ->
+                val renamed = mapOf("list" to "typed", "seqTrack" to "a")[call.op]
+                if (renamed != null) runBlocking { stores.walks.updateWalk(renamed) { it.copy(typedName = "Mine") } }
+            }
+            assertEquals(listOf("a", "plain"), library.refreshTrips("a1").cut.sorted())
+            assertEquals(listOf("Mine", "Mine", "New"), listOf("typed", "a", "plain").map { shown(it) })
+            assertEquals("the correction is marked all the same", listOf(SeqRange(1, 1)), removed("a"))
+
+            server.onCall = {}
+            server.summaries.getValue("typed").put("name", "From elsewhere")
+            library.refreshTrips("a1")
+            assertEquals("From elsewhere", shown("typed"))
         }
 
     @Test
@@ -264,7 +450,7 @@ class LibraryTest {
             server.listed = listOf("a", "b")
             server.serverTime = "2026-12-18T10:00:00Z"
             library.refreshTrips("a1")
-            assertEquals("2026-12-18T10:00:00Z", stores.walks.meta("a1", Library.LAST_SYNC))
+            assertEquals("2026-12-18T10:00:00Z", stores.walks.meta("a1", Library.LAST_LIST))
 
             server.listed = emptyList()
             server.tombstones = listOf("b")
@@ -294,7 +480,7 @@ class LibraryTest {
             seed("done", points = 4, build = { it.copy(created = true, nextSeq = 4, failed = UploadFailure.GONE) })
             // A difference since the last read (not a full list): neither is named, and the 404 said gone.
             server.listed = emptyList()
-            stores.walks.putMeta("a1", Library.LAST_SYNC, "2026-12-17T00:00:00Z")
+            stores.walks.putMeta("a1", Library.LAST_LIST, "2026-12-17T00:00:00Z")
             val result = library.refreshTrips("a1")
             assertEquals(Refreshed(200, listOf("done")), result)
             assertNotNull(stores.walks.walk("unsent"))
@@ -305,7 +491,7 @@ class LibraryTest {
         rig {
             seed("back", points = 4, build = { it.copy(created = true, nextSeq = 2, failed = UploadFailure.GONE) })
             server.listed = listOf("back")
-            stores.walks.putMeta("a1", Library.LAST_SYNC, "2026-12-17T00:00:00Z")
+            stores.walks.putMeta("a1", Library.LAST_LIST, "2026-12-17T00:00:00Z")
             library.refreshTrips("a1")
             assertNull(stores.walks.walk("back")!!.failed)
         }
@@ -319,7 +505,7 @@ class LibraryTest {
             server.onCall = { login = Login("tok-a2", "a2") }
             assertEquals(Refreshed(0, emptyList()), library.refreshTrips("a1"))
             assertNotNull(stores.walks.walk("lost"))
-            assertNull(stores.walks.meta("a1", Library.LAST_SYNC))
+            assertNull(stores.walks.meta("a1", Library.LAST_LIST))
         }
 
     @Test

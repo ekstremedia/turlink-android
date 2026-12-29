@@ -298,7 +298,7 @@ class RecordingGraph(
         }
 
     /** Marks what was cut off a sent walk (R44). It reads the originals, which the library is not given. */
-    val cuts = CutFollower(walks, originals)
+    private val cuts = CutFollower(walks, originals)
 
     /** The library of walks (guest limit, adoption, trip list, zone work); it holds the upload off through [Uploader.exclusive]. */
     val library: Library =

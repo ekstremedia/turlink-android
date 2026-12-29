@@ -32,6 +32,7 @@ class TrimmerTest {
         var walk: Walk? = null
         val asked = mutableListOf<Pair<Int?, Int?>>()
         val followed = mutableListOf<String?>()
+        val names = mutableListOf<String?>()
         val changed = mutableListOf<String>()
         var looked = 0
 
@@ -62,6 +63,7 @@ class TrimmerTest {
             summary: JSONObject?,
         ): Boolean {
             followed += summary?.optString("name")
+            names += walk.name
             return false
         }
 
@@ -123,6 +125,23 @@ class TrimmerTest {
             assertTrue(it.state.value!!.keptHere)
             it.cutEnd(12)
             assertEquals(listOf<String?>("before", "after"), deps.followed)
+        }
+
+    /** What is followed is an answer, and a name given here while it was on its way is newer ([no.turlink.app.recording.CutFollower]). */
+    @Test
+    fun `this device's copy is the one from before the server was asked`() =
+        trimmer {
+            deps.walk = sent.copy(name = "first")
+            deps.track = {
+                deps.walk = sent.copy(name = "given meanwhile")
+                Reply(200, track(0..20))
+            }
+            it.open("u1")
+            deps.trim = { Reply(0) }
+            it.cutEnd(12)
+            deps.walk = sent.copy(name = "first")
+            it.retry()
+            assertEquals(listOf<String?>("first", "first"), deps.names)
         }
 
     @Test

@@ -837,6 +837,60 @@ class LiveSharingTest {
             assertEquals((calls[0].live as LiveBatch).revision, (calls[1].live as LiveBatch).revision)
         }
 
+    /** Hours without coverage, then a signal too weak for what waits (R11). [stores]: what was cut off had arrived. */
+    private suspend fun Rig.weakSignal(stores: Boolean) {
+        move(400)
+        server.carries = 250
+        server.storesUnanswered = stores
+        clock.advance(20_000)
+        uploader.tick()
+        assertNotNull(walk().maybeSentTo)
+        clock.advance(300_000)
+        uploader.tick()
+        assertNull(walk().maybeSentTo)
+        assertEquals(stores.toString(), 403, trip.nextSeq)
+    }
+
+    @Test
+    fun `a walk that got through a weak signal in smaller batches can still be shared`() {
+        for (stores in listOf(false, true)) {
+            rig {
+                record()
+                uploader.flush()
+                weakSignal(stores)
+                assertEquals("every point is proved to be this recorder's", 403, trip.sharing.recorderNext)
+                assertEquals(ShareResult.SHARED, sharing.share(listOf(9, 7), all = false))
+                beat(30)
+                assertEquals(Triple(true, null, true), Triple(state.standing, state.ended, trip.sharing.verifiedNext == trip.nextSeq))
+            }
+        }
+    }
+
+    @Test
+    fun `a number inside the batch in doubt or past it is somebody else's writing, and ends the sharing with a word to the walker`() {
+        for (written in listOf(10, 420)) {
+            rig {
+                shared()
+                move(400)
+                server.carries = 250
+                uploader.flush()
+                assertEquals(403, walk().maybeSentTo)
+                move(50)
+                // Another device with the same login writes to the walk.
+                val theirs = stores.queue.range("w1", 3, written).mapIndexed { i, entry -> NumberedPoint(3 + i, entry) }
+                server.carries = Int.MAX_VALUE
+                assertEquals(200, server.points("tok-a1", "w1", theirs, null, trip.uploadEpoch).status)
+                server.carries = 250
+                beat(20)
+
+                assertEquals("the walk itself goes on up", (0 until 453).toList(), trip.points.map { it.first })
+                assertNull(walk().live?.secret)
+                assertEquals(LiveEnd.FAILED, state.ended)
+                assertFalse(state.standing)
+            }
+        }
+    }
+
     @Test
     fun `a walk that had its first upload without a secret cannot be shared`() =
         rig {

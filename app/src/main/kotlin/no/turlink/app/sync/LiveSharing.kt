@@ -616,7 +616,8 @@ class LiveSharing(
         share: LiveShare,
     ): LiveEnd? =
         when {
-            walk.failed != null -> LiveEnd.FAILED
+            // Without its secret nothing proves that a batch is this recorder's ([Uploader] takes it away when somebody else wrote).
+            walk.failed != null || walk.live?.secret == null -> LiveEnd.FAILED
             walk.zonesChanged || !Zones.usable(deps.zones()) -> LiveEnd.ZONES
             deps.settings().upload != UploadMode.LIVE || deps.barred() -> LiveEnd.UPLOAD
             // Only a choice whose answer never came is still pending here: the request holds the lock while it is out.

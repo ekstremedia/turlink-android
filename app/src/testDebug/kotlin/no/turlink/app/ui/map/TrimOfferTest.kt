@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import kotlinx.coroutines.runBlocking
 import no.turlink.app.recording.Fix
 import no.turlink.app.recording.Original
+import no.turlink.app.recording.QueueEntry
 import no.turlink.app.recording.RecordingGraph
 import no.turlink.app.recording.UploadMode
 import no.turlink.app.recording.Walk
@@ -57,6 +58,9 @@ class TrimOfferTest : MapPaneHarness() {
 
     @Test
     fun `a walk that ends in a drive is offered the trimmer, whose button waits until it is sent`() {
+        nothingGoesUp()
+        // Its last point waits too: a walk with none left to send would be deleted from the server.
+        runBlocking { stores.queue.append(walk.uuid, QueueEntry(0, driveHome().last().fix)) }
         signedIn()
         screen()
         model.offerTrimOf("u1")

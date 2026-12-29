@@ -104,6 +104,13 @@ class FakeServer :
     /** The time the caller sent when asking to fence a batch. */
     var fenceTime: Long? = null
 
+    /**
+     * The most points of a batch that the connection carries before the request is cut off. A larger one gets no answer: with
+     * [storesUnanswered] it had arrived all the same, and otherwise it had not.
+     */
+    var carries = Int.MAX_VALUE
+    var storesUnanswered = false
+
     /** The server's name for a trip once it ends (the web names it from where it was). */
     var serverName = "Tur ved Nordmarka"
 
@@ -197,6 +204,8 @@ class FakeServer :
         uploadEpoch: Long,
     ): Reply {
         intercept("points", token, uuid, points.joinToString(",") { it.seq.toString() }, live)?.let { return it }
+        val cutOff = points.size > carries
+        if (cutOff && !storesUnanswered) return Reply(0)
         if (uuid in deleted) return Reply(404, json("message" to "api.error.not_found"))
         val trip = trips[uuid] ?: return Reply(404, json("message" to "api.error.not_found"))
         if (uploadEpoch != trip.uploadEpoch) {
@@ -220,7 +229,7 @@ class FakeServer :
         }
         val body = json("next_seq" to trip.nextSeq)
         if (live != null) body.put("revision", revision(trip))
-        return answer("points", Reply(200, body))
+        return if (cutOff) Reply(0) else answer("points", Reply(200, body))
     }
 
     // ------------------------------------------------------------------------------------------------------------------
@@ -478,7 +487,8 @@ class FakeServer :
         uuid: String,
     ): Reply {
         intercept("summary", token, uuid)?.let { return it }
-        if (uuid !in missed) return Reply(404, json("message" to "api.error.not_found"))
+        // A trip that was made while the list was read is not in the list, and the server has it all the same.
+        if (uuid !in missed && uuid !in trips) return Reply(404, json("message" to "api.error.not_found"))
         return Reply(200, json("trip" to (summaries[uuid] ?: json("uuid" to uuid))))
     }
 
@@ -510,11 +520,24 @@ class FakeServer :
         return answer("trim", Reply(200, json("trip" to onTrim(fromSeq, toSeq))))
     }
 
+    /** Whole answers to [seqTrack] and to [originalTrack]: set by a test. */
+    val lines = mutableMapOf<String, JSONObject>()
+    val originalLines = mutableMapOf<String, JSONObject>()
+
+    override suspend fun originalTrack(
+        token: String,
+        uuid: String,
+    ): Reply {
+        intercept("originalTrack", token, uuid)?.let { return it }
+        return originalLines[uuid]?.let { Reply(200, it) } ?: Reply(404, json("message" to "api.error.not_found"))
+    }
+
     override suspend fun seqTrack(
         token: String,
         uuid: String,
     ): Reply {
         intercept("seqTrack", token, uuid)?.let { return it }
+        lines[uuid]?.let { return Reply(200, it) }
         rawTracks[uuid]?.let { return Reply(200, json("track" to it)) }
         val track = tracks[uuid] ?: return Reply(404, json("message" to "api.error.not_found"))
         return Reply(

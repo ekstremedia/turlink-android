@@ -7,6 +7,7 @@ import androidx.work.ListenableWorker
 import androidx.work.NetworkType
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.impl.WorkManagerImpl
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import kotlinx.coroutines.Dispatchers
@@ -153,6 +154,28 @@ class UploadWorkerTest {
         assertEquals(NetworkType.CONNECTED, infos("turlink-upload-any").single().constraints.requiredNetworkType)
         UploadScheduler.kick(context, UploadNetwork.WIFI)
         assertEquals(NetworkType.UNMETERED, infos("turlink-upload-wifi").single().constraints.requiredNetworkType)
+    }
+
+    /** The seconds the system waits after the [attempts]th `retry` in a row. */
+    private fun waits(
+        name: String,
+        vararg attempts: Int,
+    ): List<Long> {
+        val specs = (WorkManager.getInstance(context) as WorkManagerImpl).workDatabase.workSpecDao()
+        val spec = specs.getWorkSpec(infos(name).single().id.toString())!!
+        return attempts.map { spec.copy(runAttemptCount = it, lastEnqueueTime = 0).calculateNextRunTime() / 1000 }
+    }
+
+    /** With a wait that doubles, the ninth was over an hour and the longest five (R11). */
+    @Test
+    fun `a round that keeps failing is tried again within minutes, however long it has been failing`() {
+        UploadScheduler.kick(context, UploadNetwork.ANY)
+        UploadScheduler.kickStop(context)
+        UploadScheduler.keepDraining(context, UploadNetwork.ANY)
+        for (name in listOf("turlink-upload-any", "turlink-upload-stop", "turlink-upload-periodic")) {
+            // Nine failures are 11 minutes of them, and thirty are nearly two hours.
+            assertEquals(name, listOf(15L, 135L, 450L), waits(name, 1, 9, 30))
+        }
     }
 
     @Test

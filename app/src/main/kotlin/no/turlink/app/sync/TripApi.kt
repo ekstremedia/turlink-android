@@ -118,6 +118,12 @@ interface TripApi {
         uuid: String,
     ): Reply
 
+    /** `GET trips/{uuid}/corrections?original=1`: the points as [seqTrack] gives them, before anything was corrected. */
+    suspend fun originalTrack(
+        token: String,
+        uuid: String,
+    ): Reply
+
     /** `GET trips/{uuid}?max_points=2`: the trip's summary, or the `404` that says it is gone. */
     suspend fun summary(
         token: String,

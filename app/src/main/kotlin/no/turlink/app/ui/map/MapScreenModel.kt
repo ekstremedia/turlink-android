@@ -14,6 +14,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -103,6 +105,8 @@ import no.turlink.app.sync.LateUpload
 import no.turlink.app.sync.Login
 import no.turlink.app.sync.SharingState
 import no.turlink.app.sync.SyncEvent
+import no.turlink.app.sync.SyncState
+import no.turlink.app.sync.Uploader
 import no.turlink.app.trips.CachedRoute
 import no.turlink.app.trips.DeviceTracks
 import no.turlink.app.trips.FinderGroups
@@ -255,10 +259,12 @@ data class TripRow(
 /** What the sign-in's question is about (R10a), and whose sign-in it is. */
 data class AdoptAsk(
     val owner: Owner,
-    /** The guest's finished trips that are asked about; 0 when that was answered before. */
-    val trips: Int,
+    /** The guest's finished trips that are asked about, and that a yes moves; empty when there is none it was not told no about. */
+    val walks: List<String>,
     val favourites: AskedFavourites? = null,
-)
+) {
+    val trips: Int get() = walks.size
+}
 
 /** A trip a dialog is about: its uuid and the name the dialog shows (the person's, the server's, or the day). */
 data class TripAsk(
@@ -448,7 +454,7 @@ class MapScreenModel(
                 override suspend fun follow(
                     walk: Walk,
                     summary: JSONObject?,
-                ) = withContext(Dispatchers.IO) { graph.cuts.follow(walk, summary) }
+                ) = withContext(Dispatchers.IO) { graph.library.follow(walk, summary) }
 
                 override suspend fun changed(uuid: String) = trimmed(uuid)
 
@@ -615,6 +621,12 @@ class MapScreenModel(
 
     /** Reads again when a walk has been sent, from the graph [bind] found. */
     private var sentJob: Job? = null
+
+    /** Sends what waits while the map is seen ([sendWhatWaits]), for the graph [bind] found. */
+    private var sendJob: Job? = null
+
+    /** The map is what the person sees, with the app in front. */
+    private val inView = MutableStateFlow(false)
 
     /** Follows the sharing of the graph [bind] found; declared before `init`, which binds the first. */
     private var sharingJob: Job? = null
@@ -1010,8 +1022,8 @@ class MapScreenModel(
 
     /**
      * Whether a walk of the person's own is not ended: the one being recorded, or one the device holds as running for the owner of
-     * now. Another owner's, left behind by a kill, is invisible here (R23) and holds nothing back. Null when that cannot be read,
-     * which counts as one ([RouteClient]).
+     * now ([runningWalk]). To an account, another account's that a kill left behind is invisible here (R23) and holds nothing back.
+     * Null when that cannot be read, which counts as one ([RouteClient]).
      */
     private suspend fun walkKept(): Boolean? {
         if (erasing) return null
@@ -1020,7 +1032,7 @@ class MapScreenModel(
         return try {
             withContext(Dispatchers.IO) {
                 val owner = login(asked)?.owner ?: Owners.GUEST
-                asked.walks.allWalks().any { it.running && it.owner == owner && !asked.owed.isOver(it) }
+                asked.runningWalk(owner) != null
             }
         } catch (e: CancellationException) {
             throw e
@@ -1138,6 +1150,9 @@ class MapScreenModel(
                     // The walk's originals are final now: the lines drawn from them are read once more.
                     browse.invalidateDevice()
                     refresh()
+                    // Somebody signed in during a guest's walk: only now can it be asked about, and it is in no list until then (R10a).
+                    val owner = mutableOwner.value
+                    if (owner != Owners.GUEST) viewModelScope.launch { askAdopt(owner) }
                 }
                 was = state.phase
             }
@@ -1258,10 +1273,44 @@ class MapScreenModel(
                     .drop(1)
                     .collect { refresh() }
             }
+        sendJob?.cancel()
+        sendJob = viewModelScope.launch { inView.collectLatest { if (it) sendWhatWaits(g.uploader) } }
     }
 
     /** The map is in front of the person again: time the phone slept through is counted. */
     fun lookAtUploads() = looks.update { it + 1 }
+
+    fun setInView(on: Boolean) {
+        inView.value = on
+    }
+
+    /**
+     * A round of the upload when the map comes into view, and one each time the pause after a failure is over (R11). The system's own
+     * rounds are the net under it, and can be many minutes away when they have failed for a while.
+     */
+    private suspend fun sendWhatWaits(uploader: Uploader) {
+        // A round that has begun is not cut off by another screen: what it is sending would only have to go again.
+        suspend fun round() = viewModelScope.launch(Dispatchers.IO) { uploader.tick() }.join()
+        round()
+        uploader.state
+            .map { state -> state.retryAtMs.takeIf { state.status == SyncState.Status.WAITING } }
+            .distinctUntilChanged()
+            .filterNotNull()
+            .collect { until ->
+                delay(until - graph.clock.now())
+                round()
+            }
+    }
+
+    /** What an earlier failure made wait goes at once: the network came back, or somebody signed in. */
+    private fun sendAfresh() {
+        val g = graph
+        viewModelScope.launch(Dispatchers.IO) {
+            g.uploader.sendAfresh()
+            // The net under it, should the app be closed before it is through.
+            runCatching { g.scheduleUpload(app) }
+        }
+    }
 
     private fun forgetLate(left: Owner) {
         val g = graph
@@ -1307,6 +1356,7 @@ class MapScreenModel(
                             live.setOnline(online)
                             activity.setOnline(online)
                             if (online) {
+                                sendAfresh()
                                 routes.finder.online()
                                 if (mutableUi.value.finder) launch { favourites.loadIfNeeded() }
                                 // The account's choices were not to be had without a network, and what was chosen then is not sent.
@@ -1423,6 +1473,7 @@ class MapScreenModel(
     /** "Remove everything" has begun: all that is held in memory goes at once, and nothing is read or written on the device. */
     private fun dropAll(mapCovered: Boolean) {
         lateJob?.cancel()
+        sendJob?.cancel()
         // A link that still waits for the storage is not applied to the device that is made new.
         cancelLink()
         holds = Owners.GUEST
@@ -1920,28 +1971,30 @@ class MapScreenModel(
             refresh()
             listReadMs = 0
             followTrips()
-            if (owner != Owners.GUEST) askAdopt(owner)
+            if (owner != Owners.GUEST) {
+                askAdopt(owner)
+                sendAfresh()
+            }
             mutableSignedIn.tryEmit(Unit)
         }
     }
 
     /**
-     * The sign-in's one question (R10a): the guest's finished trips, asked once, and the favourites saved since the account was last
-     * asked, at every sign-in but not while a walk is recorded.
+     * The one question about what a guest left (R10a): the finished trips that the account has not said no to, and the favourites saved
+     * since it was last asked, those not while a walk is recorded. It is asked at a sign-in, at a start of the app, and when a walk ends.
      */
     private suspend fun askAdopt(owner: Owner) =
         readAndShow(
             read = { g ->
                 // With a database that cannot be read nothing is asked; the next sign-in asks.
                 runCatching {
-                    val trips = if (g.library.shouldAskAdopt(owner)) g.walks.walks(Owners.GUEST).count { !it.running } else 0
-                    trips to askableFavourites(g.guestFavourites.read(), g.library.favouritesAskedUntil(owner))
-                }.getOrDefault(0 to null)
+                    g.library.adoptable(owner) to askableFavourites(g.guestFavourites.read(), g.library.favouritesAskedUntil(owner))
+                }.getOrDefault(emptyList<String>() to null)
             },
-        ) { (trips, saved) ->
+        ) { (walks, saved) ->
             val asked = saved?.takeIf { walkKept() != true }
-            if ((trips > 0 || asked != null) && owner == mutableOwner.value) {
-                mutableUi.update { it.copy(adopt = AdoptAsk(owner, trips, asked)) }
+            if ((walks.isNotEmpty() || asked != null) && owner == mutableOwner.value) {
+                mutableUi.update { it.copy(adopt = AdoptAsk(owner, walks, asked)) }
             }
         }
 
@@ -2135,18 +2188,12 @@ class MapScreenModel(
             // An answer that cannot be written is asked for again.
             orNoRoom {
                 withContext(Dispatchers.IO) {
-                    if (asked.trips > 0) {
-                        if (yes) {
-                            graph.library.adopt(owner)
-                        } else {
-                            graph.library.declineAdopt(owner)
-                        }
-                    }
+                    if (yes) graph.library.adopt(owner, asked.walks) else graph.library.declineAdopt(owner, asked.walks)
                     // A no is kept at once.
                     if (!yes) asked.favourites?.let { graph.library.markFavouritesAsked(owner, it.untilMs) }
-                    graph.scheduleUpload(app)
                 }
             }
+            if (yes) sendAfresh()
             refresh()
             if (yes) asked.favourites?.let { moveFavourites(owner, it) }
         }

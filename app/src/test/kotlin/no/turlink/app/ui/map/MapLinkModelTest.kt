@@ -56,6 +56,7 @@ import no.turlink.app.social.Wire
 import no.turlink.app.sync.FakeServer
 import no.turlink.app.sync.Login
 import no.turlink.app.sync.Reply
+import no.turlink.app.sync.loginOf
 import no.turlink.app.trips.CachedRoute
 import no.turlink.app.trips.FakeBrowseApi
 import no.turlink.app.trips.LonLatPoint
@@ -122,16 +123,20 @@ class MapLinkModelTest {
         /** Whether the model's own read at its start, for deletes left undone, is over: it is not to take the gate from the link. */
         @Volatile var started = false
 
-        override suspend fun allWalks(): List<Walk> {
-            started = true
+        override suspend fun allWalks(): List<Walk> = kept.allWalks().also { started = true }
+
+        override suspend fun walks(owner: Owner): List<Walk> {
             val wait = gate
             gate = null
             wait?.await()
-            return kept.allWalks()
+            return kept.walks(owner)
         }
     }
 
     private lateinit var model: MapScreenModel
+
+    /** The account whose login ended by itself. */
+    private var ended: Owner? = null
 
     private val route = "550e8400-e29b-41d4-a716-446655440000"
     private val code = "ExampleCode0000000000x"
@@ -150,7 +155,7 @@ class MapLinkModelTest {
                 queue = stores.queue,
                 originals = stores.originals,
                 settings = settings,
-                login = { null },
+                login = loginOf({ null }, { ended }),
                 api = FakeServer(),
                 clock = TestClock(),
                 io = Dispatchers.Unconfined,
@@ -193,6 +198,7 @@ class MapLinkModelTest {
     /** Holds the link's read of the walks until the answer is completed. */
     private fun holdWalks(): CompletableDeferred<Unit> {
         eventually { walks.started.takeIf { it } }
+        idle()
         return CompletableDeferred<Unit>().also { walks.gate = it }
     }
 
@@ -204,26 +210,37 @@ class MapLinkModelTest {
     private fun walkKept() = runBlocking { stores.walks.putWalk(Walk("running", Owners.GUEST, startedAtMs = 7_000, running = true)) }
 
     @Test
-    fun `another owner's unfinished walk keeps a link from neither the finder nor its walk (R23)`() {
+    fun `with nobody signed in, a walk whose login ended elsewhere holds a link back, since it is taken up again (R23)`() {
         runBlocking { stores.walks.putWalk(Walk("theirs", Owners.account(8), startedAtMs = 7_000, running = true)) }
-        walkable()
+        ended = Owners.account(8)
 
         open(ViewLink(find = true))
-        assertTrue(model.ui.value.finder)
+        assertFalse(model.ui.value.finder)
 
-        open(ViewLink(walk = code))
-        assertEquals(LinkWalkAsk("Tur x", "Ola Nordmann"), model.ui.value.linkAsk)
+        // One that somebody who logged out has left is nobody's to take up.
+        ended = null
+        open(ViewLink(find = true))
+        assertTrue(model.ui.value.finder)
     }
 
     @Test
-    fun `the guest's unfinished walk does not hold a signed-in account's link, and the account's own does (R23)`() {
-        walkKept()
+    fun `another account's unfinished walk does not hold a signed-in account's link, and the account's own does (R23)`() {
+        runBlocking { stores.walks.putWalk(Walk("theirs", Owners.account(MARI.id + 1), startedAtMs = 7_000, running = true)) }
         val signedIn = signedIn("{}", CountDownLatch(0), CopyOnWriteArrayList())
         signedIn.openLink(ViewLink(find = true))
         eventually { signedIn.ui.value.takeIf { it.finder } }
 
         signedIn.setFinder(false)
         runBlocking { stores.walks.putWalk(Walk("own", Owners.account(MARI.id), startedAtMs = 8_000, running = true)) }
+        signedIn.openLink(ViewLink(find = true))
+        idle()
+        assertFalse(signedIn.ui.value.finder)
+    }
+
+    @Test
+    fun `the guest's unfinished walk holds a signed-in account's link too, since it goes on after signing in (R10a)`() {
+        walkKept()
+        val signedIn = signedIn("{}", CountDownLatch(0), CopyOnWriteArrayList())
         signedIn.openLink(ViewLink(find = true))
         idle()
         assertFalse(signedIn.ui.value.finder)

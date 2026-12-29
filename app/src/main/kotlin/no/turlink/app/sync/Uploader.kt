@@ -173,6 +173,13 @@ class Uploader(
     /** A `429`'s own wait, which also a send outside the rounds keeps ([sendHeld]). */
     private var rateLimitedUntil = 0L
 
+    /**
+     * How many points the next new batch has (R11): fewer after one that got no answer, which a weak signal may never carry whole, and
+     * more again with each that is taken. Null until this process has sent one: what a batch in doubt says is then all there is
+     * to go by.
+     */
+    private var batchSize: Int? = null
+
     /** The token a plain 401 refused: nothing is sent with it until the person signs in again (another token). */
     private var refusedToken: String? = null
 
@@ -209,6 +216,17 @@ class Uploader(
 
     /** Sends everything now, through the pause and the cadence (a sign-out, a "Send now"; R23). */
     suspend fun flush() = run(force = true)
+
+    /**
+     * A round that forgets the pauses after earlier failures, which say nothing any more: the network came back, or somebody signed in
+     * (R11). The wait a `429` asked for stands.
+     */
+    suspend fun sendAfresh() =
+        exclusive {
+            reached()
+            walkWaits.clear()
+            guarded(false)
+        }
 
     /** Counts what is waiting without sending. */
     suspend fun refresh() {
@@ -466,14 +484,27 @@ class Uploader(
     // ------------------------------------------------------------------------------------------------------------------
     // One walk
 
-    /** A fence settles only the prefix the server accepted. The rest can now be cut and renumbered safely. */
+    /** Half of what got no answer, and never fewer than the smallest batch. */
+    private fun halfOf(points: Int): Int = maxOf(SMALLEST_BATCH, (points + 1) / 2)
+
+    /** How many points the next batch of a walk has, of which the server may hold [doubtful] already. */
+    private fun nextBatch(doubtful: Int): Int = batchSize ?: if (doubtful > 0) halfOf(doubtful) else BATCH_SIZE
+
+    /**
+     * A fence settles only the prefix the server accepted. The rest can now be cut, renumbered and sent in smaller batches.
+     *
+     * A batch is taken whole or not at all. Any number but the old one and the end of the batch in doubt says that somebody else wrote
+     * to the walk, so the proof that it is this recorder's goes, and a live sharing ends with it (D72).
+     */
     private fun Walk.fenced(
         epoch: Long,
+        accepted: Int,
         next: Int,
         entries: List<QueueEntry>,
         hidden: (QueueEntry) -> Boolean,
         revision: String?,
     ): Walk {
+        val whole = accepted == nextSeq || accepted == maybeSentTo
         val removed = mutableListOf<SeqRange>()
         for (seq in nextSeq until next) {
             if (hidden(entries[seq - nextSeq])) {
@@ -487,7 +518,7 @@ class Uploader(
             uploadEpoch = epoch,
             hiddenRanges = hiddenRanges + removed,
             pendingDeletes = pendingDeletes + removed,
-            live = live?.copy(revision = revision),
+            live = live?.run { if (whole) copy(revision = revision) else copy(secret = null, revision = null) },
         )
     }
 
@@ -646,13 +677,17 @@ class Uploader(
         var rejected = emptyList<Int>()
         while (truncated || deps.queue.length(uuid) > walk.nextSeq) {
             // A batch that was sent and not answered goes again exactly as it was, nothing added, or the walk can no longer be
-            // shared (`docs/app-api.md`, step 4).
+            // shared (`docs/app-api.md`, step 4). One that is too large for the signal is settled with a fence instead: it would
+            // be cut off each time, and nothing behind it would ever go.
             val doubt = walk.maybeSentTo
+            val doubtful = maxOf(0, (doubt ?: walk.nextSeq) - walk.nextSeq)
+            val tooLarge = doubtful > nextBatch(doubtful)
+            if (tooLarge) batchSize = nextBatch(doubtful)
             val size =
-                if (shareable(walk) && doubt != null && doubt > walk.nextSeq) {
-                    minOf(BATCH_SIZE, doubt - walk.nextSeq)
-                } else {
-                    BATCH_SIZE
+                when {
+                    tooLarge -> BATCH_SIZE
+                    shareable(walk) && doubtful > 0 -> doubtful
+                    else -> nextBatch(doubtful)
                 }
             val entries = deps.queue.range(uuid, walk.nextSeq, size)
             if (entries.isEmpty() && !truncated) break
@@ -662,7 +697,7 @@ class Uploader(
             val zones = deps.zones()?.takeIf(Zones::usable) ?: return Turn.STOP
             val doomed = { entry: QueueEntry -> Zones.insideAny(zones, entry.fix.place, deps.metres) }
             val recut = entries.any(doomed)
-            if (truncated || stale || rejected.isNotEmpty() || (recut && doubt != null)) {
+            if (truncated || stale || tooLarge || rejected.isNotEmpty() || (recut && doubt != null)) {
                 // A read alone can pass the batch whose reply was lost. The fence also stops it from committing later.
                 // The PUT repeats an existing trip, so do not send a newly hidden first fix's time.
                 val reply =
@@ -678,14 +713,16 @@ class Uploader(
                         else -> return backOffWalk(uuid)
                     }
                 val accepted = body.optJSONObject("trip")?.opt("next_seq") as? Int ?: return backOffWalk(uuid)
-                if (epoch <= walk.uploadEpoch || doubt == null || accepted !in walk.nextSeq..doubt) return backOffWalk(uuid)
-                val limit = walk.nextSeq + entries.size
-                val next = if (truncated) minOf(accepted, limit) else accepted
-                if (next > limit) return backOffWalk(uuid)
+                // The batch in doubt could still arrive under this epoch. Each try raises the server's, so that this ends.
+                if (epoch <= walk.uploadEpoch) return backOffWalk(uuid)
+                // The walk goes on from the server's number, whatever it is, as after a 409. It is past the batch in doubt when
+                // somebody else wrote to the walk: those points are read too, for the hidden zones. It is never past the queue.
+                val confirmed = deps.queue.range(uuid, walk.nextSeq, maxOf(0, accepted - walk.nextSeq))
+                val next = minOf(accepted, walk.nextSeq + confirmed.size)
                 // A zone can be saved while the request is in flight, before the library obtains the upload lock.
                 // Persist the deletes and epoch with the checkpoint only while this zone snapshot is current.
                 walk = deps.walks.updateAfterZoneCheck(uuid, { deps.zones() == zones }) {
-                    it.fenced(epoch, next, entries, doomed, body.opt("revision") as? String)
+                    it.fenced(epoch, accepted, next, confirmed, doomed, body.opt("revision") as? String)
                 } ?: return Turn.DONE
                 val unsent = rejected.filter { it >= next }
                 if (unsent.isNotEmpty()) deps.queue.remove(uuid, unsent)
@@ -720,6 +757,12 @@ class Uploader(
             // The zone mark and the Stop are looked at last, just before the request (D72).
             val live = liveBatch(deps.walks.walk(uuid) ?: throw WalkGone())
             val reply = asOwner(walk.owner) { deps.api.points(it, uuid, numbered, live, walk.uploadEpoch) } ?: return Turn.STOP
+            batchSize =
+                when (reply.status) {
+                    0 -> halfOf(entries.size)
+                    200 -> minOf(BATCH_SIZE, nextBatch(0) * 2)
+                    else -> nextBatch(0)
+                }
             if (reply.status == 200) {
                 ok()
                 val next = reply.body?.takeIf { it.has("next_seq") }?.optInt("next_seq", from + entries.size) ?: (from + entries.size)
@@ -925,6 +968,9 @@ class Uploader(
 
         /** A batch has at most this many points (the contract's limit). */
         const val BATCH_SIZE = 500
+
+        /** A batch that got no answer is halved down to this many: with all sensors on, 8 kbit/s carries it before the request is cut off. */
+        const val SMALLEST_BATCH = 50
 
         /** This many waiting, and a running walk is sent without waiting for the cadence. */
         private const val SEND_AT_WAITING = BATCH_SIZE
