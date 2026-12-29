@@ -242,6 +242,7 @@ class HttpTripApiTest {
             assertEquals("secret-1", body.getString("live_secret"))
             assertEquals("r1", body.getString("live_revision"))
             assertEquals(4, body.getInt("live_epoch"))
+            assertTrue(body.getBoolean("start_at_first_point"))
 
             // Not shared, only proved: no epoch. Not shareable: none of the three.
             server.requests.clear()
@@ -263,7 +264,8 @@ class HttpTripApiTest {
             assertEquals("Bearer tok-1", sent().headers["authorization"])
 
             server.requests.clear()
-            api.liveConfirm("tok-1", uuid, proof, all = false, friends = listOf(7, 9), eligible = "0-11", confirmation = "c-1")
+            val selected = LiveChoice.Friends(listOf(7, 9), FriendSelection.SELECTED)
+            api.liveConfirm("tok-1", uuid, proof, selected, eligible = "0-11", confirmation = "c-1")
             assertEquals("PUT", sent().method)
             assertEquals("/api/trips/$uuid/live", sent().path)
             val confirm = JSONObject(sent().body)
@@ -274,9 +276,18 @@ class HttpTripApiTest {
             assertEquals("c-1", confirm.getString("confirmation"))
 
             server.requests.clear()
-            api.liveConfirm("tok-1", uuid, proof, all = true, friends = listOf(7), eligible = null, confirmation = "c-2")
+            val all = LiveChoice.Friends(listOf(7), FriendSelection.ALL)
+            api.liveConfirm("tok-1", uuid, proof, all, eligible = "-", confirmation = "c-2")
             assertEquals("all", JSONObject(sent().body).getString("mode"))
-            assertFalse(JSONObject(sent().body).has("eligible"))
+            assertEquals("-", JSONObject(sent().body).getString("eligible"))
+
+            server.requests.clear()
+            val online = LiveChoice.Friends(listOf(7, 9), FriendSelection.ONLINE)
+            api.liveConfirm("tok-1", uuid, proof, online, eligible = "0-11", confirmation = "c-3")
+            val snapshot = JSONObject(sent().body)
+            assertEquals("online", snapshot.getString("mode"))
+            assertEquals("[7,9]", snapshot.getJSONArray("friends").toString())
+            assertFalse(snapshot.has("public_mask"))
 
             server.requests.clear()
             api.liveRenew("tok-1", uuid, proof, pulse = 5)
@@ -297,6 +308,37 @@ class HttpTripApiTest {
         }
 
     @Test
+    fun `a protected link uses a distinct route and the password never travels with renewals`() =
+        runBlocking {
+            answer(200, "{}")
+            listOf(null, "synthetic password").forEach { password ->
+                server.requests.clear()
+                api.liveConfirm("tok-1", uuid, proof, LiveChoice.Link(password), "0-11", "c-4")
+                val suffix = if (password == null) "" else "/protected"
+                assertEquals("PUT", sent().method)
+                assertEquals("/api/trips/$uuid/live/public$suffix", sent().path)
+                assertTrue(sent().query.isNullOrEmpty())
+                assertEquals("Bearer tok-1", sent().headers["authorization"])
+                val link = JSONObject(sent().body)
+                assertProof(link)
+                assertEquals(3, link.getInt("public_mask"))
+                assertEquals("0-11", link.getString("eligible"))
+                assertEquals("c-4", link.getString("confirmation"))
+                assertEquals(password, link.opt("password"))
+                assertFalse(link.has("public_route") || link.has("friends"))
+            }
+
+            server.requests.clear()
+            val linkProof = ShareProof("s".repeat(43), "gen-1", "r4", 12, 3, "v2", publicMask = 3)
+            api.liveRenew("tok-1", uuid, linkProof, pulse = 6)
+            val renew = JSONObject(sent().body)
+            assertProof(renew)
+            assertEquals(3, renew.getInt("public_mask"))
+            assertEquals(6, renew.getInt("pulse"))
+            assertFalse(renew.has("password"))
+        }
+
+    @Test
     fun `a secret is in no description of what carries it`() {
         val secret = "s".repeat(43)
         val told =
@@ -305,6 +347,8 @@ class HttpTripApiTest {
                 LiveBatch(secret, "r1", 1),
                 proof,
                 LiveState(secret = secret),
+                LiveChoice.Link(secret),
+                Reply(200, JSONObject().put("public_short_code", secret)),
             ).joinToString()
         assertFalse(told, told.contains(secret))
     }

@@ -1,0 +1,62 @@
+# Start from a signed-in synthetic recording, for example immediately after record-start.yaml.
+# Keep all credentials out of the flow. Compose tests exercise entering and sending a password.
+appId: no.turlink.app
+---
+- extendedWaitUntil:
+    visible:
+      id: "map-live-share"
+    timeout: 20000
+- tapOn:
+    id: "map-live-share"
+- extendedWaitUntil:
+    visible:
+      id: "live-way-link"
+    timeout: 20000
+- tapOn:
+    id: "live-way-link"
+- scrollUntilVisible:
+    element:
+      id: "live-public-protected"
+- tapOn:
+    id: "live-public-protected"
+- scrollUntilVisible:
+    element:
+      id: "live-public-confirm"
+- assertVisible:
+    id: "live-public-confirm"
+    enabled: false
+- scrollUntilVisible:
+    direction: UP
+    element:
+      id: "live-public-protected"
+- tapOn:
+    id: "live-public-protected"
+- scrollUntilVisible:
+    element:
+      id: "live-public-confirm"
+- tapOn:
+    id: "live-public-confirm"
+- extendedWaitUntil:
+    visible:
+      id: "live-public-share"
+    timeout: 20000
+- assertVisible:
+    id: "live-public-copy"
+- assertNotVisible:
+    id: "live-way-friends"
+- pressKey: back
+- extendedWaitUntil:
+    visible:
+      id: "map-live-stop"
+    timeout: 10000
+- assertVisible: "Deler direkte"
+- tapOn:
+    id: "map-live-stop"
+- extendedWaitUntil:
+    notVisible:
+      id: "map-live-stop"
+    timeout: 20000
+- assertVisible:
+    id: "map-live-share"
+- assertVisible:
+    id: "map-numbers"

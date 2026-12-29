@@ -24,6 +24,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -42,6 +43,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import no.turlink.app.R
@@ -56,6 +58,7 @@ import no.turlink.app.ui.theme.FramedButton
 import no.turlink.app.ui.theme.MainButton
 import no.turlink.app.ui.theme.Motion
 import no.turlink.app.ui.theme.MotionPane
+import no.turlink.app.ui.theme.Trading
 import no.turlink.app.ui.theme.Unfolding
 import java.util.Date
 
@@ -66,6 +69,10 @@ class OwnSharing(
     val prepare: () -> Unit,
     /** [uuid] is the walk the person was shown when they pressed. */
     val share: suspend (uuid: String, friends: List<Int>, all: Boolean) -> ShareResult,
+    /** The server selects the friends whose map checked in recently, from precisely this list. */
+    val shareOnline: suspend (uuid: String, friends: List<Int>) -> ShareResult,
+    /** A null password is the explicit choice of a link anyone can use. */
+    val shareLink: suspend (uuid: String, password: String?) -> ShareResult,
     val stop: () -> Unit,
     /** The person has read why it stopped. */
     val dismiss: () -> Unit,
@@ -146,7 +153,14 @@ internal fun ShareBar(
                     // Over the map it has a ground of its own, the raised one while somebody sees the walk.
                     ground = MaterialTheme.colorScheme.run { if (standing) primaryContainer else surface },
                     modifier = Modifier.padding(horizontal = 4.dp).heightIn(min = 48.dp).testTag("map-live-share"),
-                ) { Text(stringResource(sharingWords(state.phase))) }
+                ) {
+                    Icon(
+                        painterResource(if (standing) R.drawable.ic_web_users else R.drawable.ic_web_share_2),
+                        contentDescription = null,
+                        modifier = Modifier.padding(end = 8.dp).size(16.dp),
+                    )
+                    Text(stringResource(sharingWords(state.phase)), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                }
             }
             MotionPane(
                 state.phase != SharePhase.OFF,
@@ -215,6 +229,7 @@ internal fun resultWords(result: ShareResult): Int? =
         // NEVER: the section's own line under it says why, from the walk's state.
         ShareResult.SHARED, ShareResult.NEVER -> null
         ShareResult.CHANGED -> R.string.friends_changed
+        ShareResult.NOBODY_ONLINE -> R.string.friends_live_none_online
         ShareResult.OFFLINE -> R.string.friends_live_unavailable
         ShareResult.UNCONFIRMED -> R.string.map_live_ended_unconfirmed
         ShareResult.UNAVAILABLE, ShareResult.FAILED -> R.string.friends_live_failed
@@ -229,31 +244,20 @@ private fun blockWords(block: ShareBlock): Int =
         ShareBlock.ZONES -> R.string.friends_live_zones
     }
 
-/**
- * The sharing section of the friends screen (`live-audience`), there while a walk is recorded or paused. Off until the person
- * presses `live-confirm`, which replaces whatever was chosen before; before that it says what friends will see.
- */
+/** One walk at a time. Switching between a link and friends requires a confirmed Stop so nobody stays in by accident. */
 @Composable
 internal fun ShareSection(
     state: SharingState,
-    /** The accepted friends, in the list's order; null while the list is not read. */
+    /** The accepted friends, in the list's order. Null while loading or unavailable. */
     friends: List<Friendship>?,
     sharing: OwnSharing,
 ) {
     val scope = rememberCoroutineScope()
-    // A choice belongs to one walk: the next one starts with nothing ticked.
-    var chosen by rememberSaveable(state.uuid) { mutableStateOf(emptyList<Int>()) }
-    var all by rememberSaveable(state.uuid) { mutableStateOf(false) }
-    var seen by rememberSaveable(state.uuid) { mutableStateOf<List<Int>?>(null) }
+    var way by rememberSaveable(state.uuid) { mutableStateOf(ShareWay.FRIENDS) }
+    // Keep the choice through a failed request. Retrying must never silently create an unprotected link.
+    var requiresPassword by rememberSaveable(state.uuid) { mutableStateOf(false) }
     var result by remember(state.uuid) { mutableStateOf<ShareResult?>(null) }
-    val ids = friends?.map { it.id }
-    // A choice is for the list it was made on: when that changes it is made again.
-    if (ids != null && ids != seen) {
-        if (seen != null && (chosen.isNotEmpty() || all)) result = ShareResult.CHANGED
-        chosen = emptyList()
-        all = false
-        seen = ids
-    }
+    val active = state.phase != SharePhase.OFF
 
     Surface(
         color = MaterialTheme.colorScheme.background,
@@ -269,12 +273,13 @@ internal fun ShareSection(
             )
             state.endedToTell?.let { ShareEndedNote(it, sharing.dismiss) }
             if (state.earlierStopping) EarlierStopNote()
-            // The web's order: what will be seen, where it stands, the choice, and Stop last.
-            if (state.running) {
+            // Keep Stop above even a long list of recipients. A decision in flight can still be cancelled.
+            if (active || state.working) StopButton(sharing.stop, Modifier.fillMaxWidth().testTag("live-stop"))
+            if (active) Standing(state, friends)
+            if (state.running && !active) {
                 Text(stringResource(R.string.friends_live_consent), style = MaterialTheme.typography.bodyMedium)
                 Text(stringResource(R.string.friends_live_hide_ends), style = MaterialTheme.typography.bodyMedium)
             }
-            if (state.phase != SharePhase.OFF) Standing(state, friends)
             result?.let(::resultWords)?.let {
                 Text(
                     stringResource(it),
@@ -289,47 +294,112 @@ internal fun ShareSection(
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                 )
-            } else if (state.running && friends != null) {
-                if (friends.isEmpty()) {
-                    Text(stringResource(R.string.friends_empty))
-                } else {
-                    Text(stringResource(R.string.friends_live_replace), style = MaterialTheme.typography.bodySmall)
-                    Choice(stringResource(R.string.friends_live_all), "live-all", all) {
-                        all = it
-                        result = null
-                        chosen = if (it) friends.map { friend -> friend.id } else emptyList()
-                    }
-                    friends.forEach { friend ->
-                        val label = stringResource(R.string.share_sheet_friend_one, friend.name, friend.username)
-                        Choice(label, "live-friend-${friend.id}", friend.id in chosen) { on ->
-                            all = false
-                            result = null
-                            chosen = if (on) chosen + friend.id else chosen - friend.id
-                        }
-                    }
-                    MainButton(
-                        onClick = {
-                            val walk = state.uuid ?: return@MainButton
-                            val who = chosen
-                            val everyone = all
-                            scope.launch {
-                                val answer = sharing.share(walk, who, everyone)
-                                result = answer
-                                if (answer == ShareResult.SHARED) {
-                                    chosen = emptyList()
-                                    all = false
-                                }
-                            }
-                        },
-                        enabled = chosen.isNotEmpty() && !state.working,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("live-confirm"),
-                    ) { Text(stringResource(R.string.friends_live_confirm)) }
+            }
+            if (!state.running || state.uuid == null || state.phase == SharePhase.STOPPING || state.phase == SharePhase.STARTING) {
+                return@Column
+            }
+            if (active) Text(stringResource(R.string.friends_live_switch), style = MaterialTheme.typography.bodySmall)
+            if (state.publicLink) {
+                if (state.phase == SharePhase.SHARING && block == null) LiveLinkActions(state, sharing)
+                return@Column
+            }
+            if (block != null || state.phase == SharePhase.UNVERIFIED) return@Column
+            if (!active) {
+                WayChoice(way, links = 0, friends = 0, tag = "live-way") {
+                    way = it
+                    result = null
                 }
             }
-            // Also while a choice is on its way: pressed then, nothing is sent, or what was sent is stopped.
-            if (state.phase != SharePhase.OFF || state.working) StopButton(sharing.stop, Modifier.fillMaxWidth().testTag("live-stop"))
+            key(state.uuid) {
+                Trading(if (active) ShareWay.FRIENDS else way) { choice ->
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        when (choice) {
+                            ShareWay.LINK ->
+                                LiveLinkForm(state.working, requiresPassword, onProtected = { requiresPassword = it }) { password ->
+                                    scope.launch { result = sharing.shareLink(state.uuid, password) }
+                                }
+                            ShareWay.FRIENDS ->
+                                FriendAudience(state, friends, sharing, scope, onResult = { result = it })
+                        }
+                    }
+                }
+            }
         }
     }
+}
+
+/** The online snapshot and individual choices are mutually exclusive. A changed list invalidates either confirmation. */
+@Composable
+private fun FriendAudience(
+    state: SharingState,
+    friends: List<Friendship>?,
+    sharing: OwnSharing,
+    scope: CoroutineScope,
+    onResult: (ShareResult?) -> Unit,
+) {
+    var chosen by rememberSaveable { mutableStateOf(emptyList<Int>()) }
+    var all by rememberSaveable { mutableStateOf(false) }
+    var online by rememberSaveable { mutableStateOf(false) }
+    var seen by rememberSaveable { mutableStateOf<List<Int>?>(null) }
+    if (friends == null) return
+    val ids = friends.map { it.id }
+    if (ids != seen) {
+        if (seen != null && (chosen.isNotEmpty() || online)) onResult(ShareResult.CHANGED)
+        chosen = emptyList()
+        all = false
+        online = false
+        seen = ids
+    }
+    if (friends.isEmpty()) {
+        Text(stringResource(R.string.friends_empty))
+        return
+    }
+    if (state.phase == SharePhase.SHARING) {
+        Text(stringResource(R.string.friends_live_replace), style = MaterialTheme.typography.bodySmall)
+        Text(stringResource(R.string.friends_live_consent), style = MaterialTheme.typography.bodyMedium)
+    }
+    Choice(stringResource(R.string.friends_live_online_now), "live-online", online) {
+        online = it
+        all = false
+        chosen = emptyList()
+        onResult(null)
+    }
+    if (online) {
+        Text(stringResource(R.string.friends_live_online_info), style = MaterialTheme.typography.bodyMedium)
+    } else {
+        Choice(stringResource(R.string.friends_live_all), "live-all", all) {
+            all = it
+            onResult(null)
+            chosen = if (it) ids else emptyList()
+        }
+        friends.forEach { friend ->
+            val label = stringResource(R.string.share_sheet_friend_one, friend.name, friend.username)
+            Choice(label, "live-friend-${friend.id}", friend.id in chosen) { on ->
+                all = false
+                onResult(null)
+                chosen = if (on) chosen + friend.id else chosen - friend.id
+            }
+        }
+    }
+    MainButton(
+        onClick = {
+            val walk = state.uuid ?: return@MainButton
+            val who = chosen
+            val everyone = all
+            val now = online
+            scope.launch {
+                val answer = if (now) sharing.shareOnline(walk, ids) else sharing.share(walk, who, everyone)
+                onResult(answer)
+                if (answer == ShareResult.SHARED) {
+                    chosen = emptyList()
+                    all = false
+                    online = false
+                }
+            }
+        },
+        enabled = (chosen.isNotEmpty() || online) && !state.working,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("live-confirm"),
+    ) { Text(stringResource(R.string.friends_live_confirm)) }
 }
 
 /** Where the sharing stands, who sees the walk, and until when. */
@@ -359,8 +429,9 @@ private fun Standing(
     }
 }
 
+/** One live sharing option with a full-width touch target. */
 @Composable
-private fun Choice(
+internal fun Choice(
     label: String,
     tag: String,
     checked: Boolean,

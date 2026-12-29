@@ -496,7 +496,7 @@ private fun FriendsShareForm(
 }
 
 /** The two ways to share a trip: the sheet shows the controls of one at a time. */
-private enum class ShareWay { LINK, FRIENDS }
+internal enum class ShareWay { LINK, FRIENDS }
 
 /** What the person has chosen for the next link; it starts from the account's settings. */
 @Stable
@@ -525,10 +525,11 @@ private class FriendsChoice(
 
 /** Link or friends, with how many shares there are of each: one that is there is seen from the other side too. */
 @Composable
-private fun WayChoice(
+internal fun WayChoice(
     way: ShareWay,
     links: Int,
     friends: Int,
+    tag: String = "share-way",
     onPick: (ShareWay) -> Unit,
 ) {
     val ways =
@@ -536,7 +537,7 @@ private fun WayChoice(
             Triple(ShareWay.LINK, R.string.share_sheet_way_link, links),
             Triple(ShareWay.FRIENDS, R.string.share_sheet_way_friends, friends),
         )
-    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().testTag("share-way")) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().testTag(tag)) {
         ways.forEachIndexed { index, (value, label, count) ->
             val name = stringResource(label)
             SegmentedButton(
@@ -550,7 +551,7 @@ private fun WayChoice(
                     val words = if (count == 0) name else stringResource(R.string.share_sheet_way_count, name, count)
                     Text(words, fontWeight = if (way == value) FontWeight.Bold else FontWeight.Normal)
                 },
-                modifier = Modifier.heightIn(min = 48.dp).testTag(if (value == ShareWay.LINK) "share-way-link" else "share-way-friends"),
+                modifier = Modifier.heightIn(min = 48.dp).testTag(if (value == ShareWay.LINK) "$tag-link" else "$tag-friends"),
             )
         }
     }

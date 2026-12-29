@@ -226,6 +226,9 @@ data class LiveState(
         "LiveState(share=$share, stop=$stop, ended=$ended, secret=${if (secret == null) "none" else "<redacted>"})"
 }
 
+/** How a live link can be opened. Only this choice is stored, never its code or password. */
+enum class LiveLinkAccess { ANYONE, PASSWORD }
+
 /** What the person chose to share a walk with. */
 data class LiveShare(
     /** The `consent_epoch` of the choice: what a batch carries as `live_epoch`. */
@@ -236,6 +239,8 @@ data class LiveShare(
     val untilMs: Long,
     /** Sent and not answered: what the server holds is unknown, so it is stopped. */
     val pending: Boolean = false,
+    /** Non-null for a link instead of friends. Android links show only the trail and position. */
+    val link: LiveLinkAccess? = null,
 )
 
 /** Why a live sharing stopped without the person asking for it (D72). */

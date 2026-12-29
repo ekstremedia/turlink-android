@@ -47,6 +47,9 @@ class HttpTripApi(
         uploadEpoch: Long,
     ): Reply {
         val body = JSONObject().put("points", JSONArray(points.map(TripJson::point)))
+        // A walk shared before GPS has a provisional start. Sequence zero always dates it from
+        // the first visible fix, even after a restart, a zone change or an unanswered batch.
+        if (points.firstOrNull()?.seq == 0) body.put("start_at_first_point", true)
         if (uploadEpoch > 0) body.put("upload_epoch", uploadEpoch)
         if (live != null) {
             body.put("live_secret", live.secret).put("live_revision", live.revision)
@@ -64,18 +67,24 @@ class HttpTripApi(
         token: String,
         uuid: String,
         proof: ShareProof,
-        all: Boolean,
-        friends: List<Int>,
-        eligible: String?,
+        choice: LiveChoice,
+        eligible: String,
         confirmation: String,
     ): Reply {
-        val body =
-            proofBody(proof)
-                .put("mode", if (all) "all" else "selected")
-                .put("friends", JSONArray(friends))
-                .put("confirmation", confirmation)
-        eligible?.let { body.put("eligible", it) }
-        return call("PUT", "${trip(uuid)}/live", token, body)
+        val body = proofBody(proof).put("eligible", eligible).put("confirmation", confirmation)
+        val path = "${trip(uuid)}/live"
+        when (choice) {
+            is LiveChoice.Friends -> {
+                body.put("mode", choice.mode.name.lowercase()).put("friends", JSONArray(choice.ids))
+                return call("PUT", path, token, body)
+            }
+            is LiveChoice.Link -> {
+                body.put("public_mask", LIVE_LINK_MASK)
+                val password = choice.password ?: return call("PUT", "$path/public", token, body)
+                // An older server must refuse a protected link, never ignore the extra field.
+                return call("PUT", "$path/public/protected", token, body.put("password", password))
+            }
+        }
     }
 
     override suspend fun liveRenew(
@@ -102,6 +111,7 @@ class HttpTripApi(
             .put("epoch", proof.epoch)
             .put("version", proof.version)
             .put("share_from_start", true)
+            .apply { if (proof.publicMask != 0) put("public_mask", proof.publicMask) }
 
     override suspend fun end(
         token: String,

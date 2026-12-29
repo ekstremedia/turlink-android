@@ -237,7 +237,10 @@ class Uploader(
      * what is about to be shown. **A walk being recorded goes this way only while uploads are "While I record"**: anything else
      * would send it against the person's choice.
      */
-    suspend fun sendHeld(uuid: String) {
+    suspend fun sendHeld(
+        uuid: String,
+        prepareLive: Boolean = false,
+    ) {
         val login = currentLogin() ?: return
         if (refusedToken == login.token || deps.settings().upload == UploadMode.NEVER || !deps.network()) return
         // The server's "wait" is kept, also by the beat of a sharing.
@@ -245,7 +248,7 @@ class Uploader(
         val walk = deps.walks.walk(uuid)?.takeIf { it.owner == login.owner && it.failed == null } ?: return
         if (walk.running && deps.settings().upload != UploadMode.LIVE) return
         try {
-            sendWalk(walk, force = true)
+            sendWalk(walk, force = true, prepareLive = prepareLive)
         } catch (_: WalkGone) {
             // It went away under us: there is nothing to send.
         } catch (error: CancellationException) {
@@ -493,6 +496,7 @@ class Uploader(
         first: Walk,
         force: Boolean,
         kept: Boolean = false,
+        prepareLive: Boolean = false,
     ): Turn {
         var walk = first
         val uuid = walk.uuid
@@ -510,7 +514,8 @@ class Uploader(
             if (waiting < SEND_AT_WAITING && now - since < CADENCE_MS) return Turn.DONE
         }
         if (!walk.running && walk.endSent) return Turn.DONE
-        if (walk.running && waiting <= 0 && walk.pendingDeletes.isEmpty() && !owesRevision(walk)) return Turn.DONE
+        val openEmpty = prepareLive && walk.running && !walk.created
+        if (walk.running && waiting <= 0 && walk.pendingDeletes.isEmpty() && !owesRevision(walk) && !openEmpty) return Turn.DONE
         lastTry[uuid] = now
 
         suspend fun giveUp(): Turn {
@@ -573,10 +578,10 @@ class Uploader(
          * `PUT`: makes the trip, or says where the server stands (its `next_seq`, and its revision for a walk that may be
          * shared). The walk's secret is made and stored here, before the first `PUT` (D72). Null when the walk's turn goes on.
          */
-        suspend fun put(): Turn? {
+        suspend fun put(provisional: Boolean = false): Turn? {
             // A repeated PUT changes nothing and answers the server's `next_seq`: how a lost reply and a numbering bug are mended.
             val startedAt =
-                if (walk.created) {
+                if (walk.created || provisional) {
                     now
                 } else {
                     deps.queue
@@ -768,6 +773,12 @@ class Uploader(
                 return backOffWalk(uuid)
             }
             return handle(reply, Request.POINTS)
+        }
+
+        // Only an explicit choice can open an empty walk. A fix may arrive while we wait,
+        // so use the request time until the first batch has passed the hidden-zone check.
+        if (openEmpty && !walk.created && !walk.zonesChanged && Zones.usable(deps.zones())) {
+            put(provisional = true)?.let { return it }
         }
 
         // 3. End it last, with the time of the last point that went up (R19).
