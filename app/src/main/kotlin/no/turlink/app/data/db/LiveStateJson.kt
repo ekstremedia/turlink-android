@@ -22,15 +22,36 @@ internal fun LiveState.toJson(): String =
         .put("renameUnsure", renameUnsure)
         .put(
             "share",
-            share?.let {
-                JSONObject()
-                    .put("epoch", it.epoch)
-                    .put("friends", JSONArray(it.friends))
-                    .put("until", it.untilMs)
-                    .put("pending", it.pending)
-                    .put("link", it.link?.name)
-            },
+            share?.toJson(),
         ).toString()
+
+private fun LiveShare.toJson(): JSONObject =
+    JSONObject()
+        .put("epoch", epoch)
+        .put("friends", JSONArray(friends))
+        .put("until", untilMs)
+        .put("pending", pending)
+        .put("link", link?.name)
+        .put("mask", mask)
+        .put("route", route)
+        .put("waits", waits)
+        .put("replaces", replaces?.toJson())
+
+private fun shareOf(json: JSONObject): LiveShare {
+    val friends = json.getJSONArray("friends")
+    val share =
+        LiveShare(
+            epoch = json.getLong("epoch"),
+            friends = (0 until friends.length()).map { friends.getInt(it) },
+            untilMs = json.getLong("until"),
+            pending = json.getBoolean("pending"),
+            link = if (json.has("link")) LiveLinkAccess.valueOf(json.getString("link")) else null,
+            route = json.optBoolean("route"),
+            waits = json.optBoolean("waits"),
+            replaces = json.optJSONObject("replaces")?.let(::shareOf),
+        )
+    return if (json.has("mask")) share.copy(mask = json.getInt("mask")) else share
+}
 
 /**
  * Null for what cannot be read: the walk then has no secret and no sharing here, so nothing more of it is shared, and a sharing that
@@ -46,16 +67,7 @@ internal fun liveStateOfJson(text: String): LiveState? =
             generation = string("generation"),
             revision = string("revision"),
             share =
-                json.optJSONObject("share")?.let { share ->
-                    val friends = share.getJSONArray("friends")
-                    LiveShare(
-                        epoch = share.getLong("epoch"),
-                        friends = (0 until friends.length()).map { friends.getInt(it) },
-                        untilMs = share.getLong("until"),
-                        pending = share.getBoolean("pending"),
-                        link = if (share.has("link")) LiveLinkAccess.valueOf(share.getString("link")) else null,
-                    )
-                },
+                json.optJSONObject("share")?.let(::shareOf),
             stop = json.getBoolean("stop"),
             ended = string("ended")?.let { name -> LiveEnd.entries.firstOrNull { it.name == name } },
             renameUnsure = json.optBoolean("renameUnsure"),

@@ -253,8 +253,16 @@ data class LiveShare(
     val untilMs: Long,
     /** Sent and not answered: what the server holds is unknown, so it is stopped. */
     val pending: Boolean = false,
-    /** Non-null for a link instead of friends. Android links show only the trail and position. */
+    /** Non-null for a link instead of friends. */
     val link: LiveLinkAccess? = null,
+    /** What the link shows, as `LiveLinkParts`. The app's first links, stored without it, showed the trail and the position. */
+    val mask: Int = if (link == null) 0 else 3,
+    /** The link shows a planned route. Its line is never stored here. */
+    val route: Boolean = false,
+    /** The server keeps the link for a while when the phone loses contact, and tells who follows. */
+    val waits: Boolean = false,
+    /** What stood before a change of a link that is not answered yet ([pending]): one of the two is what the server holds. */
+    val replaces: LiveShare? = null,
 )
 
 /** Why a live sharing stopped without the person asking for it (D72). */

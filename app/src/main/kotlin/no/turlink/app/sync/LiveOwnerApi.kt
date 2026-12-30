@@ -46,16 +46,18 @@ sealed interface LiveChoice {
         val mode: FriendSelection,
     ) : LiveChoice
 
-    /** Null means the person chose an open link. An invalid password must never fall back to one. */
+    /** Make a link, or change the open one that stands. */
     class Link(
+        /** What it shows, as [LiveLinkParts]. */
+        val mask: Int,
+        /** Null means the person chose an open link. An invalid password must never fall back to one. */
         val password: String?,
+        /** The planned route as it is sent. A change without it takes a route that was shown away. */
+        val route: String? = null,
     ) : LiveChoice {
         override fun toString(): String = "Link(protected=${password != null})"
     }
 }
-
-/** Only trail and position. No identity, summary, sensor data, preview or route. */
-internal const val LIVE_LINK_MASK = 1 or 2
 
 /**
  * The owner's live routes, one function each. Like [TripApi], every call answers a [Reply] and never throws. An interface so that

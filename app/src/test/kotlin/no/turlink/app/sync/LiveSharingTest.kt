@@ -21,6 +21,7 @@ import no.turlink.app.recording.UploadMode
 import no.turlink.app.recording.Walk
 import no.turlink.app.recording.WalkStore
 import no.turlink.app.recording.Zone
+import no.turlink.app.trips.LonLatPoint
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -36,6 +37,11 @@ import org.junit.Test
  * test's, and the points are made up.
  */
 class LiveSharingTest {
+    private companion object {
+        /** The trail and the position. */
+        const val MASK = 3
+    }
+
     @Suppress("ktlint:standard:function-signature")
     private class Rig {
         /** The choice for the walk the tests record. */
@@ -960,7 +966,7 @@ class LiveSharingTest {
             assertTrue(server.calls.isEmpty())
             assertNull(state.block)
 
-            assertEquals(ShareResult.SHARED, sharing.shareLink("w1", null))
+            assertEquals(ShareResult.SHARED, sharing.shareLink("w1", MASK, null))
             assertEquals(clock.now(), trip.startedAtMs)
             assertEquals("link:-", server.callsOf("liveConfirm").single().detail)
             assertTrue(state.publicLink)
@@ -986,10 +992,10 @@ class LiveSharingTest {
         rig {
             record(points = 0)
             settings = DeviceSettings(upload = UploadMode.AFTER)
-            assertEquals(ShareResult.UNAVAILABLE, sharing.shareLink("w1", null))
+            assertEquals(ShareResult.UNAVAILABLE, sharing.shareLink("w1", MASK, null))
             settings = DeviceSettings()
             zones = null
-            assertEquals(ShareResult.OFFLINE, sharing.shareLink("w1", null))
+            assertEquals(ShareResult.OFFLINE, sharing.shareLink("w1", MASK, null))
             assertTrue(server.calls.isEmpty())
         }
 
@@ -998,7 +1004,7 @@ class LiveSharingTest {
         rig {
             record()
             val password = "made-up password"
-            assertEquals(ShareResult.SHARED, sharing.shareLink("w1", password))
+            assertEquals(ShareResult.SHARED, sharing.shareLink("w1", MASK, password))
             assertTrue(state.protectedLink)
             assertNotNull(state.link)
             assertFalse(walk().live.toString().contains(password))
@@ -1032,7 +1038,7 @@ class LiveSharingTest {
                 )
             for (change in corruptions) {
                 server.changeConfirmation = change
-                assertEquals(ShareResult.UNCONFIRMED, sharing.shareLink("w1", "synthetic password"))
+                assertEquals(ShareResult.UNCONFIRMED, sharing.shareLink("w1", MASK, "synthetic password"))
                 assertFalse(trip.sharing.visible)
                 assertNull(state.link)
             }
@@ -1042,7 +1048,7 @@ class LiveSharingTest {
     fun `Stop needs only the generation and epoch even when the audience cannot be read`() =
         rig {
             record()
-            assertEquals(ShareResult.SHARED, sharing.shareLink("w1", null))
+            assertEquals(ShareResult.SHARED, sharing.shareLink("w1", MASK, null))
             val owner = JSONObject().put("generation", trip.sharing.generation).put("epoch", trip.sharing.epoch)
             server.fail("liveState", Reply(200, owner))
             sharing.stop()
@@ -1055,11 +1061,11 @@ class LiveSharingTest {
     fun `a link cannot be combined with friends and switching protection needs Stop`() =
         rig {
             shared()
-            assertEquals(ShareResult.UNAVAILABLE, sharing.shareLink("w1", null))
+            assertEquals(ShareResult.UNAVAILABLE, sharing.shareLink("w1", MASK, null))
             sharing.stop()
-            assertEquals(ShareResult.SHARED, sharing.shareLink("w1", null))
+            assertEquals(ShareResult.SHARED, sharing.shareLink("w1", MASK, null))
             assertEquals(ShareResult.UNAVAILABLE, sharing.share(listOf(7), all = false))
-            assertEquals(ShareResult.UNAVAILABLE, sharing.shareLink("w1", "made-up password"))
+            assertEquals(ShareResult.UNAVAILABLE, sharing.shareLink("w1", MASK, "made-up password"))
             assertEquals(2, server.callsOf("liveConfirm").size)
             server.fail("liveStop", Reply(0))
             sharing.stop()
@@ -1067,7 +1073,7 @@ class LiveSharingTest {
             assertEquals(SharePhase.STOPPING, state.phase)
             sharing.beat()
             assertFalse(trip.sharing.visible)
-            assertEquals(ShareResult.SHARED, sharing.shareLink("w1", "made-up password"))
+            assertEquals(ShareResult.SHARED, sharing.shareLink("w1", MASK, "made-up password"))
             assertTrue(state.protectedLink)
             hide()
             beat(5)
@@ -1080,12 +1086,12 @@ class LiveSharingTest {
         rig {
             record()
             server.loseReply("liveConfirm")
-            assertEquals(ShareResult.UNCONFIRMED, sharing.shareLink("w1", null))
+            assertEquals(ShareResult.UNCONFIRMED, sharing.shareLink("w1", MASK, null))
             assertFalse(trip.sharing.visible)
             assertNull(state.link)
 
             server.onCall = { if (it.op == "liveConfirm") login = Login("tok-b1", "b1") }
-            assertEquals(ShareResult.UNCONFIRMED, sharing.shareLink("w1", null))
+            assertEquals(ShareResult.UNCONFIRMED, sharing.shareLink("w1", MASK, null))
             assertNull(state.link)
             assertNull(state.uuid)
             assertTrue(server.calls.none { it.token == "tok-b1" })
@@ -1099,7 +1105,7 @@ class LiveSharingTest {
     fun `a failed walk lookup after switching accounts must not expose the old link`() =
         rig {
             record()
-            assertEquals(ShareResult.SHARED, sharing.shareLink("w1", null))
+            assertEquals(ShareResult.SHARED, sharing.shareLink("w1", MASK, null))
             assertNotNull(state.link)
             failReads = true
             login = Login("tok-b1", "b1")
@@ -1120,7 +1126,7 @@ class LiveSharingTest {
             assertTrue(validLivePassword("ø".repeat(36)))
             assertTrue(validLivePassword("🌧".repeat(8)))
             for (bad in listOf("", "🌧".repeat(7), "ø".repeat(37), "12345678 ", " 12345678", "1234\n5678")) {
-                assertEquals(ShareResult.UNAVAILABLE, sharing.shareLink("w1", bad))
+                assertEquals(ShareResult.UNAVAILABLE, sharing.shareLink("w1", MASK, bad))
             }
             assertTrue(server.calls.isEmpty())
         }
@@ -1280,7 +1286,7 @@ class LiveSharingTest {
             record()
             beforeConfirmation = { runBlocking { hide() } }
 
-            assertEquals(ShareResult.UNAVAILABLE, sharing.shareLink("w1", null))
+            assertEquals(ShareResult.UNAVAILABLE, sharing.shareLink("w1", MASK, null))
             assertTrue(server.callsOf("liveConfirm").isEmpty())
             assertNull(walk().live!!.share)
             assertEquals(LiveEnd.ZONES, state.ended)
@@ -1617,7 +1623,7 @@ class LiveSharingTest {
     fun `the code of a link is told to nobody once the login has ended, nor to who logs in after it`() =
         rig {
             record()
-            assertEquals(ShareResult.SHARED, sharing.shareLink("w1", null))
+            assertEquals(ShareResult.SHARED, sharing.shareLink("w1", MASK, null))
             assertNotNull(state.link)
             loginEnds()
             sharing.refresh()
@@ -1748,5 +1754,271 @@ class LiveSharingTest {
             val secret = walk().live!!.secret!!
             assertEquals(false, walk().toString().contains(secret))
             assertEquals(false, state.toString().contains(secret))
+        }
+
+    // ------------------------------------------------------------------------------------------------------------------
+    // What a link shows, changed while it stands
+
+    /** A recording walk with an open link that shows [mask]. */
+    private suspend fun Rig.linked(
+        mask: Int = MASK,
+        password: String? = null,
+    ) {
+        record()
+        assertEquals(ShareResult.SHARED, sharing.shareLink("w1", mask, password))
+    }
+
+    @Test
+    fun `a link shows exactly the choice, and one the server would refuse is never sent`() =
+        rig {
+            record()
+            // Nothing of the walk, the picture without the trail, an unknown bit, and the picture with a password.
+            for (mask in listOf(0, 48, 66, 129)) assertEquals(ShareResult.UNAVAILABLE, sharing.shareLink("w1", mask, null))
+            assertEquals(ShareResult.UNAVAILABLE, sharing.shareLink("w1", 65, "made-up password"))
+            assertTrue(server.calls.isEmpty())
+            assertEquals(ShareResult.SHARED, sharing.shareLink("w1", 127, null))
+            assertEquals(127, trip.sharing.publicMask)
+            assertEquals(127, state.linkMask)
+            assertEquals("/w/" + "1".padStart(24, 'p') + "#" + state.link!!.code, state.link!!.path)
+            assertFalse(state.toString().contains("ppp"))
+            beat(60)
+            assertEquals(SharePhase.SHARING, state.phase)
+        }
+
+    @Test
+    fun `a change keeps the code and the eight hours, and is what gets renewed`() =
+        rig {
+            linked()
+            val code = state.link!!.code
+            val until = state.untilMs
+            move(1)
+            beat(60)
+            assertEquals(ShareResult.SHARED, sharing.shareLink("w1", 1 or 4 or 16, null))
+            assertEquals(21, trip.sharing.publicMask)
+            assertEquals(21, state.linkMask)
+            assertEquals(code, state.link!!.code)
+            assertEquals(until, state.untilMs)
+            move(1)
+            beat(60)
+            assertEquals(SharePhase.SHARING, state.phase)
+            assertTrue(trip.sharing.visible)
+            assertEquals(5, trip.nextSeq)
+        }
+
+    @Test
+    fun `a change brings back the code that a restart lost, but never of a link with a password`() =
+        rig {
+            linked()
+            val code = state.link!!.code
+            start()
+            sharing.beat()
+            assertNull(state.link)
+            assertEquals(ShareResult.SHARED, sharing.shareLink("w1", MASK, null))
+            assertEquals(code, state.link!!.code)
+            sharing.stop()
+            assertEquals(ShareResult.SHARED, sharing.shareLink("w1", MASK, "made-up password"))
+            val asked = server.callsOf("liveConfirm").size
+            assertEquals(ShareResult.UNAVAILABLE, sharing.shareLink("w1", 1, null))
+            assertEquals(asked, server.callsOf("liveConfirm").size)
+            assertTrue(trip.sharing.protectedLink)
+        }
+
+    @Test
+    fun `a change with a lost answer is settled by asking what stands`() =
+        rig {
+            linked()
+            val code = state.link!!.code
+            // It had arrived.
+            server.loseReply("liveConfirm")
+            assertEquals(ShareResult.SHARED, sharing.shareLink("w1", 1, null))
+            assertEquals(1, state.linkMask)
+            assertEquals(code, state.link!!.code)
+            // It had not.
+            server.fail("liveConfirm", Reply(0))
+            assertEquals(ShareResult.UNCHANGED, sharing.shareLink("w1", 7, null))
+            assertEquals(1, state.linkMask)
+            assertEquals(code, state.link!!.code)
+            beat(60)
+            assertEquals(SharePhase.SHARING, state.phase)
+            assertTrue(server.callsOf("liveStop").isEmpty())
+        }
+
+    @Test
+    fun `a change lost with the network holds the points until it is settled, also after a restart`() =
+        rig {
+            for (arrived in listOf(true, false)) {
+                stores.queue.length("w1").let { if (it == 0) linked() }
+                val mask = if (arrived) 1 else 7
+                if (arrived) server.loseReply("liveConfirm") else server.fail("liveConfirm", Reply(0))
+                // The state before the change is read. After it the network is gone.
+                server.onCall = { if (it.op == "liveConfirm") server.fail("liveState", Reply(0), times = 3) }
+                assertEquals(ShareResult.UNSETTLED, sharing.shareLink("w1", mask, null))
+                server.onCall = {}
+                assertTrue(state.changing)
+                val sent = trip.nextSeq
+                move(1)
+                if (!arrived) start()
+                uploader.flush()
+                assertEquals(sent, trip.nextSeq)
+                beat(30)
+                assertFalse(state.changing)
+                assertEquals(1, state.linkMask)
+                assertEquals(SharePhase.SHARING, state.phase)
+                assertEquals(sent + 1, trip.nextSeq)
+            }
+            assertTrue(server.callsOf("liveStop").isEmpty())
+        }
+
+    @Test
+    fun `a refused change leaves the link, and Stop or a zone during one ends it`() =
+        rig {
+            linked()
+            server.fail("liveConfirm", Reply(412))
+            assertEquals(ShareResult.UNCHANGED, sharing.shareLink("w1", 1, null))
+            assertNotNull(state.link)
+            assertEquals(MASK, state.linkMask)
+            beat(30)
+            assertEquals(SharePhase.SHARING, state.phase)
+            beforeConfirmation = { runBlocking { hide() } }
+            assertEquals(ShareResult.UNAVAILABLE, sharing.shareLink("w1", 7, null))
+            assertFalse(trip.sharing.visible)
+            assertNull(state.link)
+        }
+
+    @Test
+    fun `an answer with another code, or not what was chosen, stops the link`() =
+        rig {
+            val corruptions =
+                listOf<(JSONObject) -> Unit>(
+                    { it.put("public_short_code", "b".repeat(22)) },
+                    { it.put("public_mask", 7) },
+                    { it.put("public_has_route", true) },
+                )
+            record()
+            for (change in corruptions) {
+                assertEquals(ShareResult.SHARED, sharing.shareLink("w1", MASK, null))
+                server.changeConfirmation = change
+                assertEquals(ShareResult.UNCONFIRMED, sharing.shareLink("w1", 1, null))
+                assertFalse(trip.sharing.visible)
+                server.changeConfirmation = {}
+            }
+        }
+
+    @Test
+    fun `a planned route is shown as chosen, and a change without it takes it away`() =
+        rig {
+            record()
+            val route = PlannedRoute("r1", listOf(listOf(LonLatPoint(10.0, 61.0), LonLatPoint(10.1, 61.0))))
+            assertEquals(ShareResult.SHARED, sharing.shareLink("w1", MASK, null, route))
+            assertEquals("[[[10.0,61.0],[10.1,61.0]]]", trip.sharing.route)
+            assertTrue(state.linkRoute)
+            assertEquals("r1", state.linkRouteId)
+            beat(30)
+            assertEquals(SharePhase.SHARING, state.phase)
+            start()
+            sharing.beat()
+            assertTrue(state.linkRoute)
+            assertNull(state.linkRouteId)
+            assertEquals(ShareResult.ROUTE, sharing.shareLink("w1", MASK, null, PlannedRoute("r2", emptyList())))
+            assertTrue(state.linkRoute)
+            assertEquals(ShareResult.SHARED, sharing.shareLink("w1", MASK, null))
+            assertNull(trip.sharing.route)
+            assertFalse(state.linkRoute)
+        }
+
+    @Test
+    fun `the number watching is told while it is fresh, and none is never told as zero`() =
+        rig {
+            linked()
+            sharing.countViewers()
+            assertNull(state.viewers)
+            trip.sharing.viewers = 3
+            sharing.countViewers()
+            assertEquals(3, state.viewers)
+            beat(35)
+            assertNull(state.viewers)
+            sharing.stop()
+            val asked = server.callsOf("liveState").size
+            sharing.countViewers()
+            assertEquals(asked, server.callsOf("liveState").size)
+        }
+
+    // ------------------------------------------------------------------------------------------------------------------
+    // A link through a lost connection
+
+    /** No request gets through until [FakeServer.clearFailures]. */
+    private fun Rig.offline() {
+        for (op in listOf("liveState", "liveRenew", "liveStop", "liveConfirm", "points", "put")) {
+            server.fail(op, Reply(0), times = 5_000)
+        }
+    }
+
+    @Test
+    fun `a link goes on with the same code after twenty minutes without contact`() =
+        rig {
+            linked()
+            val code = state.link!!.code
+            move(1)
+            offline()
+            beat(20 * 60)
+            assertEquals(SharePhase.UNVERIFIED, state.phase)
+            assertTrue(state.waits)
+            server.clearFailures()
+            beat(360)
+            assertEquals(SharePhase.SHARING, state.phase)
+            assertEquals(code, state.link!!.code)
+            assertEquals(4, trip.nextSeq)
+            assertTrue(trip.sharing.visible)
+        }
+
+    @Test
+    fun `after half an hour without contact the sharing ends and the recording goes on`() =
+        rig {
+            linked()
+            offline()
+            beat(32 * 60)
+            assertEquals(SharePhase.OFF, state.phase)
+            assertEquals(LiveEnd.LAPSED, state.endedToTell)
+            assertTrue(walk().running)
+            server.clearFailures()
+            beat(60)
+            assertFalse(trip.sharing.visible)
+            assertEquals(SharePhase.OFF, state.phase)
+        }
+
+    @Test
+    fun `a restart without a network keeps waiting, and a Stop is told as unconfirmed for as long as the link can show`() =
+        rig {
+            linked()
+            offline()
+            beat(300)
+            start()
+            beat(10 * 60)
+            assertEquals(SharePhase.UNVERIFIED, state.phase)
+            sharing.stop()
+            beat(10 * 60)
+            assertEquals(SharePhase.STOPPING, state.phase)
+            server.clearFailures()
+            beat(5)
+            assertEquals(SharePhase.OFF, state.phase)
+            assertFalse(trip.sharing.visible)
+        }
+
+    @Test
+    fun `friends, and a link on an older server, still end after the minute`() =
+        rig {
+            server.knowsWaiting = false
+            linked()
+            assertFalse(state.waits)
+            offline()
+            beat(150)
+            assertEquals(LiveEnd.LAPSED, state.ended)
+            server.clearFailures()
+            beat(60)
+            server.knowsWaiting = true
+            assertEquals(ShareResult.SHARED, sharing.share(listOf(7), all = false))
+            offline()
+            beat(150)
+            assertEquals(LiveEnd.LAPSED, state.ended)
         }
 }

@@ -449,6 +449,10 @@ abstract class WalkStoreContractTest {
                 walks.updateWalk("w") { it.copy(live = link) }
                 assertEquals(link, walks.walk("w")!!.live)
             }
+            val shown = LiveShare(4, emptyList(), 123, link = LiveLinkAccess.ANYONE, mask = 21, route = true, waits = true)
+            val changing = LiveState(share = shown.copy(epoch = 5, mask = 1, pending = true, replaces = shown))
+            walks.updateWalk("w") { it.copy(live = changing) }
+            assertEquals(changing, walks.walk("w")!!.live)
             walks.updateWalk("w") { it.copy(live = LiveState(secret = "other")) }
             assertEquals(LiveState(secret = "other"), walks.walk("w")!!.live)
             walks.updateWalk("w") { it.copy(live = null) }

@@ -23,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +33,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -44,11 +46,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import no.turlink.app.R
+import no.turlink.app.follow.FollowState
 import no.turlink.app.recording.LiveEnd
 import no.turlink.app.social.Friendship
+import no.turlink.app.sync.PlannedRoute
 import no.turlink.app.sync.ShareBlock
 import no.turlink.app.sync.SharePhase
 import no.turlink.app.sync.ShareResult
@@ -72,18 +77,26 @@ class OwnSharing(
     /** The server selects the friends whose map checked in recently, from precisely this list. */
     val shareOnline: suspend (uuid: String, friends: List<Int>) -> ShareResult,
     /** A null password is the explicit choice of a link anyone can use. */
-    val shareLink: suspend (uuid: String, password: String?) -> ShareResult,
+    val shareLink: suspend (uuid: String, mask: Int, password: String?, route: PlannedRoute?) -> ShareResult,
     val stop: () -> Unit,
     /** The person has read why it stopped. */
     val dismiss: () -> Unit,
+    /** Asks once how many have the link open. */
+    val countViewers: suspend () -> Unit = {},
+    /** The route that is followed, which a link can show. */
+    val following: StateFlow<FollowState?> = MutableStateFlow(null),
 )
 
 /** What the button of the walk and the section say of [phase]: "shared" only while the server's answer covers the moment. */
 @StringRes
-internal fun sharingWords(phase: SharePhase): Int =
+internal fun sharingWords(
+    phase: SharePhase,
+    waits: Boolean = false,
+): Int =
     when (phase) {
         SharePhase.OFF -> R.string.map_live_share
         SharePhase.SHARING -> R.string.map_live_sharing
+        SharePhase.UNVERIFIED if waits -> R.string.map_live_lost
         SharePhase.STARTING, SharePhase.UNVERIFIED -> R.string.map_live_unverified
         SharePhase.STOPPING -> R.string.map_live_stopping
     }
@@ -159,7 +172,14 @@ internal fun ShareBar(
                         contentDescription = null,
                         modifier = Modifier.padding(end = 8.dp).size(16.dp),
                     )
-                    Text(stringResource(sharingWords(state.phase)), modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    Text(
+                        stringResource(sharingWords(state.phase, state.waits)),
+                        modifier =
+                            Modifier.semantics {
+                                liveRegion =
+                                    LiveRegionMode.Polite
+                            },
+                    )
                 }
             }
             MotionPane(
@@ -232,6 +252,9 @@ internal fun resultWords(result: ShareResult): Int? =
         ShareResult.NOBODY_ONLINE -> R.string.friends_live_none_online
         ShareResult.OFFLINE -> R.string.friends_live_unavailable
         ShareResult.UNCONFIRMED -> R.string.map_live_ended_unconfirmed
+        ShareResult.ROUTE -> R.string.friends_public_route_failed
+        ShareResult.UNCHANGED -> R.string.friends_public_unchanged
+        ShareResult.UNSETTLED -> R.string.friends_public_unsettled
         ShareResult.UNAVAILABLE, ShareResult.FAILED -> R.string.friends_live_failed
     }
 
@@ -258,6 +281,8 @@ internal fun ShareSection(
     var requiresPassword by rememberSaveable(state.uuid) { mutableStateOf(false) }
     var result by remember(state.uuid) { mutableStateOf<ShareResult?>(null) }
     val active = state.phase != SharePhase.OFF
+    // An answer that was lost is settled by itself: what the link then shows is on the screen, and the words are over.
+    LaunchedEffect(state.changing) { if (!state.changing && result == ShareResult.UNSETTLED) result = null }
 
     Surface(
         color = MaterialTheme.colorScheme.background,
@@ -300,7 +325,13 @@ internal fun ShareSection(
             }
             if (active) Text(stringResource(R.string.friends_live_switch), style = MaterialTheme.typography.bodySmall)
             if (state.publicLink) {
-                if (state.phase == SharePhase.SHARING && block == null) LiveLinkActions(state, sharing)
+                if (state.phase == SharePhase.SHARING && block == null) {
+                    LiveLinkActions(state, sharing)
+                    LiveLinkSettings(state, sharing) { mask, route ->
+                        result = null
+                        scope.launch { result = sharing.shareLink(state.uuid, mask, null, route) }
+                    }
+                }
                 return@Column
             }
             if (block != null || state.phase == SharePhase.UNVERIFIED) return@Column
@@ -315,8 +346,13 @@ internal fun ShareSection(
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         when (choice) {
                             ShareWay.LINK ->
-                                LiveLinkForm(state.working, requiresPassword, onProtected = { requiresPassword = it }) { password ->
-                                    scope.launch { result = sharing.shareLink(state.uuid, password) }
+                                LiveLinkForm(
+                                    state.working,
+                                    requiresPassword,
+                                    plannedRoute(sharing),
+                                    onProtected = { requiresPassword = it },
+                                ) { mask, password, route ->
+                                    scope.launch { result = sharing.shareLink(state.uuid, mask, password, route) }
                                 }
                             ShareWay.FRIENDS ->
                                 FriendAudience(state, friends, sharing, scope, onResult = { result = it })
@@ -409,10 +445,13 @@ private fun Standing(
     friends: List<Friendship>?,
 ) {
     Text(
-        stringResource(sharingWords(state.phase)),
+        stringResource(sharingWords(state.phase, state.waits)),
         fontWeight = FontWeight.Bold,
         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
     )
+    // Who follows the link is told the same. After a Stop with no network it is what the person has to know.
+    if (state.waits && state.phase == SharePhase.UNVERIFIED) Text(stringResource(R.string.friends_public_waiting))
+    if (state.waits && state.phase == SharePhase.STOPPING) Text(stringResource(R.string.friends_public_stopping))
     if (friends != null) {
         state.audience.forEach { person ->
             val friend = friends.firstOrNull { it.id == person.id }
@@ -435,6 +474,7 @@ internal fun Choice(
     label: String,
     tag: String,
     checked: Boolean,
+    enabled: Boolean = true,
     onChange: (Boolean) -> Unit,
 ) {
     Row(
@@ -443,10 +483,10 @@ internal fun Choice(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 48.dp)
-                .toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange)
+                .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = onChange)
                 .testTag(tag),
     ) {
-        Checkbox(checked = checked, onCheckedChange = null)
-        Text(label, modifier = Modifier.padding(start = 12.dp))
+        Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
+        Text(label, modifier = Modifier.padding(start = 12.dp).alpha(if (enabled) 1f else 0.5f))
     }
 }

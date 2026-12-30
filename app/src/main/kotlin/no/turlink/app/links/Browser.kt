@@ -27,11 +27,18 @@ internal fun openInBrowser(
 
 /** System settings and external links can be unavailable or restricted on managed devices. */
 internal fun Context.openIfAvailable(intent: Intent) {
+    opened(intent)
+}
+
+/** [openIfAvailable] for a screen that says so when nothing was opened. */
+internal fun Context.opened(intent: Intent): Boolean =
     try {
         startActivity(intent)
+        true
     } catch (_: ActivityNotFoundException) {
         // No application handles the intent on this device.
+        false
     } catch (_: SecurityException) {
         // Device policy can block an otherwise resolvable activity.
+        false
     }
-}
