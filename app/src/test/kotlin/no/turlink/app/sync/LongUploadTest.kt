@@ -271,6 +271,20 @@ class LongUploadTest {
             assertEquals("each batch once", 20, rig.server.callsOf("points").count { it.uuid == "old" })
         }
 
+    /** The few points of the shared walk get through on any signal. They say nothing of how many it carries. */
+    @Test
+    fun `an older walk gets through a weak signal beside a walk that is shared`() =
+        rig { rig ->
+            rig.shared()
+            rig.older("old", 600)
+            rig.server.carries = 130
+            rig.slow = 1_000
+            rig.serve()
+            pass(1_800)
+            assertTrue(rig.sent("old"))
+            assertTrue(rig.seenByFriends())
+        }
+
     /** A request that takes longer than the next position: a round that sent whatever had come meanwhile would never end. */
     @Test
     fun `a walk stays shared on a connection where new points come faster than they are sent`() =
