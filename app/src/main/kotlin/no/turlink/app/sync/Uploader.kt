@@ -180,8 +180,8 @@ class Uploader(
 
     /**
      * How many points the next new batch has (R11): fewer after one that got no answer, which a weak signal may never carry whole, and
-     * more again with each that is taken. Null until this process has sent one: what a batch in doubt says is then all there is
-     * to go by.
+     * more again with each full one that is taken: the few points of a walk under way get through on any signal. Null until this
+     * process has learnt anything from one: what a batch in doubt says is then all there is to go by.
      */
     private var batchSize: Int? = null
 
@@ -820,7 +820,7 @@ class Uploader(
             batchSize =
                 when (reply.status) {
                     0 -> halfOf(entries.size)
-                    200 -> minOf(BATCH_SIZE, nextBatch(0) * 2)
+                    200 -> if (entries.size < nextBatch(0)) batchSize else minOf(BATCH_SIZE, nextBatch(0) * 2)
                     else -> nextBatch(0)
                 }
             if (reply.status == 200) {
