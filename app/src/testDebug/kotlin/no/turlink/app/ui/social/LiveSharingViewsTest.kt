@@ -16,7 +16,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -27,6 +29,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import no.turlink.app.BuildConfig
+import no.turlink.app.follow.FollowState
 import no.turlink.app.network.ApiEndpoint
 import no.turlink.app.recording.LiveEnd
 import no.turlink.app.social.Direction
@@ -38,6 +41,7 @@ import no.turlink.app.sync.SharePhase
 import no.turlink.app.sync.ShareResult
 import no.turlink.app.sync.SharedWith
 import no.turlink.app.sync.SharingState
+import no.turlink.app.trips.LonLatPoint
 import no.turlink.app.ui.theme.TurLinkForestTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -67,6 +71,8 @@ class LiveSharingViewsTest {
     private var friends by mutableStateOf<List<Friendship>?>(listOf(friend(1), friend(2)))
     private val state = MutableStateFlow(SharingState(uuid = "w1", running = true))
 
+    private val followed = MutableStateFlow<FollowState?>(null)
+
     private val sharing =
         OwnSharing(
             state = state,
@@ -79,12 +85,13 @@ class LiveSharingViewsTest {
                 pressed += "online $walk ${ids.sorted()}"
                 answer
             },
-            shareLink = { walk, password ->
-                pressed += "link $walk protected=${password != null}"
+            shareLink = { walk, mask, password, route ->
+                pressed += "link $walk $mask protected=${password != null} route=${route?.id}"
                 answer
             },
             stop = { pressed += "stop" },
             dismiss = { pressed += "dismiss" },
+            following = followed,
         )
 
     private fun section(): StateRestorationTester {
@@ -151,12 +158,18 @@ class LiveSharingViewsTest {
         friends = null
         section()
         press("live-way-link")
-        compose.onNodeWithText("Alle med lenken kan følge deg", substring = true).assertExists()
+        compose.onNodeWithText("Alle med lenken kan følge og dele videre", substring = true).assertExists()
         compose.onNodeWithTag("live-public-password").assertDoesNotExist()
         compose.onNodeWithTag("live-confirm").assertDoesNotExist()
+        // Nothing is chosen for the person, and a name alone shows nothing of the walk.
+        compose.onNodeWithTag("live-public-confirm").assertIsNotEnabled()
+        press("live-public-name")
+        compose.onNodeWithTag("live-public-confirm").assertIsNotEnabled()
+        press("live-public-path")
+        compose.onNodeWithTag("live-public-shown").assertTextEquals("Gått spor · Visningsnavn")
         assertTrue(pressed.isEmpty())
         press("live-public-confirm")
-        assertEquals(listOf("link w1 protected=false"), pressed)
+        assertEquals(listOf("link w1 17 protected=false route=null"), pressed)
     }
 
     @Test
@@ -164,7 +177,9 @@ class LiveSharingViewsTest {
         answer = ShareResult.FAILED
         val restore = section()
         press("live-way-link")
+        press("live-public-all")
         press("live-public-protected")
+        compose.onNodeWithTag("live-public-card").assertIsOff().assertIsNotEnabled()
         val field = compose.onNodeWithTag("live-public-password")
         val create = compose.onNodeWithTag("live-public-confirm")
         field.performTextReplacement("short")
@@ -178,7 +193,7 @@ class LiveSharingViewsTest {
         press("live-public-confirm")
         compose.onNodeWithTag("live-public-protected").assertIsOn()
         create.assertIsNotEnabled()
-        assertEquals(listOf("link w1 protected=true"), pressed)
+        assertEquals(listOf("link w1 63 protected=true route=null"), pressed)
     }
 
     @Test
@@ -201,6 +216,10 @@ class LiveSharingViewsTest {
         press("live-public-copy")
         assertEquals(expected, clipboard.primaryClip?.getItemAt(0)?.text)
         assertTrue(clipboard.primaryClipDescription?.extras?.getBoolean(ClipDescription.EXTRA_IS_SENSITIVE) == true)
+        press("live-public-open")
+        assertEquals(expected, shadowOf(app).nextStartedActivity.dataString)
+        compose.onNodeWithText("Stopp delingen for å endre", substring = true).assertExists()
+        compose.onNodeWithTag("live-public-settings").assertDoesNotExist()
         press("live-stop")
         assertEquals(listOf("stop"), pressed)
         state.value = state.value.copy(phase = SharePhase.STOPPING)
@@ -232,6 +251,78 @@ class LiveSharingViewsTest {
         compose.onNodeWithTag("live-public-share").assertDoesNotExist()
         press("live-stop")
         assertEquals(listOf("stop"), pressed)
+    }
+
+    @Test
+    fun `all and none choose everything on offer, and the picture goes with the trail`() {
+        section()
+        press("live-way-link")
+        compose.onNodeWithTag("live-public-card").assertIsNotEnabled()
+        press("live-public-all")
+        compose.onNodeWithTag("live-public-card").assertIsOn()
+        compose.onNodeWithText("Sosiale medier kan lagre", substring = true).assertExists()
+        press("live-public-path")
+        press("live-public-path")
+        compose.onNodeWithTag("live-public-card").assertIsOff()
+        press("live-public-none")
+        compose.onNodeWithTag("live-public-confirm").assertIsNotEnabled()
+        press("live-public-all")
+        press("live-public-confirm")
+        assertEquals(listOf("link w1 127 protected=false route=null"), pressed)
+    }
+
+    private fun route(
+        id: String,
+        mayShow: Boolean = true,
+    ) = FollowState(id, null, listOf(listOf(LonLatPoint(1.0, 2.0), LonLatPoint(3.0, 4.0))), way = null, mayShow = mayShow)
+
+    @Test
+    fun `a planned route is offered only when it is the person's to show, and another one needs a new choice`() {
+        followed.value = route("friend", mayShow = false)
+        section()
+        press("live-way-link")
+        compose.onNodeWithTag("live-public-route").assertDoesNotExist()
+        followed.value = route("r1")
+        press("live-public-path")
+        press("live-public-route")
+        compose.onNodeWithText("Ruten kan røpe", substring = true).assertExists()
+        followed.value = route("r2")
+        compose.onNodeWithTag("live-public-route").assertIsOff()
+        press("live-public-route")
+        press("live-public-confirm")
+        assertEquals(listOf("link w1 1 protected=false route=r2"), pressed)
+    }
+
+    @Test
+    fun `an open link is changed from what it shows now`() {
+        answer = ShareResult.UNCHANGED
+        state.value =
+            state.value.copy(phase = SharePhase.SHARING, publicLink = true, linkMask = 3, linkRoute = true, link = LiveLink("x".repeat(22)))
+        section()
+        compose.onNodeWithTag("live-public-now").assertTextEquals("Gått spor · Siste posisjon · Vis planlagt rute")
+        // An unknown count is no zero, and keeps its line so that nothing under it moves when the count comes.
+        compose.onNodeWithText("Ser på nå: –").assertExists()
+        press("live-public-settings")
+        compose.onNodeWithTag("live-public-path").assertIsOn()
+        compose.onNodeWithText("Den delte ruten fjernes", substring = true).assertExists()
+        press("live-public-position")
+        press("live-public-save")
+        assertEquals(listOf("link w1 1 protected=false route=null"), pressed)
+        compose.onNodeWithText("Lenken ble ikke endret", substring = true).assertExists()
+        // The change that did get through elsewhere is what the choices start from.
+        state.value = state.value.copy(linkMask = 5, linkRoute = false, viewers = 2)
+        compose.onNodeWithTag("live-public-now").assertTextEquals("Gått spor · Turtall")
+        compose.onNodeWithText("Ser på nå: 2").assertExists()
+    }
+
+    @Test
+    fun `a link without contact says that those who follow are told`() {
+        state.value = state.value.copy(phase = SharePhase.UNVERIFIED, publicLink = true, waits = true)
+        section()
+        compose.onNodeWithText("Mistet kontakten. Prøver igjen").assertExists()
+        compose.onNodeWithText("De som følger lenken", substring = true).assertExists()
+        state.value = state.value.copy(phase = SharePhase.STOPPING)
+        compose.onNodeWithText("opptil 30 minutter. Nye posisjoner", substring = true).assertExists()
     }
 
     @Test
@@ -403,5 +494,24 @@ class LiveSharingViewsTest {
     fun `the sign in full screen is named for what it stands for`() {
         compose.setContent { TurLinkForestTheme { LiveSharingSign(SharePhase.UNVERIFIED) } }
         compose.onNodeWithTag("map-fullscreen-live").assertContentDescriptionEquals("Turen kan fortsatt være delt")
+    }
+
+    @Test
+    fun `a lost change is told from the walk's state, so that leaving the screen hides nothing`() {
+        state.value =
+            state.value.copy(phase = SharePhase.UNVERIFIED, publicLink = true, linkMask = 7, changing = true)
+        section()
+        compose.onNodeWithText("TurLink sjekker om endringen kom med", substring = true).assertExists()
+        state.value = state.value.copy(phase = SharePhase.SHARING, linkMask = 3, changing = false, unchanged = true)
+        compose.onNodeWithText("Lenken ble ikke endret", substring = true).assertExists()
+    }
+
+    @Test
+    fun `what friends would see is not said of a link`() {
+        section()
+        compose.onNodeWithText("Du deler sporet fra starten", substring = true).assertExists()
+        press("live-way-link")
+        compose.onNodeWithText("Du deler sporet fra starten", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Stopper du uten nett", substring = true).assertExists()
     }
 }

@@ -5,6 +5,7 @@ Record Google Play dates and versions only after public availability is confirme
 
 ## Unreleased
 
+- 2026-12-30 · turlink#41, [D110](docs/decisions/guidance.md#d110) · Choose what a live link shows, change it while you share, open it in the browser and see how many are watching. The link also survives half an hour without contact, so that a tunnel or a valley does not end it for those who follow.
 - 2026-12-30 · [Sharing](docs/features/sharing.md#sharing-a-finished-trip) · A link to a trip that is too short to show no longer offers it in 3D or as GPX, where there is nothing to see.
 - 2026-12-29 · [D107](docs/decisions/guidance.md#d107) · Share a recording by link, with an optional password, or with the friends online when you confirm. The map shows when others can follow you so you can stop sharing without ending your walk.
 - 2026-12-29 · [Routes](docs/features/routes.md#marked-routes) · Find the routes that walkers publish. They stand first in the list and are drawn on the map with their own line. The button in the mail about your route opens it in the app. Every such route names the walker and the licence, and Kartverket is no longer credited for it.

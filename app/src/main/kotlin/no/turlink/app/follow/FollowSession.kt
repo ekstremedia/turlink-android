@@ -77,6 +77,8 @@ data class FollowState(
     val marked: MarkedRoute? = null,
     /** It came with a link: there is nothing on this device to look at but its line. */
     val link: Boolean = false,
+    /** The person's own trip, or a route of the catalogue: nobody else's line, so the person may show it to others. */
+    val mayShow: Boolean = false,
     /** When a followed trip began, and its offset from UTC: a trip with no name goes by its day. Not of a marked route. */
     val startedAtMs: Long = 0,
     val utcOffsetS: Int = 0,
@@ -231,6 +233,7 @@ class FollowSession private constructor(
                     marks = kept.marked?.marks(points).orEmpty(),
                     marked = kept.marked,
                     link = kept.access == LINK,
+                    mayShow = kept.marked != null || kept.access == "owner",
                     startedAtMs = kept.startedAtMs,
                     utcOffsetS = kept.utcOffsetS,
                 )

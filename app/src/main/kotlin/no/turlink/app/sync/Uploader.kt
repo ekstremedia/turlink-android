@@ -599,6 +599,9 @@ class Uploader(
             if (waiting < SEND_AT_WAITING && now - since < CADENCE_MS) return Turn.DONE
         }
         if (!walk.running && walk.endSent) return Turn.DONE
+        // Which epoch the link has is not known until its change is settled, and a batch under the wrong one would end the link.
+        val unsettled = walk.live?.takeIf { it.share?.replaces != null && !it.stop && !deps.stopped(uuid) } != null
+        if (walk.running && !walk.zonesChanged && unsettled) return Turn.DONE
         val openEmpty = prepareLive && walk.running && !walk.created
         if (walk.running && waiting <= 0 && walk.pendingDeletes.isEmpty() && !owesRevision(walk) && !openEmpty) return Turn.DONE
         lastTry[uuid] = now

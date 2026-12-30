@@ -874,7 +874,11 @@ class MapScreenModel(
             prepare = { viewModelScope.launch { graph.sharing.prepare() } },
             share = { walk, friends, all -> viewModelScope.async { graph.sharing.share(walk, friends, all) }.await() },
             shareOnline = { walk, friends -> viewModelScope.async { graph.sharing.shareOnline(walk, friends) }.await() },
-            shareLink = { walk, password -> viewModelScope.async { graph.sharing.shareLink(walk, password) }.await() },
+            shareLink = { walk, mask, password, route ->
+                viewModelScope.async { graph.sharing.shareLink(walk, mask, password, route) }.await()
+            },
+            countViewers = { graph.sharing.countViewers() },
+            following = FollowHost.state,
             stop = { viewModelScope.launch { graph.sharing.stop() } },
             dismiss = { viewModelScope.launch { graph.sharing.dismiss() } },
         )

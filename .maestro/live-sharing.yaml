@@ -14,6 +14,21 @@ appId: no.turlink.app
     timeout: 20000
 - tapOn:
     id: "live-way-link"
+# Nothing is chosen in a new link, so it cannot be made yet.
+- scrollUntilVisible:
+    element:
+      id: "live-public-confirm"
+- assertVisible:
+    id: "live-public-confirm"
+    enabled: false
+- scrollUntilVisible:
+    direction: UP
+    element:
+      id: "live-public-path"
+- tapOn:
+    id: "live-public-path"
+- tapOn:
+    id: "live-public-position"
 - scrollUntilVisible:
     element:
       id: "live-public-protected"
@@ -42,6 +57,34 @@ appId: no.turlink.app
     timeout: 20000
 - assertVisible:
     id: "live-public-copy"
+- assertVisible:
+    id: "live-public-open"
+# The same link is made to show the walk's figures too.
+- scrollUntilVisible:
+    element:
+      id: "live-public-settings"
+- tapOn:
+    id: "live-public-settings"
+- waitForAnimationToEnd
+# A row that only just shows lies under the system's gesture bar, so scroll to one further down.
+- scrollUntilVisible:
+    element:
+      id: "live-public-username"
+- tapOn:
+    id: "live-public-stats"
+- assertVisible:
+    id: "live-public-stats"
+    checked: true
+- scrollUntilVisible:
+    element:
+      id: "live-public-save"
+- tapOn:
+    id: "live-public-save"
+- extendedWaitUntil:
+    visible:
+      id: "live-public-now"
+      text: ".*Turtall.*"
+    timeout: 20000
 - assertNotVisible:
     id: "live-way-friends"
 - pressKey: back

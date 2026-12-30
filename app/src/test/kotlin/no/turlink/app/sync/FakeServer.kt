@@ -44,6 +44,10 @@ class FakeServer :
         val audience = linkedMapOf<Int, String>()
         var publicMask = 0
         var protectedLink = false
+        var route: String? = null
+        var waits = false
+        var preview: String? = null
+        var viewers: Int? = null
         val visible get() = audience.isNotEmpty() || publicMask != 0
         var grantUntilMs = 0L
         var sourceUntilMs = 0L
@@ -245,10 +249,16 @@ class FakeServer :
     /** An ONLINE choice snapshots these ids once. */
     val online = mutableSetOf<Int>()
 
+    /** False for a server from before a link could wait for the phone. */
+    var knowsWaiting = true
+    private var previews = 0
+
     /** Mutate a successful answer to test the recorder's checks. */
     var changeConfirmation: (JSONObject) -> Unit = {}
 
     fun revision(trip: Trip) = "r${trip.sharing.revision}"
+
+    private fun leaseOf(sharing: Sharing) = if (sharing.waits) 30 * 60_000L else LEASE_MS
 
     private fun leases(sharing: Sharing) = sharing.sourceUntilMs > now() && sharing.grantUntilMs > now()
 
@@ -292,7 +302,9 @@ class FakeServer :
             "active" to active(trip),
             "public_mask" to sharing.publicMask,
             "public_protected" to sharing.protectedLink,
-            "public_has_route" to false,
+            "public_has_route" to (sharing.route != null),
+            "public_waits" to sharing.waits.takeIf { knowsWaiting },
+            "public_preview" to sharing.preview,
             "audience" to JSONArray(sharing.audience.map { json("id" to it.key, "state" to it.value) }),
             "server_ms" to now(),
             "grant_until_ms" to sharing.grantUntilMs.takeIf { sharing.visible },
@@ -311,7 +323,7 @@ class FakeServer :
         intercept("liveState", token, uuid)?.let { return it }
         val trip = trips[uuid] ?: return missing()
         if (trip.endedAtMs != null) return conflict()
-        return answer("liveState", Reply(200, state(trip)))
+        return answer("liveState", Reply(200, state(trip).put("public_viewers", trip.sharing.viewers)))
     }
 
     private fun proves(
@@ -348,15 +360,26 @@ class FakeServer :
         val trip = trips[uuid] ?: return missing()
         if (!proves(trip, proof)) return conflict()
         val sharing = trip.sharing
+        val link = choice as? LiveChoice.Link
+        // `live_walk.rs`, `public`: what the mask may be, and that a password link is never changed or made of another.
+        if (link != null && !LiveLinkParts.valid(link.mask, link.password != null)) return Reply(422)
+        if (link != null && (sharing.protectedLink || (link.password != null && sharing.publicMask != 0))) return conflict()
+        val changed = link != null && sharing.publicMask != 0
+        if (changed && !active(trip)) return conflict()
         sharing.epoch++
         sharing.consentEpoch = sharing.epoch
+        sharing.pulse = 0
         sharing.version++
         sharing.audience.clear()
-        sharing.publicMask = if (choice is LiveChoice.Link) LIVE_LINK_MASK else 0
-        sharing.protectedLink = choice is LiveChoice.Link && choice.password != null
+        sharing.publicMask = link?.mask ?: 0
+        sharing.protectedLink = link?.password != null
+        sharing.route = link?.route
+        sharing.waits = link != null && knowsWaiting
+        sharing.preview =
+            if (link != null && link.mask and LiveLinkParts.PICTURE != 0) (++previews).toString().padStart(24, 'p') else null
         friends.forEach { sharing.audience[it] = if (it in notAccepted) "pending" else "accepted" }
-        sharing.grantUntilMs = now() + LiveSharing.EIGHT_HOURS_MS
-        sharing.sourceUntilMs = now() + LEASE_MS
+        if (!changed) sharing.grantUntilMs = now() + LiveSharing.EIGHT_HOURS_MS
+        sharing.sourceUntilMs = now() + leaseOf(sharing)
         sharing.verifiedNext = trip.nextSeq
         val reply = state(trip)
         if (choice is LiveChoice.Link) reply.put("public_short_code", "a".repeat(20) + "_-")
@@ -375,7 +398,7 @@ class FakeServer :
         if (proof.publicMask != trip.sharing.publicMask) return conflict()
         if (!proves(trip, proof) || !active(trip) || pulse != trip.sharing.pulse) return conflict()
         trip.sharing.pulse++
-        trip.sharing.sourceUntilMs = now() + LEASE_MS
+        trip.sharing.sourceUntilMs = now() + leaseOf(trip.sharing)
         return answer("liveRenew", Reply(200, state(trip)))
     }
 
@@ -394,6 +417,9 @@ class FakeServer :
         sharing.audience.clear()
         sharing.publicMask = 0
         sharing.protectedLink = false
+        sharing.route = null
+        sharing.waits = false
+        sharing.preview = null
         return answer("liveStop", Reply(204))
     }
 

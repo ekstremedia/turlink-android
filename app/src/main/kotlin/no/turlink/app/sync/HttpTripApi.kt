@@ -79,7 +79,9 @@ class HttpTripApi(
                 return call("PUT", path, token, body)
             }
             is LiveChoice.Link -> {
-                body.put("public_mask", LIVE_LINK_MASK)
+                // An older server does not know the wish, and lets the link lapse within the minute.
+                body.put("public_mask", choice.mask).put("wait_for_contact", true)
+                choice.route?.let { body.put("public_route", it) }
                 val password = choice.password ?: return call("PUT", "$path/public", token, body)
                 // An older server must refuse a protected link, never ignore the extra field.
                 return call("PUT", "$path/public/protected", token, body.put("password", password))

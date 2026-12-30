@@ -313,7 +313,7 @@ class HttpTripApiTest {
             answer(200, "{}")
             listOf(null, "synthetic password").forEach { password ->
                 server.requests.clear()
-                api.liveConfirm("tok-1", uuid, proof, LiveChoice.Link(password), "0-11", "c-4")
+                api.liveConfirm("tok-1", uuid, proof, LiveChoice.Link(21, password), "0-11", "c-4")
                 val suffix = if (password == null) "" else "/protected"
                 assertEquals("PUT", sent().method)
                 assertEquals("/api/trips/$uuid/live/public$suffix", sent().path)
@@ -321,12 +321,18 @@ class HttpTripApiTest {
                 assertEquals("Bearer tok-1", sent().headers["authorization"])
                 val link = JSONObject(sent().body)
                 assertProof(link)
-                assertEquals(3, link.getInt("public_mask"))
+                assertEquals(21, link.getInt("public_mask"))
+                assertTrue(link.getBoolean("wait_for_contact"))
                 assertEquals("0-11", link.getString("eligible"))
                 assertEquals("c-4", link.getString("confirmation"))
                 assertEquals(password, link.opt("password"))
                 assertFalse(link.has("public_route") || link.has("friends"))
             }
+
+            server.requests.clear()
+            api.liveConfirm("tok-1", uuid, proof, LiveChoice.Link(1, null, "[[[1.0,2.0],[3.0,4.0]]]"), "0-11", "c-5")
+            // A string that holds JSON, as the contract wants it.
+            assertEquals("[[[1.0,2.0],[3.0,4.0]]]", JSONObject(sent().body).get("public_route"))
 
             server.requests.clear()
             val linkProof = ShareProof("s".repeat(43), "gen-1", "r4", 12, 3, "v2", publicMask = 3)
@@ -347,7 +353,7 @@ class HttpTripApiTest {
                 LiveBatch(secret, "r1", 1),
                 proof,
                 LiveState(secret = secret),
-                LiveChoice.Link(secret),
+                LiveChoice.Link(3, secret, secret),
                 Reply(200, JSONObject().put("public_short_code", secret)),
             ).joinToString()
         assertFalse(told, told.contains(secret))

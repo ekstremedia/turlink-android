@@ -2450,7 +2450,9 @@ internal fun Dialogs(
         PausedReminderDialog(onContinue = model::reminderContinue, onFinish = model::reminderFinish, onDismiss = model::reminderDismiss)
     }
     if (ui.leaveAsk) {
+        val sharing by model.sharing.collectAsState()
         LeaveDialog(
+            linkWaits = sharing.waits,
             onStay = { model.setLeaveAsk(false) },
             onGo = {
                 model.setLeaveAsk(false)

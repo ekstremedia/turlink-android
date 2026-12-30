@@ -308,6 +308,12 @@ object BoxPrivacy {
         place: LonLatPoint,
     ): Boolean = zones.any { reaches(it, Box(place.lon, place.lat, place.lon, place.lat)) }
 
+    /** Whether any of [zones] reaches into [box], margin and all. */
+    fun reached(
+        zones: List<Zone>,
+        box: Box,
+    ): Boolean = zones.any { reaches(it, box) }
+
     /** Whether the cut circle of [zone], with a safety margin, reaches into [box]. */
     private fun reaches(
         zone: Zone,
