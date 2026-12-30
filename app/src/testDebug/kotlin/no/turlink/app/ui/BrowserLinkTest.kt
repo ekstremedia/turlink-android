@@ -18,7 +18,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * The app claims some of the site's addresses (`/map`, `/t/{code}`), so what it opens in the browser must not come back to it
+ * The app claims some of the site's addresses (`/kart`, `/map`, `/t/{code}`), so what it opens in the browser must not come back to it
  * (decision 4). Checked against this app's own manifest.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -37,9 +37,10 @@ class BrowserLinkTest {
             claimants(Intent(Intent.ACTION_VIEW, Uri.parse(address)).addCategory(Intent.CATEGORY_BROWSABLE)).contains(app.packageName)
 
         listOf("", "/nn", "/en", "/es").forEach { language ->
+            assertTrue(language, claims("https://turlink.no$language/kart#12/61.5/8.8"))
             assertTrue(language, claims("https://turlink.no$language/map#12/61.5/8.8"))
             assertTrue(language, claims("https://turlink.no$language/t/ExampleCode0000000000x"))
-            listOf("/gpx#draw", "", "/map/x", "/maps", "/profile/edit").forEach {
+            listOf("/gpx#draw", "/rediger-kart", "", "/map/x", "/maps", "/kart/radar", "/profile/edit").forEach {
                 assertTrue("$language$it", !claims("https://turlink.no$language$it"))
             }
         }

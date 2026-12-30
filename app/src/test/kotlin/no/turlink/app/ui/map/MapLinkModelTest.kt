@@ -1485,7 +1485,7 @@ class MapLinkModelTest {
         assertNull("no map yet", model.viewLink(null))
         camera()
         // The app's contour lines are off at first, and a link says so: the format's default shows them.
-        assertEquals("http://10.0.2.2:8140/map#12/61.62/8.28/30&-contours", model.viewLink(null)?.replace("https://turlink.no", BASE))
+        assertEquals("http://10.0.2.2:8140/kart#12/61.62/8.28/30&-contours", model.viewLink(null)?.replace("https://turlink.no", BASE))
 
         settings.update { it.copy(layer = MapLayer.SATELLITE, paths = true, contours = true, peaks = false) }
         idle()
