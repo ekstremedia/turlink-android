@@ -2021,4 +2021,58 @@ class LiveSharingTest {
             beat(150)
             assertEquals(LiveEnd.LAPSED, state.ended)
         }
+
+    @Test
+    fun `a Stop without a network is told for as long as the link can show, also when a restart follows at once`() =
+        rig {
+            linked()
+            offline()
+            sharing.stop()
+            start()
+            beat(5 * 60)
+            assertEquals(SharePhase.STOPPING, state.phase)
+            assertTrue(state.waits)
+            assertTrue(state.awake)
+            beat(30 * 60)
+            assertEquals(SharePhase.OFF, state.phase)
+        }
+
+    @Test
+    fun `a new link without an answer may wait on the server, so its Stop is told as long`() =
+        rig {
+            record()
+            server.loseReply("liveConfirm")
+            server.onCall = {
+                if (it.op == "liveConfirm") listOf("liveState", "liveStop").forEach { op -> server.fail(op, Reply(0), times = 5_000) }
+            }
+            sharing.shareLink("w1", MASK, null)
+            server.onCall = {}
+            assertTrue(trip.sharing.visible)
+            start()
+            beat(5 * 60)
+            assertEquals(SharePhase.STOPPING, state.phase)
+            assertTrue(state.waits)
+        }
+
+    @Test
+    fun `while a change is unsettled everything that may be seen is told, and a lost one is told as lost`() =
+        rig {
+            val line = listOf(listOf(LonLatPoint(10.0, 61.0), LonLatPoint(10.1, 61.0)))
+            record()
+            assertEquals(ShareResult.SHARED, sharing.shareLink("w1", MASK, null, PlannedRoute("a", line)))
+            server.fail("liveConfirm", Reply(0))
+            server.onCall = { if (it.op == "liveConfirm") server.fail("liveState", Reply(0), times = 3) }
+            assertEquals(ShareResult.UNSETTLED, sharing.shareLink("w1", 4, null, PlannedRoute("b", line)))
+            server.onCall = {}
+            assertEquals(MASK or 4, state.linkMask)
+            assertTrue(state.linkRoute)
+            assertNull(state.linkRouteId)
+            beat(30)
+            assertEquals(MASK, state.linkMask)
+            assertEquals("a", state.linkRouteId)
+            assertTrue(state.unchanged)
+            assertEquals(ShareResult.SHARED, sharing.shareLink("w1", 4, null, PlannedRoute("b", line)))
+            assertEquals("b", state.linkRouteId)
+            assertFalse(state.unchanged)
+        }
 }

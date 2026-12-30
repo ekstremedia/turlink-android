@@ -489,6 +489,7 @@
     <string name="map_state_drawn">Tegnet</string>
     <string name="map_leave_title">Forlate kartet?</string>
     <string name="map_leave_logout_body">Når du logger ut, avsluttes opptaket. Turen beholdes og sendes til kontoen din.</string>
+    <string name="map_leave_logout_link">Uten nett kan det lenken til direktedelingen viser, være synlig i opptil 30 minutter etterpå.</string>
     <string name="map_leave_stay">Bli</string>
     <string name="map_leave_logout_go">Logg ut</string>
     <string name="map_pause_pause">Pause</string>
@@ -791,7 +792,7 @@
     <string name="friends_live_online_info">Du deler med venner som har hatt kartet åpent de siste 30 sekundene. De beholder tilgangen selv om de lukker kartet. Nye seere legges ikke til.</string>
     <string name="friends_live_none_online">Ingen venner er på nett nå. Delingen er uendret.</string>
     <string name="friends_live_switch">Stopp delingen før du bytter mellom venner og lenke.</string>
-    <string name="friends_public_info">Velg ett eller flere av feltene spor, siste posisjon, turtall eller grafer. Alle med lenken kan følge og dele videre i opptil åtte timer, til du stopper eller avslutter turen. Skjulte soner utelates. Sporet vises fra start og kan røpe hvor du er selv uten posisjonsmerket. Mister telefonen kontakten, får de som følger beskjed, og lenken venter i 30 minutter.</string>
+    <string name="friends_public_info">Velg ett eller flere av feltene spor, siste posisjon, turtall eller grafer. Alle med lenken kan følge og dele videre i opptil åtte timer, til du stopper eller avslutter turen. Skjulte soner utelates. Sporet vises fra start og kan røpe hvor du er selv uten posisjonsmerket. Mister telefonen kontakten, får de som følger beskjed, og lenken venter i 30 minutter. Stopper du uten nett, kan det siste lenken viste være synlig like lenge.</string>
     <string name="friends_public_protected">Krev passord</string>
     <string name="friends_public_password">Passord for lenken</string>
     <string name="friends_public_password_help">Bruk minst 8 tegn og maks 72 byte, uten mellomrom først eller sist. Send passordet separat.</string>
@@ -817,7 +818,7 @@
     <string name="friends_public_settings">Endre lenken</string>
     <string name="friends_public_save">Oppdater lenken</string>
     <string name="friends_public_open">Se som besøkende</string>
-    <string name="friends_public_viewers">Ser på nå: %1$d</string>
+    <string name="friends_public_viewers">Ser på nå: %1$s</string>
     <string name="friends_public_recover">Lenken virker fortsatt. Trykk på «Oppdater lenken» for å se adressen igjen.</string>
     <string name="friends_public_locked">Stopp delingen for å endre en lenke med passord.</string>
     <string name="friends_public_unchanged">Lenken ble ikke endret. Prøv igjen.</string>

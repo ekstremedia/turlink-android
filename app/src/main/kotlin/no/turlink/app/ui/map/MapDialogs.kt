@@ -386,6 +386,8 @@ internal fun LinkWalkDialog(
 /** Log out while a walk exists (`map-leave`, R34): the walk is kept whatever is answered; Stay closes the question. */
 @Composable
 internal fun LeaveDialog(
+    /** A live link stands that outlives a lost connection: without a network its Stop goes nowhere, and nobody is left to send it. */
+    linkWaits: Boolean,
     onStay: () -> Unit,
     onGo: () -> Unit,
 ) {
@@ -399,6 +401,7 @@ internal fun LeaveDialog(
         },
     ) {
         Text(stringResource(R.string.map_leave_logout_body))
+        if (linkWaits) Text(stringResource(R.string.map_leave_logout_link))
     }
 }
 

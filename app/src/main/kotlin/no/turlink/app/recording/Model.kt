@@ -263,7 +263,10 @@ data class LiveShare(
     val waits: Boolean = false,
     /** What stood before a change of a link that is not answered yet ([pending]): one of the two is what the server holds. */
     val replaces: LiveShare? = null,
-)
+) {
+    /** The server may keep this for a while without contact. A link that is not answered yet counts: its answer would have said. */
+    val mayWait: Boolean get() = link != null && (waits || pending)
+}
 
 /** Why a live sharing stopped without the person asking for it (D72). */
 enum class LiveEnd {

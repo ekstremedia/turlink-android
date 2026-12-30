@@ -23,7 +23,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -281,8 +280,13 @@ internal fun ShareSection(
     var requiresPassword by rememberSaveable(state.uuid) { mutableStateOf(false) }
     var result by remember(state.uuid) { mutableStateOf<ShareResult?>(null) }
     val active = state.phase != SharePhase.OFF
-    // An answer that was lost is settled by itself: what the link then shows is on the screen, and the words are over.
-    LaunchedEffect(state.changing) { if (!state.changing && result == ShareResult.UNSETTLED) result = null }
+    // A lost answer is settled by itself, also while the person is elsewhere: the walk's state says how it stands and how it ended.
+    val told =
+        when {
+            state.changing && !state.working -> ShareResult.UNSETTLED
+            result == null || result == ShareResult.UNSETTLED -> ShareResult.UNCHANGED.takeIf { state.unchanged }
+            else -> result
+        }
 
     Surface(
         color = MaterialTheme.colorScheme.background,
@@ -302,10 +306,13 @@ internal fun ShareSection(
             if (active || state.working) StopButton(sharing.stop, Modifier.fillMaxWidth().testTag("live-stop"))
             if (active) Standing(state, friends)
             if (state.running && !active) {
-                Text(stringResource(R.string.friends_live_consent), style = MaterialTheme.typography.bodyMedium)
+                // A link shows what is chosen for it, and says so itself.
+                if (way == ShareWay.FRIENDS) {
+                    Text(stringResource(R.string.friends_live_consent), style = MaterialTheme.typography.bodyMedium)
+                }
                 Text(stringResource(R.string.friends_live_hide_ends), style = MaterialTheme.typography.bodyMedium)
             }
-            result?.let(::resultWords)?.let {
+            told?.let(::resultWords)?.let {
                 Text(
                     stringResource(it),
                     color = MaterialTheme.colorScheme.error,

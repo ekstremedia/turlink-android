@@ -159,7 +159,7 @@ data class SharingState(
     val publicLink: Boolean = false,
     /** A viewer needs the password as well as the link. */
     val protectedLink: Boolean = false,
-    /** What the link shows, as [LiveLinkParts]. */
+    /** What the link shows, as [LiveLinkParts]. While [changing] it is all that may be seen: the parts of before and of the change. */
     val linkMask: Int = 0,
     /** The link shows a planned route. */
     val linkRoute: Boolean = false,
@@ -167,6 +167,8 @@ data class SharingState(
     val linkRouteId: String? = null,
     /** A change of the link has no answer yet. */
     val changing: Boolean = false,
+    /** The last change was lost, and the link shows what it did before. */
+    val unchanged: Boolean = false,
     /** The link outlives a lost connection for a while, and who follows is told. */
     val waits: Boolean = false,
     /** How many pages have the link open. Null when that is not known, which is not none. */
@@ -224,7 +226,8 @@ class SharingDeps(
  *    whose zones have changed ([Walk.zonesChanged]) is never confirmed or renewed;
  *  - a Stop is written on the walk first, which takes `live_epoch` off the next batch, and is then repeated until the server's
  *    `204`, also from the background rounds;
- *  - a lost reply to a choice is never guessed at: the sharing is stopped.
+ *  - a lost reply to a choice is never guessed at: the sharing is stopped. After a change of a link the server is asked what stands,
+ *    and until it says, no point goes up.
  *
  * [state] says what the person is told, and errs towards "may be seen": only an answer of the server that still covers the moment
  * says [SharePhase.SHARING], and [SharePhase.OFF] waits for the `204` or for the lease to have run out by a whole lease's margin.
@@ -255,6 +258,12 @@ class LiveSharing(
 
         /** The planned route this process put in the link, and how many follow it as last told, with when. */
         var routeId: String? = null
+
+        /** The same of the choice last sent, which becomes [routeId] when the server is known to hold it. */
+        var nextRouteId: String? = null
+
+        /** The last change did not get through: the link shows what it showed. */
+        var unchanged = false
         var viewers: Pair<Int, Long>? = null
 
         /** How long the walk's queue was, and when it was first that long (monotonic), for the points not yet sent. */
@@ -306,7 +315,7 @@ class LiveSharing(
     private fun seen(walk: Walk): Seen =
         synchronized(seen) {
             seen.getOrPut(walk.uuid) {
-                Seen(deps.elapsed() + LEASE_MS + if (walk.live?.share?.waits == true) WAIT_MS else LEASE_MS)
+                Seen(deps.elapsed() + LEASE_MS + if (walk.live?.share?.mayWait == true) WAIT_MS else LEASE_MS)
             }
         }
 
@@ -340,12 +349,24 @@ class LiveSharing(
 
     private suspend fun walksOf(owner: Owner): List<Walk> = deps.walks.walks(owner).map { asHeld(it) }
 
-    private suspend fun walk(uuid: String): Walk? = deps.walks.walk(uuid)?.let(::asHeld)
+    private suspend fun walk(uuid: String): Walk? =
+        deps.walks
+            .walk(uuid)
+            ?.let(::asHeld)
+            ?.also(::countLease)
+
+    /**
+     * Whatever acts on a shared walk first after a restart, a Stop too, its lease is counted by what the walk's record says. Not when
+     * the walks are only read to be told of: with nobody signed in, a lease this process does not know stays unknown.
+     */
+    private fun countLease(walk: Walk) {
+        if (walk.live?.share != null) seen(walk)
+    }
 
     /** The walks of [owner], or none when they cannot be read: a Stop held in memory is sent without them. */
     private suspend fun readableWalksOf(owner: Owner): List<Walk> =
         try {
-            walksOf(owner)
+            walksOf(owner).onEach(::countLease)
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
@@ -522,11 +543,12 @@ class LiveSharing(
             untilMs = share?.untilMs?.takeIf { phase != SharePhase.OFF },
             publicLink = phase != SharePhase.OFF && share?.link != null,
             protectedLink = phase != SharePhase.OFF && share?.link == LiveLinkAccess.PASSWORD,
-            linkMask = share?.mask?.takeIf { phase != SharePhase.OFF } ?: 0,
-            linkRoute = phase != SharePhase.OFF && share?.route == true,
-            linkRouteId = times?.routeId?.takeIf { share?.route == true },
+            linkMask = share?.takeIf { phase != SharePhase.OFF }?.let { it.mask or (it.replaces?.mask ?: 0) } ?: 0,
+            linkRoute = phase != SharePhase.OFF && (share?.route == true || share?.replaces?.route == true),
+            linkRouteId = times?.routeId?.takeIf { share?.route == true && share.replaces == null },
             changing = phase != SharePhase.OFF && share?.replaces != null,
-            waits = phase != SharePhase.OFF && share?.waits == true,
+            unchanged = phase != SharePhase.OFF && share?.link != null && times?.unchanged == true,
+            waits = phase != SharePhase.OFF && share?.mayWait == true,
             viewers = times?.viewers?.takeIf { (_, at) -> phase == SharePhase.SHARING && deps.elapsed() - at < VIEWERS_MS }?.first,
             link = times?.link?.takeIf { share?.link != null && phase == SharePhase.SHARING },
             ended = live?.ended,
@@ -1064,12 +1086,7 @@ class LiveSharing(
                 if (zones == null || !Zones.usable(zones)) return ShareResult.UNAVAILABLE
                 withContext(deps.io) { it.encoded(zones) } ?: return ShareResult.ROUTE
             }
-        val result = choose(uuid, LiveChoice.Link(mask, password, line))
-        if (result == ShareResult.SHARED || result == ShareResult.UNSETTLED) {
-            seen(uuid).routeId = route?.id
-            refresh()
-        }
-        return result
+        return choose(uuid, LiveChoice.Link(mask, password, line), route?.id)
     }
 
     /** How many have the link open, asked while the person looks at it. A renewal does not say. */
@@ -1087,11 +1104,12 @@ class LiveSharing(
     private suspend fun choose(
         uuid: String,
         choice: LiveChoice,
+        routeId: String? = null,
     ): ShareResult {
         val asked = stops
         mutable.update { it.copy(working = true) }
         return try {
-            uploader.exclusive { confirm(uuid, choice, asked) }
+            uploader.exclusive { confirm(uuid, choice, asked, routeId) }
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
@@ -1106,11 +1124,13 @@ class LiveSharing(
         uuid: String,
         choice: LiveChoice,
         asked: Int,
+        routeId: String?,
     ): ShareResult {
         if (choice is LiveChoice.Friends && choice.ids.isEmpty()) return ShareResult.UNAVAILABLE
         val login = login() ?: return ShareResult.UNAVAILABLE
         // The walk the person was shown, and no other: it may have ended while this waited for the upload.
         var walk = walksOf(login.owner).firstOrNull { it.running && it.uuid == uuid } ?: return ShareResult.UNAVAILABLE
+        countLease(walk)
         // A new choice waits until a Stop is through, and written down.
         if (holdsStop(uuid) || walk.live?.stop == true) {
             // A press: the Stop is tried now, however often it was refused. A wait the server asked for still stands.
@@ -1190,6 +1210,8 @@ class LiveSharing(
         val times = seen(uuid)
         val lapsed = times.lapsesAt
         times.lapsesAt = maxOf(lapsed, deps.elapsed() + LEASE_MS + if (choice is LiveChoice.Link) WAIT_MS else LEASE_MS)
+        times.nextRouteId = routeId
+        times.unchanged = false
         atOnce(uuid)
         refresh()
 
@@ -1210,7 +1232,10 @@ class LiveSharing(
             return ShareResult.UNAVAILABLE
         }
         return when {
-            reply.status == 200 -> confirmed(uuid, login, state, attempt, reply, online, sentAt, asked)
+            reply.status == 200 ->
+                confirmed(uuid, login, state, attempt, reply, online, sentAt, asked).also {
+                    if (it == ShareResult.SHARED) seen(uuid).routeId = routeId
+                }
             // Refused: the server changed nothing, and what stood before stands.
             reply.status in 400..499 -> {
                 // A write that fails leaves the attempt pending, and a pending choice is stopped at the next beat.
@@ -1269,6 +1294,8 @@ class LiveSharing(
         val times = seen(uuid)
         // The code is the same after a change. Only the address of the picture is new.
         times.link = times.link?.let { LiveLink(it.code, state.preview) }
+        times.unchanged = stands === before
+        if (!times.unchanged) times.routeId = times.nextRouteId
         return if (stands === before) ShareResult.UNCHANGED else ShareResult.SHARED
     }
 

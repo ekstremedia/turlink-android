@@ -65,11 +65,16 @@ appId: no.turlink.app
       id: "live-public-settings"
 - tapOn:
     id: "live-public-settings"
+- waitForAnimationToEnd
+# A row that only just shows lies under the system's gesture bar, so scroll to one further down.
 - scrollUntilVisible:
     element:
-      id: "live-public-stats"
+      id: "live-public-username"
 - tapOn:
     id: "live-public-stats"
+- assertVisible:
+    id: "live-public-stats"
+    checked: true
 - scrollUntilVisible:
     element:
       id: "live-public-save"

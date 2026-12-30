@@ -300,6 +300,8 @@ class LiveSharingViewsTest {
             state.value.copy(phase = SharePhase.SHARING, publicLink = true, linkMask = 3, linkRoute = true, link = LiveLink("x".repeat(22)))
         section()
         compose.onNodeWithTag("live-public-now").assertTextEquals("Gått spor · Siste posisjon · Vis planlagt rute")
+        // An unknown count is no zero, and keeps its line so that nothing under it moves when the count comes.
+        compose.onNodeWithText("Ser på nå: –").assertExists()
         press("live-public-settings")
         compose.onNodeWithTag("live-public-path").assertIsOn()
         compose.onNodeWithText("Den delte ruten fjernes", substring = true).assertExists()
@@ -492,5 +494,24 @@ class LiveSharingViewsTest {
     fun `the sign in full screen is named for what it stands for`() {
         compose.setContent { TurLinkForestTheme { LiveSharingSign(SharePhase.UNVERIFIED) } }
         compose.onNodeWithTag("map-fullscreen-live").assertContentDescriptionEquals("Turen kan fortsatt være delt")
+    }
+
+    @Test
+    fun `a lost change is told from the walk's state, so that leaving the screen hides nothing`() {
+        state.value =
+            state.value.copy(phase = SharePhase.UNVERIFIED, publicLink = true, linkMask = 7, changing = true)
+        section()
+        compose.onNodeWithText("TurLink sjekker om endringen kom med", substring = true).assertExists()
+        state.value = state.value.copy(phase = SharePhase.SHARING, linkMask = 3, changing = false, unchanged = true)
+        compose.onNodeWithText("Lenken ble ikke endret", substring = true).assertExists()
+    }
+
+    @Test
+    fun `what friends would see is not said of a link`() {
+        section()
+        compose.onNodeWithText("Du deler sporet fra starten", substring = true).assertExists()
+        press("live-way-link")
+        compose.onNodeWithText("Du deler sporet fra starten", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Stopper du uten nett", substring = true).assertExists()
     }
 }

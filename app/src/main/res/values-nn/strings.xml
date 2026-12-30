@@ -475,6 +475,7 @@
     <string name="map_state_drawn">Teikna</string>
     <string name="map_leave_title">Forlate kartet?</string>
     <string name="map_leave_logout_body">Når du loggar ut, blir opptaket avslutta. Turen blir halden att og send til kontoen din.</string>
+    <string name="map_leave_logout_link">Utan nett kan det lenka til direktedelinga viser, vere synleg i opptil 30 minutt etterpå.</string>
     <string name="map_leave_stay">Bli</string>
     <string name="map_leave_logout_go">Logg ut</string>
     <string name="map_pause_pause">Pause</string>
@@ -776,7 +777,7 @@
     <string name="friends_live_online_info">Du deler med vener som har hatt kartet ope dei siste 30 sekunda. Dei har framleis tilgang om dei lukkar kartet. Ingen nye kjem til.</string>
     <string name="friends_live_none_online">Ingen vener er på nett no. Delinga er uendra.</string>
     <string name="friends_live_switch">Stopp delinga før du byter mellom vener og lenke.</string>
-    <string name="friends_public_info">Vel eitt eller fleire av felta spor, siste posisjon, turtal eller grafar. Alle med lenka kan følgje og dele vidare i opptil åtte timar, til du stoppar eller avsluttar turen. Skjulte soner er utelatne. Sporet blir vist frå start og kan røpe kvar du er sjølv utan posisjonsmerket. Mistar telefonen kontakten, får dei som følgjer beskjed, og lenka ventar i 30 minutt.</string>
+    <string name="friends_public_info">Vel eitt eller fleire av felta spor, siste posisjon, turtal eller grafar. Alle med lenka kan følgje og dele vidare i opptil åtte timar, til du stoppar eller avsluttar turen. Skjulte soner er utelatne. Sporet blir vist frå start og kan røpe kvar du er sjølv utan posisjonsmerket. Mistar telefonen kontakten, får dei som følgjer beskjed, og lenka ventar i 30 minutt. Stoppar du utan nett, kan det siste lenka viste vere synleg like lenge.</string>
     <string name="friends_public_protected">Krev passord</string>
     <string name="friends_public_password">Passord for lenka</string>
     <string name="friends_public_password_help">Bruk minst 8 teikn og maks 72 byte, utan mellomrom først eller sist. Send passordet separat.</string>
@@ -802,7 +803,7 @@
     <string name="friends_public_settings">Endre lenka</string>
     <string name="friends_public_save">Oppdater lenka</string>
     <string name="friends_public_open">Sjå som gjest</string>
-    <string name="friends_public_viewers">Ser på no: %1$d</string>
+    <string name="friends_public_viewers">Ser på no: %1$s</string>
     <string name="friends_public_recover">Lenka verkar framleis. Trykk på «Oppdater lenka» for å sjå adressa att.</string>
     <string name="friends_public_locked">Stopp delinga for å endre ei lenke med passord.</string>
     <string name="friends_public_unchanged">Lenka vart ikkje endra. Prøv igjen.</string>

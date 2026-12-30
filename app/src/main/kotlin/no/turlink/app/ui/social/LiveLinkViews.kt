@@ -243,9 +243,11 @@ internal fun LiveLinkActions(
                 delay(LiveSharing.VIEWERS_EVERY_MS)
             }
         }
-        Unfolding(state.viewers) {
-            Text(stringResource(R.string.friends_public_viewers, it), modifier = Modifier.testTag("live-public-viewers"))
-        }
+        // The line is there before the count is: the choices under it must never move away from under a finger.
+        Text(
+            stringResource(R.string.friends_public_viewers, state.viewers?.toString() ?: "–"),
+            modifier = Modifier.testTag("live-public-viewers"),
+        )
         if (link == null) {
             val words = if (state.protectedLink) R.string.friends_public_lost else R.string.friends_public_recover
             Text(stringResource(words), style = MaterialTheme.typography.bodyMedium)

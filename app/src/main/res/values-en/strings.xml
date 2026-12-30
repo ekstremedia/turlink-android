@@ -475,6 +475,7 @@
     <string name="map_state_drawn">Drawn</string>
     <string name="map_leave_title">Leave the map?</string>
     <string name="map_leave_logout_body">Logging out ends the recording. The trip is kept and sent to your account.</string>
+    <string name="map_leave_logout_link">Without a connection, what your live link shows can stay visible for up to 30 minutes afterwards.</string>
     <string name="map_leave_stay">Stay</string>
     <string name="map_leave_logout_go">Log out</string>
     <string name="map_pause_pause">Pause</string>
@@ -776,7 +777,7 @@
     <string name="friends_live_online_info">Friends whose map checked in within the last 30 seconds keep access even if they close it. Nobody joins later.</string>
     <string name="friends_live_none_online">No friends are online now. Sharing is unchanged.</string>
     <string name="friends_live_switch">Stop sharing before switching between friends and a link.</string>
-    <string name="friends_public_info">Choose at least one of path, last position, statistics or graphs. Anyone with the link can follow and forward it for up to eight hours, until you stop sharing or finish. Hidden zones are excluded. The trail starts at the beginning and can reveal your location even without the marker. If your phone loses contact, people following are told and the link waits for 30 minutes.</string>
+    <string name="friends_public_info">Choose at least one of path, last position, statistics or graphs. Anyone with the link can follow and forward it for up to eight hours, until you stop sharing or finish. Hidden zones are excluded. The trail starts at the beginning and can reveal your location even without the marker. If your phone loses contact, people following are told and the link waits for 30 minutes. If you stop without a connection, what the link last showed can stay visible for as long.</string>
     <string name="friends_public_protected">Require a password</string>
     <string name="friends_public_password">Link password</string>
     <string name="friends_public_password_help">Use at least 8 characters and at most 72 bytes, with no spaces at either end. Send the password separately.</string>
@@ -802,7 +803,7 @@
     <string name="friends_public_settings">Link settings</string>
     <string name="friends_public_save">Update live link</string>
     <string name="friends_public_open">View as visitor</string>
-    <string name="friends_public_viewers">Watching now: %1$d</string>
+    <string name="friends_public_viewers">Watching now: %1$s</string>
     <string name="friends_public_recover">The link still works. Choose “Update live link” to see the address again.</string>
     <string name="friends_public_locked">Stop sharing to change a link with a password.</string>
     <string name="friends_public_unchanged">The link was not changed. Try again.</string>
