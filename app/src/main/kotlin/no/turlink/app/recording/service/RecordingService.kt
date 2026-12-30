@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import no.turlink.app.data.db.storageNet
 import no.turlink.app.follow.FollowHost
 import no.turlink.app.follow.FollowText
 import no.turlink.app.i18n.AppLocale
@@ -33,6 +34,7 @@ import no.turlink.app.recording.Recorder
 import no.turlink.app.recording.RecorderState
 import no.turlink.app.recording.RecordingGraph
 import no.turlink.app.sync.SharePhase
+import no.turlink.app.sync.SyncBeat
 
 /**
  * The foreground service that keeps a recording alive while the screen is off or the app is in the background (decision 15, R13 to
@@ -57,7 +59,7 @@ import no.turlink.app.sync.SharePhase
  *    and the service ends.
  */
 class RecordingService : Service() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + storageNet())
     private val graph by lazy { RecordingGraph.get(this) }
     private val sensors by lazy { SensorCollector(this, graph.clock) }
     private val awake by lazy { SharingAwake(this) }
@@ -78,8 +80,11 @@ class RecordingService : Service() {
             // R15: a start the system refuses (from the background, or without the location permission) leaves one notification to
             // tap, and no service. Stopping at once is what the system expects of a service that cannot go to the foreground.
             scope.launch {
-                RecordingResume.postIfWalkRunning(this@RecordingService)
-                stopSelf()
+                try {
+                    RecordingResume.postIfWalkRunning(this@RecordingService)
+                } finally {
+                    stopSelf()
+                }
             }
             return START_NOT_STICKY
         }
@@ -146,9 +151,11 @@ class RecordingService : Service() {
                 graph.discardRecording()
             }
 
-            override suspend fun holdUpload(block: suspend () -> Unit) {
-                graph.uploader.exclusive { block() }
+            override suspend fun stopWhereStill() {
+                graph.stopWhereStill()
             }
+
+            override fun couldNotStart() = RecordingHost.tellNoRoom()
 
             override fun showPrompt(kind: NotificationKind) = postPrompt(kind)
 
@@ -228,6 +235,7 @@ class RecordingService : Service() {
         scope.launch(Dispatchers.Main) { current.state.collect { graph.warnings.beat() } }
         scope.launch {
             var round = 0
+            val sync = SyncBeat(scope, graph.uploader, graph.sharing)
             while (true) {
                 delay(BEAT_MS)
                 current.tick()
@@ -235,8 +243,7 @@ class RecordingService : Service() {
                 // Every third beat: the live upload is not a reason to wake the radio every five seconds. A walk that is shared
                 // is also sent while paused (what was recorded before the pause), at the upload's own cadence.
                 val due = ++round % UPLOAD_EVERY_BEATS == 0 && current.state.value.phase == Phase.RECORDING
-                if (due || graph.sharing.state.value.standing) runCatching { graph.uploader.tick() }
-                graph.sharing.beat()
+                sync.beat(upload = due || graph.sharing.state.value.standing)
                 awake.keep(graph.sharing.state.value.awake)
                 refresh(current.state.value)
             }
@@ -321,12 +328,12 @@ class RecordingService : Service() {
 
 /** The one notification a killed walk leaves (R15): nothing is posted for a walk that was paused, finished or never was. */
 object RecordingResume {
-    /** Posts the "Resume recording" notification if this device holds a walk of the signed-in owner (or the guest) that was running, not paused. */
+    /** Posts the "Resume recording" notification if this device holds a walk to take up ([RecordingGraph.runningWalk]) that was running, not paused. */
     suspend fun postIfWalkRunning(context: Context) {
         val graph = RecordingGraph.get(context)
         val owner = graph.login.current()?.owner ?: Owners.GUEST
-        val waiting = graph.walks.walks(owner).any { it.running && !it.paused }
-        if (!waiting) return
+        val waiting = graph.runningWalk(owner)
+        if (waiting == null || waiting.paused) return
         RecordingNotifications.ensureChannels(context)
         val plan = RecordingNotifications.plan(NotificationKind.RESUME, time = "", distance = "")
         val manager = context.getSystemService(NotificationManager::class.java)

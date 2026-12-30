@@ -24,6 +24,8 @@ data class ViewLink(
     /** The share code of `walk=`: a secret that opens a trip. */
     val walk: String? = null,
     val find: Boolean = false,
+    /** A public route that is named with no view, as in the mail that says it is published: the map goes to where it is. */
+    val route: String? = null,
 ) {
     /** The walk's code is a secret and a place may be somebody's home: neither is ever printed. */
     override fun toString() = "ViewLink"
@@ -180,7 +182,7 @@ data class ViewLink(
         private const val ROUTE_CODE_LENGTH = 22
         private const val UUID_BITS = 128
 
-        private val UUID_SHAPE = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+        internal val UUID_SHAPE = Regex("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
         private val WALK = Regex("walk=([A-Za-z0-9]{22})")
 
         /** A plain decimal: no exponent, no hex, no trailing dot, no space. */

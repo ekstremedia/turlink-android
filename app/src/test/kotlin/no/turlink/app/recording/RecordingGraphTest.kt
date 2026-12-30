@@ -7,11 +7,13 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import no.turlink.app.account.AccountViewModel
 import no.turlink.app.account.UploadVerdicts
@@ -24,6 +26,7 @@ import no.turlink.app.sync.SyncEvent
 import no.turlink.app.sync.TripApi
 import no.turlink.app.sync.Uploader
 import no.turlink.app.sync.forwardVerdicts
+import no.turlink.app.sync.loginOf
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,23 +44,27 @@ class RecordingGraphTest {
     private class Rig(
         val server: FakeServer = FakeServer(),
         api: TripApi = server,
+        disk: MemoryStores = MemoryStores(),
+        owed: OwedStore = MemoryOwed(),
     ) {
-        val stores = MemoryStores()
+        val stores = disk
         val clock = TestClock(TestClock.START + 600_000)
         val feed = FakeFeed()
         var login: Login? = Login("tok-a1", "a1")
+        var ended: Owner? = null
         val graph =
             RecordingGraph(
                 walks = stores.walks,
                 queue = stores.queue,
                 originals = stores.originals,
                 settings = MemorySettingsStore(),
-                login = { login },
+                login = loginOf({ login }, { ended }),
                 api = api,
                 liveOwner = server,
                 clock = clock,
                 elapsed = { clock.now() },
                 io = Dispatchers.Unconfined,
+                owedStore = owed,
             )
 
         /** A walk of [points] fixes recorded by a recorder of the graph, which runs in [scope]. */
@@ -236,6 +243,27 @@ class RecordingGraphTest {
         }
 
     @Test
+    fun `a Discard that cannot be written says so and keeps the walk paused, and nothing is owed the server`() =
+        runTest {
+            val rig = Rig()
+            val recorder = rig.recording(backgroundScope)
+            val uuid =
+                recorder.state.value.walk!!
+                    .uuid
+            rig.stores.walks.updateWalk(uuid) { it.copy(putSent = true) }
+            rig.stores.failing = true
+
+            assertTrue("the failure was not told", runCatching { rig.graph.discardRecording() }.isFailure)
+
+            assertEquals(Phase.PAUSED, recorder.state.value.phase)
+            rig.stores.failing = false
+            assertEquals(emptyList<String>(), rig.stores.walks.pendingDiscards("a1"))
+            assertNotNull(rig.stores.walks.walk(uuid))
+            assertTrue(rig.graph.discardRecording())
+            assertNull(rig.stores.walks.walk(uuid))
+        }
+
+    @Test
     fun `discarding a walk that is shared stops the sharing before the walk goes, also when the Stop gets no answer`() =
         runTest {
             for (lost in listOf(false, true)) {
@@ -280,11 +308,12 @@ class RecordingGraphTest {
                     .drop(before)
                     .any { it.op == "liveStop" },
             )
+            // The walk ended with the sign-out, and nothing of its sharing is left.
             assertNull(
                 rig.stores.walks
                     .walk(uuid)!!
-                    .live!!
-                    .share,
+                    .live
+                    ?.share,
             )
         }
 
@@ -340,6 +369,586 @@ class RecordingGraphTest {
             rig.graph.uploader.tick()
             assertEquals(listOf(uuid), server.callsOf("deleteTrip").map { it.uuid })
             assertFalse(server.trips.containsKey(uuid))
+        }
+
+    /** A server whose `PUT` hangs until [release], as on a network that carries nothing. */
+    private class HungPut(
+        private val server: FakeServer = FakeServer(),
+    ) : TripApi by server {
+        val reached = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+
+        override suspend fun put(
+            token: String,
+            uuid: String,
+            startedAtMs: Long,
+            utcOffsetS: Int,
+            live: LivePut?,
+            fenceUpload: Boolean,
+        ): Reply {
+            reached.complete(Unit)
+            release.await()
+            return server.put(token, uuid, startedAtMs, utcOffsetS, live, fenceUpload)
+        }
+    }
+
+    @Test
+    fun `a Discard goes on when the screen that asked for it is gone, and nothing is recorded meanwhile`() =
+        runTest {
+            val hung = HungPut()
+            val rig = Rig(api = hung)
+            val recorder = rig.recording(backgroundScope)
+            val uuid =
+                recorder.state.value.walk!!
+                    .uuid
+            rig.clock.advance(60_000)
+            val round = backgroundScope.launch(Dispatchers.Default) { rig.graph.uploader.tick() }
+            hung.reached.await()
+
+            // The app is swiped away while the request hangs: the screen's scope ends.
+            val screen = CoroutineScope(Dispatchers.Default + Job())
+            val discard = screen.launch { rig.graph.discardRecording() }
+            withContext(Dispatchers.Default) { withTimeout(5_000) { while (rig.feed.running) delay(10) } }
+            screen.cancel()
+            val held =
+                rig.stores.walks
+                    .walk(uuid)!!
+                    .nextN
+            rig.feed.deliver(fixAt(60, metresNorth = 200.0))
+            recorder.idle()
+            assertEquals(
+                "no fix after Discard",
+                held,
+                rig.stores.walks
+                    .walk(uuid)!!
+                    .nextN,
+            )
+
+            hung.release.complete(Unit)
+            round.join()
+            discard.join()
+
+            assertNull(rig.stores.walks.walk(uuid))
+            assertEquals(listOf(uuid), rig.stores.walks.pendingDiscards("a1"))
+        }
+
+    @Test
+    fun `a saved trip deleted while a request hangs is gone after the process ended too`() =
+        runTest {
+            val hung = HungPut()
+            val rig = Rig(api = hung)
+            val recorder = rig.recording(backgroundScope)
+            val uuid = recorder.stop()!!.uuid
+            rig.clock.advance(60_000)
+            val round = backgroundScope.launch(Dispatchers.Default) { rig.graph.uploader.tick() }
+            hung.reached.await()
+
+            // The process ends while the delete waits: only what is on the disk is left.
+            val process = CoroutineScope(Dispatchers.Default + Job())
+            process.launch { rig.graph.library.discard(uuid, "a1") }
+            withContext(Dispatchers.Default) { delay(100) }
+            val disk = rig.stores.leftOnDisk()
+            hung.release.complete(Unit)
+            round.join()
+
+            val server = FakeServer()
+            val next = Rig(server, disk = disk)
+            next.graph.uploader.tick()
+            assertTrue("the upload leaves it alone", server.callsOf("put").isEmpty())
+            assertEquals(listOf(uuid), next.graph.finishDiscards())
+
+            assertNull(disk.walks.walk(uuid))
+            next.graph.uploader.tick()
+            assertEquals(listOf(uuid), server.callsOf("deleteTrip").map { it.uuid })
+            assertTrue("never sent", server.callsOf("put").isEmpty())
+        }
+
+    @Test
+    fun `signing out ends the account's walk first, so that its end is sent with the token`() =
+        runTest {
+            val rig = Rig()
+            val recorder = rig.recording(backgroundScope)
+            val uuid =
+                recorder.state.value.walk!!
+                    .uuid
+
+            AccountViewModel.sendBeforeSignOut(rig.graph)
+
+            assertEquals(Phase.IDLE, recorder.state.value.phase)
+            val kept = rig.stores.walks.walk(uuid)!!
+            assertFalse(kept.running)
+            assertEquals("a1", kept.owner)
+            assertTrue("the end went too", kept.endSent)
+        }
+
+    @Test
+    fun `signing out leaves a guest's walk going`() =
+        runTest {
+            val rig = Rig()
+            rig.login = null
+            val recorder = rig.recording(backgroundScope)
+            rig.login = Login("tok-a1", "a1")
+
+            AccountViewModel.sendBeforeSignOut(rig.graph)
+
+            assertEquals(Phase.RECORDING, recorder.state.value.phase)
+        }
+
+    /** The app was killed while the walk went on, and no recorder has taken it up again: the location permission is gone. */
+    private suspend fun TestScope.onlyOnDisk(
+        rig: Rig,
+        paused: Boolean = false,
+    ): String {
+        val life = endingScope()
+        val recorder = rig.recording(life)
+        if (paused) recorder.pause()
+        val uuid =
+            recorder.state.value.walk!!
+                .uuid
+        life.cancel()
+        runCurrent()
+        return uuid
+    }
+
+    @Test
+    fun `a walk that is only on the disk ends at its last fix when its account logs out, and no guest finds it`() =
+        runTest {
+            val rig = Rig()
+            val uuid = onlyOnDisk(rig)
+            rig.clock.advance(20 * 60_000)
+
+            AccountViewModel.sendBeforeSignOut(rig.graph)
+            rig.login = null
+
+            val kept = rig.stores.walks.walk(uuid)!!
+            assertFalse(kept.running)
+            assertEquals("a1", kept.owner)
+            assertEquals(fixAt(10).t, kept.endedAtMs)
+            assertNull("no clock runs on", kept.clockFromMs)
+            assertTrue("the end went too", kept.endSent)
+            assertEquals(Recovered.NONE, rig.graph.newRecorder(rig.feed, backgroundScope).recover())
+        }
+
+    @Test
+    fun `a guest does not find an account's walk that was left running, whoever left it`() =
+        runTest {
+            val rig = Rig()
+            val uuid = onlyOnDisk(rig)
+            // An earlier version left it at a log out, or the login of another account came between.
+            rig.login = null
+
+            for (other in listOf(null, "a2")) {
+                rig.ended = other
+                assertEquals(Recovered.NONE, rig.graph.newRecorder(rig.feed, backgroundScope).recover())
+            }
+            assertTrue(
+                "it waits for its own account",
+                rig.stores.walks
+                    .walk(uuid)!!
+                    .running,
+            )
+
+            rig.ended = "a1"
+            assertEquals(Recovered.RESUMED, rig.graph.newRecorder(rig.feed, backgroundScope).recover())
+        }
+
+    @Test
+    fun `a paused walk on the disk ends at its pause at the log out, one with no fix goes, and nobody else's is touched`() =
+        runTest {
+            val rig = Rig()
+            val paused = onlyOnDisk(rig, paused = true)
+            val pausedAt =
+                rig.stores.walks
+                    .walk(paused)!!
+                    .pausedAtMs
+            val waiting = Walk(uuid = "waiting", owner = "a1", startedAtMs = rig.clock.now())
+            val others = listOf(waiting.copy(uuid = "a2s", owner = "a2"), waiting.copy(uuid = "guests", owner = Owners.GUEST))
+            (others + waiting).forEach { rig.stores.walks.putWalk(it) }
+            rig.clock.advance(20 * 60_000)
+
+            AccountViewModel.sendBeforeSignOut(rig.graph)
+
+            assertEquals(
+                pausedAt,
+                rig.stores.walks
+                    .walk(paused)!!
+                    .endedAtMs,
+            )
+            assertNull(rig.stores.walks.walk("waiting"))
+            others.forEach { assertEquals(it, rig.stores.walks.walk(it.uuid)) }
+        }
+
+    @Test
+    fun `a walk that is only on the disk and is shared is stopped at the log out, while the token holds`() =
+        runTest {
+            val rig = Rig()
+            rig.server.now = { rig.clock.now() }
+            val life = endingScope()
+            val uuid =
+                rig
+                    .recording(life)
+                    .state.value.walk!!
+                    .uuid
+            rig.graph.uploader.flush()
+            assertEquals(ShareResult.SHARED, rig.graph.sharing.share(uuid, listOf(7), all = false))
+            life.cancel()
+            runCurrent()
+
+            AccountViewModel.sendBeforeSignOut(rig.graph)
+
+            assertEquals(listOf(uuid), rig.server.callsOf("liveStop").map { it.uuid })
+        }
+
+    /** Holds the upload's lock, as a request on a dead connection does, until the answer is completed. */
+    private fun TestScope.holdUpload(rig: Rig): CompletableDeferred<Unit> {
+        val release = CompletableDeferred<Unit>()
+        backgroundScope.launch { rig.graph.uploader.exclusive { release.await() } }
+        runCurrent()
+        return release
+    }
+
+    private suspend fun Rig.walked(
+        recorder: Recorder,
+        vararg fixes: Fix,
+    ) = fixes.forEach {
+        feed.deliver(it)
+        recorder.idle()
+    }
+
+    @Test
+    fun `a Discard that waits for the upload never throws away the walk after the one it was pressed for`() =
+        runTest {
+            val rig = Rig()
+            val recorder = rig.recording(backgroundScope)
+            val release = holdUpload(rig)
+            val discard = async { rig.graph.discardRecording() }
+            runCurrent()
+
+            // The person changed their mind, saved, and set out again.
+            val saved = recorder.stop()!!.uuid
+            recorder.start()
+            rig.walked(recorder, fixAt(60, metresNorth = 200.0))
+            release.complete(Unit)
+
+            assertFalse("nothing was thrown away", discard.await())
+            rig.walked(recorder, fixAt(70, metresNorth = 250.0))
+            val next = recorder.state.value
+            assertEquals(Phase.RECORDING, next.phase)
+            assertEquals(2, next.walk!!.nextN)
+            assertFalse(
+                rig.stores.walks
+                    .walk(saved)!!
+                    .running,
+            )
+            assertEquals(emptyList<String>(), rig.stores.walks.pendingDiscards("a1"))
+        }
+
+    @Test
+    fun `Continue takes a waiting Discard back, and a new Discard after it holds`() =
+        runTest {
+            val rig = Rig()
+            val recorder = rig.recording(backgroundScope)
+            val uuid =
+                recorder.state.value.walk!!
+                    .uuid
+            val release = holdUpload(rig)
+            val discard = async { rig.graph.discardRecording() }
+            runCurrent()
+
+            recorder.continueAfterPause()
+            rig.walked(recorder, fixAt(60, metresNorth = 200.0))
+            release.complete(Unit)
+
+            assertFalse(discard.await())
+            rig.walked(recorder, fixAt(70, metresNorth = 250.0))
+            assertEquals(Phase.RECORDING, recorder.state.value.phase)
+            assertEquals(
+                4,
+                rig.stores.walks
+                    .walk(uuid)!!
+                    .nextN,
+            )
+
+            assertTrue(rig.graph.discardRecording())
+            assertNull(rig.stores.walks.walk(uuid))
+        }
+
+    @Test
+    fun `a waiting Discard follows its walk to another uuid`() =
+        runTest {
+            val rig = Rig()
+            val recorder = rig.recording(backgroundScope)
+            val uuid =
+                recorder.state.value.walk!!
+                    .uuid
+            val release = holdUpload(rig)
+            val discard = async { rig.graph.discardRecording() }
+            runCurrent()
+
+            // The server no longer had the trip: the round that was waited for keeps the walk as a new one.
+            recorder.rekey(uuid, "kept-as-new")
+            release.complete(Unit)
+
+            assertTrue(discard.await())
+            assertEquals(emptyList<Walk>(), rig.stores.walks.allWalks())
+        }
+
+    /** A walk whose person has not moved for half an hour: "Still recording?" is open. */
+    private suspend fun Rig.resting(scope: CoroutineScope): Recorder {
+        val recorder = recording(scope)
+        for (minute in 1..32) walked(recorder, fixAt(10 + minute * 60L, metresNorth = 50.0))
+        assertTrue(recorder.state.value.still)
+        return recorder
+    }
+
+    @Test
+    fun `a Stop to Still recording that waits for the upload never ends the walk after the one it was pressed for`() =
+        runTest {
+            val rig = Rig()
+            val recorder = rig.resting(backgroundScope)
+            val release = holdUpload(rig)
+            val stop = async { rig.graph.stopWhereStill() }
+            runCurrent()
+
+            recorder.stop()
+            recorder.start()
+            rig.walked(recorder, fixAt(3_000, metresNorth = 900.0), fixAt(3_010, metresNorth = 950.0))
+            release.complete(Unit)
+
+            assertNull(stop.await())
+            val next = recorder.state.value
+            assertEquals(Phase.RECORDING, next.phase)
+            assertEquals(2, next.walk!!.nextN)
+            assertFalse("the new walk is not asked about", next.still)
+        }
+
+    @Test
+    fun `Pause and Continue take a waiting Stop to Still recording back`() =
+        runTest {
+            val rig = Rig()
+            val recorder = rig.resting(backgroundScope)
+            val before = recorder.state.value.walk!!
+            val release = holdUpload(rig)
+            val stop = async { rig.graph.stopWhereStill() }
+            runCurrent()
+
+            recorder.pause()
+            recorder.continueAfterPause()
+            rig.walked(recorder, fixAt(3_000, metresNorth = 900.0), fixAt(3_010, metresNorth = 950.0))
+            release.complete(Unit)
+
+            assertNull(stop.await())
+            assertEquals(Phase.RECORDING, recorder.state.value.phase)
+            assertEquals(
+                before.nextN + 2,
+                recorder.state.value.walk!!
+                    .nextN,
+            )
+        }
+
+    @Test
+    fun `signing out on a full storage stops the sharing and the recording all the same, and the walk's end is written later`() =
+        runTest {
+            for (unreadable in listOf(false, true)) {
+                val rig = Rig()
+                rig.server.now = { rig.clock.now() }
+                val recorder = rig.recording(backgroundScope)
+                val uuid =
+                    recorder.state.value.walk!!
+                        .uuid
+                rig.graph.uploader.flush()
+                assertEquals(ShareResult.SHARED, rig.graph.sharing.share(uuid, listOf(7), all = false))
+                rig.stores.failing = true
+                rig.stores.closed = unreadable
+                val left = rig.clock.now()
+
+                AccountViewModel.sendBeforeSignOut(rig.graph)
+
+                assertEquals(listOf(uuid), rig.server.callsOf("liveStop").map { it.uuid })
+                assertEquals(Phase.IDLE, recorder.state.value.phase)
+                assertFalse("the position is let go", rig.feed.running)
+
+                rig.login = null
+                rig.clock.advance(60_000)
+                assertNull("over, though it could not be written", runCatching { rig.graph.runningWalk(Owners.GUEST) }.getOrNull())
+                rig.stores.failing = false
+                rig.stores.closed = false
+                assertNull("and not the guest's to go on with", rig.graph.runningWalk(Owners.GUEST))
+                val kept = rig.stores.held(uuid)!!
+                assertFalse(kept.running)
+                assertEquals("where Log out was pressed", left, kept.endedAtMs)
+                assertEquals("a1", kept.owner)
+            }
+        }
+
+    @Test
+    fun `a walk whose end could not be written is over after a restart too`() =
+        runTest {
+            val owed = MemoryOwed()
+            val rig = Rig(owed = owed)
+            val recorder = rig.recording(backgroundScope)
+            val uuid =
+                recorder.state.value.walk!!
+                    .uuid
+            rig.stores.failing = true
+            val left = rig.clock.now()
+            AccountViewModel.sendBeforeSignOut(rig.graph)
+
+            val disk = rig.stores.leftOnDisk()
+            assertTrue("this is what the next process finds", disk.held(uuid)!!.running)
+            val next = Rig(disk = disk, owed = owed)
+            next.clock.advance(3_600_000)
+            // The storage is still full at first.
+            disk.failing = true
+            val back = next.graph.newRecorder(next.feed, backgroundScope)
+            assertEquals(Recovered.NONE, back.recover())
+            disk.failing = false
+
+            assertEquals(Recovered.NONE, back.recover())
+            assertEquals(left, disk.held(uuid)!!.endedAtMs)
+        }
+
+    @Test
+    fun `an end that is written later is where the walk stopped, and a walk with no position leaves nothing`() =
+        runTest {
+            // Paused: at the pause.
+            val paused = Rig()
+            val recorder = paused.recording(backgroundScope)
+            paused.clock.advance(20_000)
+            recorder.pause()
+            val pausedAt = paused.clock.now()
+            val time =
+                recorder.state.value.walk!!
+                    .runningMs(pausedAt)
+            paused.clock.advance(600_000)
+            paused.stores.failing = true
+            paused.graph.endAccountWalk()
+            paused.stores.failing = false
+            paused.graph.owed.settle()
+            val ended =
+                paused.stores.walks
+                    .walks("a1")
+                    .single()
+            assertEquals(pausedAt, ended.endedAtMs)
+            assertEquals(time, ended.runMs)
+
+            // Found after a long gap, and not yet answered for: at its last position.
+            val before = Rig()
+            before.recording(backgroundScope)
+            val found = Rig(disk = before.stores.leftOnDisk())
+            found.clock.advance(24 * 3_600_000)
+            val asking = found.graph.newRecorder(found.feed, backgroundScope)
+            asking.recover()
+            assertEquals(Phase.RESUME, asking.state.value.phase)
+            val last =
+                asking.state.value.walk!!
+                    .lastFixMs
+            found.stores.failing = true
+            found.graph.endAccountWalk()
+            assertEquals(Phase.IDLE, asking.state.value.phase)
+            found.stores.failing = false
+            found.graph.owed.settle()
+            assertEquals(
+                last,
+                found.stores.walks
+                    .walks("a1")
+                    .single()
+                    .endedAtMs,
+            )
+
+            val empty = Rig()
+            empty.recording(backgroundScope, points = 0)
+            empty.stores.failing = true
+            empty.graph.endAccountWalk()
+            empty.stores.failing = false
+            empty.graph.owed.settle()
+            assertEquals(emptyList<Walk>(), empty.stores.walks.allWalks())
+        }
+
+    /** The storage was full when the app was opened again: the walk was not taken up, and no recorder has it to end. */
+    @Test
+    fun `signing out ends a walk that a full storage kept from being taken up`() =
+        runTest {
+            for (unreadable in listOf(false, true)) {
+                for (paused in listOf(false, true)) {
+                    val before = Rig()
+                    val recorder = before.recording(backgroundScope)
+                    before.clock.advance(20_000)
+                    if (paused) recorder.pause()
+                    val walk = recorder.state.value.walk!!
+                    val found = Rig(disk = before.stores.leftOnDisk())
+                    found.clock.advance(60_000)
+                    found.stores.failing = true
+                    found.stores.closed = unreadable
+                    val back = found.graph.newRecorder(found.feed, backgroundScope)
+                    // A paused walk needs nothing written to come back: this is a phone where the service did not get that far.
+                    if (!paused) assertTrue(runCatching { back.recover() }.isFailure)
+                    assertEquals(Phase.IDLE, back.state.value.phase)
+
+                    AccountViewModel.sendBeforeSignOut(found.graph)
+                    found.login = null
+
+                    assertNull(runCatching { found.graph.runningWalk(Owners.GUEST) }.getOrNull())
+                    found.stores.failing = false
+                    found.stores.closed = false
+                    assertNull("not the next person's to go on with", found.graph.runningWalk(Owners.GUEST))
+                    val kept = found.stores.held(walk.uuid)!!
+                    assertFalse(kept.running)
+                    assertEquals("a1", kept.owner)
+                    assertEquals("where it stopped", if (paused) walk.pausedAtMs else walk.lastFixMs, kept.endedAtMs)
+                }
+            }
+        }
+
+    @Test
+    fun `an end of an account's walks that is owed leaves the guest's, another's and one that is started later`() =
+        runTest {
+            fun walk(
+                uuid: String,
+                owner: Owner,
+                startedAtMs: Long,
+            ) = Walk(uuid, owner, startedAtMs, running = true, nextN = 2, lastFixMs = startedAtMs + 10_000)
+            val rig = Rig()
+            val now = rig.clock.now()
+            rig.stores.walks.putWalk(walk("guest", Owners.GUEST, now - 50_000))
+            rig.stores.walks.putWalk(walk("left", "a1", now - 40_000))
+            rig.stores.walks.putWalk(walk("other", "b2", now - 30_000))
+            rig.stores.failing = true
+            assertFalse(rig.graph.owed.endWalks("a1"))
+            rig.stores.failing = false
+            rig.stores.walks.putWalk(walk("later", "a1", now + 1_000))
+
+            rig.graph.owed.settle()
+
+            assertEquals(
+                setOf("guest", "other", "later"),
+                rig.stores.walks
+                    .allWalks()
+                    .filter { it.running }
+                    .map { it.uuid }
+                    .toSet(),
+            )
+            assertEquals(now - 30_000, rig.stores.held("left")!!.endedAtMs)
+        }
+
+    @Test
+    fun `a walk of a deleted account that could not be erased yet is nobody's to go on with`() =
+        runTest {
+            val rig = Rig()
+            val recorder = rig.recording(backgroundScope)
+            val uuid =
+                recorder.state.value.walk!!
+                    .uuid
+            rig.stores.failing = true
+            assertFalse(rig.graph.removeOwner("a1"))
+            assertEquals(Phase.IDLE, recorder.state.value.phase)
+
+            rig.login = null
+            assertNull("while it is still there", rig.graph.runningWalk(Owners.GUEST))
+            assertTrue(rig.stores.held(uuid)!!.running)
+            rig.stores.failing = false
+            assertNull(rig.graph.runningWalk(Owners.GUEST))
+            assertNull(rig.stores.held(uuid))
         }
 
     @Test

@@ -29,9 +29,33 @@ class ShareProof(
     val nextSeq: Int,
     val epoch: Long,
     val version: String,
+    /** Renew a link only with its confirmed display permissions. */
+    val publicMask: Int = 0,
 ) {
     override fun toString(): String = "ShareProof(nextSeq=$nextSeq, epoch=$epoch)"
 }
+
+/** Which of the reviewed friendships to grant at confirmation. */
+enum class FriendSelection { SELECTED, ALL, ONLINE }
+
+/** One explicit choice for one live walk. A password is only needed for this request. */
+sealed interface LiveChoice {
+    /** Reviewed friendship ids. Both ALL and ONLINE require the complete list. */
+    class Friends(
+        val ids: List<Int>,
+        val mode: FriendSelection,
+    ) : LiveChoice
+
+    /** Null means the person chose an open link. An invalid password must never fall back to one. */
+    class Link(
+        val password: String?,
+    ) : LiveChoice {
+        override fun toString(): String = "Link(protected=${password != null})"
+    }
+}
+
+/** Only trail and position. No identity, summary, sensor data, preview or route. */
+internal const val LIVE_LINK_MASK = 1 or 2
 
 /**
  * The owner's live routes, one function each. Like [TripApi], every call answers a [Reply] and never throws. An interface so that
@@ -44,14 +68,13 @@ interface LiveOwnerApi {
         uuid: String,
     ): Reply
 
-    /** `PUT trips/{uuid}/live`: replaces the audience with [friends]; [all] says they are every accepted friend. */
+    /** Confirm exactly one friend or link choice on the corresponding live route. */
     suspend fun liveConfirm(
         token: String,
         uuid: String,
         proof: ShareProof,
-        all: Boolean,
-        friends: List<Int>,
-        eligible: String?,
+        choice: LiveChoice,
+        eligible: String,
         confirmation: String,
     ): Reply
 
@@ -83,9 +106,8 @@ object OfflineLiveOwnerApi : LiveOwnerApi {
         token: String,
         uuid: String,
         proof: ShareProof,
-        all: Boolean,
-        friends: List<Int>,
-        eligible: String?,
+        choice: LiveChoice,
+        eligible: String,
         confirmation: String,
     ) = Reply(0)
 

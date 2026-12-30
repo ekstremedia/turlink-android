@@ -45,7 +45,8 @@ import no.turlink.app.ui.theme.wordsAtStart
 @Composable
 internal fun ZonesSection(
     zones: List<Zone>,
-    cleaningId: Long?,
+    /** The one that is being cleaned out of past trips, if any. */
+    cleaning: CleaningZone?,
     signedIn: Boolean,
     onAdd: () -> Unit,
     onResize: (Zone, Int) -> Unit,
@@ -76,7 +77,7 @@ internal fun ZonesSection(
             KeptRows(zones, id = { it.id }) { zone ->
                 Box(
                     Modifier.padding(bottom = 10.dp),
-                ) { ZoneRow(zone, cleaning = cleaningId == zone.id, signedIn, onResize, onRemove, onClean) }
+                ) { ZoneRow(zone, cleaning, signedIn, onResize, onRemove, onClean) }
             }
             FramedButton(
                 onClick = onAdd,
@@ -91,7 +92,7 @@ internal fun ZonesSection(
 @Composable
 private fun ZoneRow(
     zone: Zone,
-    cleaning: Boolean,
+    cleaning: CleaningZone?,
     signedIn: Boolean,
     onResize: (Zone, Int) -> Unit,
     onRemove: (Zone) -> Unit,
@@ -108,13 +109,20 @@ private fun ZoneRow(
             modifier = Modifier.testTag("map-zone-radius-${zone.id}"),
         )
         if (signedIn) {
+            val mine = cleaning?.takeIf { it.zone == zone.id }
+            val total = mine?.total
             TextButton(
                 onClick = { onClean(zone) },
-                enabled = !cleaning,
+                enabled = cleaning == null,
                 modifier = Modifier.wordsAtStart().heightIn(min = 48.dp).testTag("map-zone-clean-${zone.id}"),
-            ) { Text(stringResource(if (cleaning) R.string.map_zone_cleaning else R.string.map_zone_clean)) }
+            ) { Text(stringResource(if (mine != null) R.string.map_zone_cleaning else R.string.map_zone_clean)) }
             Text(
-                stringResource(R.string.map_zone_clean_explain),
+                if (total != null) {
+                    stringResource(R.string.map_zone_clean_progress, mine.looked, total)
+                } else {
+                    stringResource(R.string.map_zone_clean_explain)
+                },
+                modifier = Modifier.testTag("map-zone-clean-note-${zone.id}"),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

@@ -3,10 +3,13 @@ package no.turlink.app.ui
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -24,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import no.turlink.app.R
 import no.turlink.app.account.AccountMessage
 import no.turlink.app.account.AccountSettings
 import no.turlink.app.account.AccountUiState
@@ -33,19 +37,26 @@ import no.turlink.app.account.Remote
 import no.turlink.app.account.SettingName
 import no.turlink.app.account.SettingsPatch
 import no.turlink.app.i18n.AppLocale
+import no.turlink.app.recording.Cleaned
 import no.turlink.app.recording.DeviceSettings
 import no.turlink.app.recording.SensorKey
 import no.turlink.app.recording.UploadMode
+import no.turlink.app.recording.Zone
 import no.turlink.app.social.FakeSocialApi
 import no.turlink.app.social.ShareRequest
 import no.turlink.app.social.SharesModel
 import no.turlink.app.social.Wire
 import no.turlink.app.sync.Reply
+import no.turlink.app.ui.map.CleaningZone
+import no.turlink.app.ui.map.Note
+import no.turlink.app.ui.map.ZonesSection
+import no.turlink.app.ui.map.noteText
 import no.turlink.app.ui.settings.ChangelogContent
 import no.turlink.app.ui.settings.Release
 import no.turlink.app.ui.settings.SettingsOverview
 import no.turlink.app.ui.settings.SettingsPage
 import no.turlink.app.ui.social.ShareScreen
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -137,6 +148,46 @@ class SettingsAndShareTest {
     }
 
     @Test
+    fun `a zone that is cleaned out of past trips says how far it has come, and no other is begun meanwhile`() {
+        var cleaning by mutableStateOf<CleaningZone?>(null)
+        val zones = listOf(Zone(1, 60.0, 10.0, 300.0, null, 0.0, 0.3), Zone(2, 61.0, 10.0, 300.0, null, 0.0, 0.3))
+        compose.setContent {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                ZonesSection(zones, cleaning, signedIn = true, onAdd = {}, onResize = { _, _ -> }, onRemove = {}) {
+                    cleaning = CleaningZone(it.id)
+                }
+            }
+        }
+        val explained = "Enheten forteller serveren hvilke strekk som skal slettes, aldri hvor området ligger."
+        node("map-zone-clean-note-1").assertTextEquals(explained)
+
+        node("map-zone-clean-1").performScrollTo().performClick()
+        node("map-zone-clean-note-1").assertTextEquals(explained)
+        cleaning = CleaningZone(1, looked = 12, total = 150)
+        compose.waitForIdle()
+
+        node("map-zone-clean-note-1").assertTextEquals("Turer sjekket: 12 av 150.")
+        node("map-zone-clean-note-2").assertTextEquals(explained)
+        node("map-zone-clean-1").assertIsNotEnabled()
+        node("map-zone-clean-2").assertIsNotEnabled()
+        cleaning = null
+        compose.waitForIdle()
+        node("map-zone-clean-2").assertIsEnabled()
+    }
+
+    @Test
+    fun `a clean that stopped says what was cleaned, how far it came and why`() {
+        var note by mutableStateOf<Note>(
+            Note.CleaningStopped(Cleaned(12, 3, Cleaned.Stopped.RATE_LIMITED, total = 150), R.string.map_error_rate_limited, key = 1),
+        )
+        compose.setContent { Text(noteText(note), Modifier.testTag("said")) }
+        node("said").assertTextEquals("Turer renset: 3. Turer sjekket: 12 av 150. For mange forespørsler. Prøv igjen om litt.")
+        note = Note.CleaningStopped(Cleaned(12, 1, Cleaned.Stopped.CHANGED, total = 150), why = null, key = 2)
+        compose.waitForIdle()
+        node("said").assertTextEquals("Tur renset: 1. Turer sjekket: 12 av 150.")
+    }
+
+    @Test
     fun `a value the account holds that is no preset is shown and offered, and never is a choice of its own`() {
         settings()
         node("map-setting-share-hide-ends").performScrollTo().assertTextContains("350 m").performClick()
@@ -193,7 +244,7 @@ class SettingsAndShareTest {
 
     private fun sheet() {
         val model = SharesModel(api, { "token" }, "trip-1")
-        compose.setContent { ShareScreen(model, title = "Kveldstur", onBack = {}, onOpenFriends = {}) }
+        compose.setContent { ShareScreen(model, rememberCoroutineScope(), title = "Kveldstur", onBack = {}, onOpenFriends = {}) }
         coming("share-way")
     }
 
@@ -245,6 +296,43 @@ class SettingsAndShareTest {
 
         node("share-friends-every").performScrollTo().assertIsSelected()
         node("share-withdraw-F1").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `Save closes the row's form when the share was changed, and leaves it open when it was not`() {
+        val friend = Wire.share("F1", "friend", friend = Triple(12, "Ola", "ola"))
+        api.sharesReply = { Reply(200, Wire.sharesBody(friend)) }
+        api.friendsReply = { Reply(200, Wire.friendsBody(Wire.friendship(12, "ola"))) }
+        sheet()
+        node("share-way-friends").performClick()
+        node("share-change-F1").performScrollTo().performClick()
+
+        api.changeReply = { Reply(429) }
+        coming("share-edit-save-F1").performScrollTo().performClick()
+        coming("share-error")
+        node("share-edit-F1").assertExists()
+
+        api.changeReply = { Reply(200, JSONObject().put("share", friend)) }
+        node("share-edit-save-F1").performScrollTo().performClick()
+        coming("share-change-F1")
+        node("share-edit-F1").assertDoesNotExist()
+    }
+
+    @Test
+    fun `with the answer and the list both lost the sheet says that it is uncertain and offers to read it again`() {
+        sheet()
+        api.makeReply = {
+            api.sharesReply = { Reply(0) }
+            Reply(0)
+        }
+        node("share-make").performClick()
+        coming("share-retry")
+        node("share-error").assertTextEquals("Vi fikk ikke bekreftet endringen. Sjekk listen før du prøver igjen.")
+
+        api.sharesReply = { Reply(200, Wire.sharesBody(Wire.share("L1", "link", code = "ExampleCode0000000000x"))) }
+        node("share-retry").performClick()
+        coming("share-row-L1")
+        node("share-error").assertDoesNotExist()
     }
 
     @Test

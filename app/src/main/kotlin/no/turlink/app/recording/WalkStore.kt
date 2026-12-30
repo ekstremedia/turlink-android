@@ -103,7 +103,7 @@ interface WalkStore {
         uuid: String,
     )
 
-    // Small answers the device keeps for an owner ("adopt-asked", the last `server_time` of the trip list).
+    // Small answers the device keeps for an owner ("adopt-declined", the last `server_time` of the trip list).
     suspend fun meta(
         owner: Owner,
         name: String,
@@ -124,6 +124,21 @@ interface WalkStore {
      */
     suspend fun removeAll()
 }
+
+/**
+ * The walk to take up again for [owner] after a kill (R15): their own that was running or paused. For an account it is then a guest's,
+ * since a guest who signs in during a walk goes on with it as the guest's (R10a). With nobody signed in it is also that of the account
+ * whose login [ended] by itself on this device ([no.turlink.app.sync.LoginSource.ended]), which is no reason to lose a walk (R23).
+ * Nobody finds a walk of any other account. [isOver] says which ones are over though that could not be written ([Owed.isOver]).
+ */
+suspend fun WalkStore.runningWalk(
+    owner: Owner,
+    ended: Owner?,
+    isOver: (Walk) -> Boolean = { false },
+): Walk? =
+    listOfNotNull(owner, if (owner == Owners.GUEST) ended else Owners.GUEST).firstNotNullOfOrNull { by ->
+        walks(by).firstOrNull { it.running && !isOver(it) }
+    }
 
 /** The upload queue (see [WalkStore]): the cut fixes of each walk, numbered by position. */
 interface UploadQueue {

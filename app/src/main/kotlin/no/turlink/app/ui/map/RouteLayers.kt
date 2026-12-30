@@ -8,6 +8,7 @@ import no.turlink.app.routes.RouteActivity
 import no.turlink.app.routes.RouteDot
 import no.turlink.app.routes.RoutePaths
 import no.turlink.app.routes.RouteTiles
+import no.turlink.app.routes.WalkerPath
 import no.turlink.app.trips.LonLatPoint
 import no.turlink.app.ui.theme.Motion
 import org.json.JSONArray
@@ -33,7 +34,8 @@ import org.maplibre.geojson.Point
 
 /**
  * The marked routes on the map (`docs/map-screen.md`, "As built (the web's route finder)"): every route's path from the site's own vector
- * tiles, those a name search found drawn stronger on top, the route that is looked at, and a dot for a route no path shows. They lie under
+ * tiles, the lines of the walkers' routes that are listed, which are in no tile, those a name search found drawn stronger on top, the
+ * route that is looked at, and a dot for a route no path shows. They lie under
  * the base map's names and under everything of the person's own. The colours and widths are the web's (`route-paths.ts`).
  *
  * One of these belongs to one [style]. The tiles are asked for only once [show] has been given their address, and none while the map is too
@@ -50,6 +52,7 @@ internal class RouteLayers(
     private var chosen: List<Pair<Int?, List<LonLatPoint>>> = emptyList()
     private var part: Int? = null
     private var dots: List<RouteDot> = emptyList()
+    private var walkers: List<WalkerPath> = emptyList()
     private var seen: Boolean? = null
     private var fade = FADE_MS
 
@@ -59,7 +62,10 @@ internal class RouteLayers(
         val names = base.getOrNull(base.indexOfLast { it !is SymbolLayer } + 1)?.id
         style.addSource(GeoJsonSource(CHOSEN, NOTHING))
         style.addSource(GeoJsonSource(DOTS, NOTHING))
-        val lines = listOf(line(CHOSEN_CASING, CHOSEN, WHITE, WIDE_CASING), line(CHOSEN, CHOSEN, colour, WIDE))
+        style.addSource(GeoJsonSource(WALKERS, NOTHING))
+        val lines =
+            paths(WALKERS, WALKERS, WALKERS_FRONT) +
+                listOf(line(CHOSEN_CASING, CHOSEN, WHITE, WIDE_CASING), line(CHOSEN, CHOSEN, colour, WIDE))
         val dot =
             CircleLayer(DOTS, DOTS).withProperties(
                 PropertyFactory.circleColor(colour),
@@ -88,26 +94,28 @@ internal class RouteLayers(
         val named = paths?.front.orEmpty().isNotEmpty()
         val open = paths?.open == true
         val back = if (satellite) AERIAL_DIM else DIM
-        opacity(
-            BASE,
+        val base =
             if (!near) {
                 0f
             } else if (open || named) {
                 back
             } else {
                 1f
-            },
-        )
-        opacity(
-            FRONT,
+            }
+        val front =
             if (!near || !named) {
                 0f
             } else if (open) {
                 back
             } else {
                 1f
-            },
-        )
+            }
+        opacity(BASE, base)
+        opacity(FRONT, front)
+        // A walker's route in a named list was found by that name, as every other in it.
+        val walked = paths?.walkers.orEmpty().isNotEmpty()
+        opacity(WALKERS, if (walked) base else 0f)
+        opacity(WALKERS_FRONT, if (walked) front else 0f)
         chosenOpacity(if (open) 1f else 0f, paths?.part)
         style.getLayer(DOTS)?.setProperties(
             PropertyFactory.circleOpacity(dotStrength(paths, back)),
@@ -115,6 +123,7 @@ internal class RouteLayers(
         )
         wanted = near
         kept = open to paths?.dots.orEmpty().isNotEmpty()
+        keptWalkers = walked
     }
 
     private fun fadeOver(ms: Long) {
@@ -135,6 +144,7 @@ internal class RouteLayers(
 
     private var wanted = false
     private var kept = false to false
+    private var keptWalkers = false
 
     /** What has faded is taken off, so that no tile is asked for and nothing unseen can be pressed. */
     fun rest() {
@@ -147,6 +157,10 @@ internal class RouteLayers(
         if (!kept.second && dots.isNotEmpty()) {
             dots = emptyList()
             source(DOTS)?.setGeoJson(NOTHING)
+        }
+        if (!keptWalkers && walkers.isNotEmpty()) {
+            walkers = emptyList()
+            source(WALKERS)?.setGeoJson(NOTHING)
         }
     }
 
@@ -166,7 +180,7 @@ internal class RouteLayers(
         at: PointF,
         density: Float,
     ): List<PathHit> {
-        val found = map.queryRenderedFeatures(around(at, PathHits.DOT_REACH_DP * density), BASE, DOTS)
+        val found = map.queryRenderedFeatures(around(at, PathHits.DOT_REACH_DP * density), BASE, WALKERS, DOTS)
         return PathHits.meant(found.mapNotNull { hit(map, at, density, it) })
     }
 
@@ -202,7 +216,7 @@ internal class RouteLayers(
     /** Another publication has another address: its layers are made anew. */
     private fun useTiles(next: RouteTiles?) {
         if (next == null || next == tiles) return
-        PATHS.forEach { style.removeLayer(it) }
+        TILE_PATHS.forEach { style.removeLayer(it) }
         style.removeSource(SOURCE)
         val set =
             TileSet("2.2.0", next.url).apply {
@@ -210,14 +224,9 @@ internal class RouteLayers(
                 setMaxZoom(next.maxZoom.toFloat())
             }
         style.addSource(VectorSource(SOURCE, set))
-        listOf(
-            line(BASE_CASING, SOURCE, WHITE, if (satellite) AERIAL_CASING else THIN_CASING),
-            line(BASE, SOURCE, colour, if (satellite) AERIAL else THIN),
-            line(FRONT_CASING, SOURCE, WHITE, WIDE_CASING),
-            line(FRONT, SOURCE, colour, WIDE),
-        ).forEach {
+        paths(SOURCE, BASE, FRONT).forEach {
             it.setSourceLayer(SOURCE_LAYER)
-            style.addLayerBelow(it, CHOSEN_CASING)
+            style.addLayerBelow(it, WALKERS_CASING)
         }
         tiles = next
         activities = null
@@ -253,6 +262,10 @@ internal class RouteLayers(
         if (paths.dots.isNotEmpty() && paths.dots != dots) {
             dots = paths.dots
             source(DOTS)?.setGeoJson(dotsOf(paths.dots))
+        }
+        if (paths.walkers.isNotEmpty() && paths.walkers != walkers) {
+            walkers = paths.walkers
+            source(WALKERS)?.setGeoJson(walkersOf(paths.walkers))
         }
     }
 
@@ -298,6 +311,18 @@ internal class RouteLayers(
         PATHS.forEach { style.getLayer(it)?.setProperties(PropertyFactory.visibility(if (on) Property.VISIBLE else Property.NONE)) }
     }
 
+    /** The lines of [source] as every route is drawn ([base]), and over them as one that was found by its name is ([front]). */
+    private fun paths(
+        source: String,
+        base: String,
+        front: String,
+    ) = listOf(
+        line("$base-casing", source, WHITE, if (satellite) AERIAL_CASING else THIN_CASING),
+        line(base, source, colour, if (satellite) AERIAL else THIN),
+        line("$front-casing", source, WHITE, WIDE_CASING),
+        line(front, source, colour, WIDE),
+    )
+
     private fun line(
         id: String,
         source: String,
@@ -329,7 +354,11 @@ internal class RouteLayers(
         private const val CHOSEN = "tl-found-chosen"
         private const val CHOSEN_CASING = "$CHOSEN-casing"
         private const val DOTS = "tl-found-dots"
-        private val PATHS = listOf(BASE_CASING, BASE, FRONT_CASING, FRONT)
+        private const val WALKERS = "tl-found-walkers"
+        private const val WALKERS_CASING = "$WALKERS-casing"
+        private const val WALKERS_FRONT = "tl-found-walkers-front"
+        private val TILE_PATHS = listOf(BASE_CASING, BASE, FRONT_CASING, FRONT)
+        private val PATHS = TILE_PATHS + listOf(WALKERS_CASING, WALKERS, "$WALKERS_FRONT-casing", WALKERS_FRONT)
 
         private const val ROUTE = "route"
         private const val PART = "part"
@@ -369,11 +398,21 @@ internal class RouteLayers(
 
         private fun place(at: LonLatPoint) = JSONArray().put(at.lon).put(at.lat)
 
+        private fun along(line: List<LonLatPoint>) = JSONArray().apply { line.forEach { put(place(it)) } }
+
         private fun linesOf(lines: List<Pair<Int?, List<LonLatPoint>>>): String =
             collection(
                 lines.filter { it.second.size >= 2 }.map { (part, line) ->
-                    val along = JSONArray().apply { line.forEach { put(place(it)) } }
-                    feature("LineString", along, JSONObject().apply { part?.let { put(PART, it) } })
+                    feature("LineString", along(line), JSONObject().apply { part?.let { put(PART, it) } })
+                },
+            )
+
+        /** With what a tile says of a path, for a press on one ([hit]). */
+        private fun walkersOf(paths: List<WalkerPath>): String =
+            collection(
+                paths.filter { it.line.size >= 2 }.map {
+                    val said = JSONObject().put(ROUTE, it.id).putOpt("name", it.name).put("activity", it.activity.code)
+                    feature("LineString", along(it.line), said)
                 },
             )
 

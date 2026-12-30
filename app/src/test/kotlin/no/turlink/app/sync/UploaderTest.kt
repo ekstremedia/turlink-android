@@ -30,6 +30,7 @@ import no.turlink.app.recording.Zones
 import no.turlink.app.recording.fixAt
 import no.turlink.app.recording.testRecorder
 import no.turlink.app.recording.zoneAt
+import no.turlink.app.serverAnswer
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -365,8 +366,8 @@ class UploaderTest {
             clock.advance(10 * 60_000)
             restarted().tick()
             assertTrue(walk("w1").endSent)
-            // The PUT is not repeated and the first batch is not sent again: it goes on from where the server stood.
-            assertTrue(server.callsOf("put").isEmpty())
+            // The first batch is not sent again: a fence settles the second, and it goes on from where the server stood.
+            assertEquals(1, server.callsOf("put").size)
             assertEquals(
                 "500",
                 server
@@ -740,6 +741,233 @@ class UploaderTest {
             assertTrue(walk("w1").endSent)
         }
 
+    // A weak signal (R11) ----------------------------------------------------------------------------------------------
+
+    /** The number of points of each batch the server was sent. */
+    private fun Rig.sizes() = server.callsOf("points").map { it.detail.split(',').size }
+
+    /** Rounds as the service and the system make them, each when the pause after the one before is over. */
+    private suspend fun Rig.rounds(
+        times: Int,
+        by: Uploader = uploader,
+    ) = repeat(times) {
+        clock.advance(300_000)
+        by.tick()
+    }
+
+    @Test
+    fun `a batch that got no answer is followed by one half as large, and the walk gets through a weak signal`() =
+        rig {
+            seed("w1", points = 1_200)
+            server.carries = 130
+            rounds(3)
+            assertEquals(listOf(500, 250, 125, 250), sizes())
+            rounds(20)
+            val trip = server.trips.getValue("w1")
+            assertEquals((0 until 1_200).toList(), trip.points.map { it.first })
+            assertTrue(walk("w1").endSent)
+        }
+
+    @Test
+    fun `a batch grows again with each one that is taken, up to 500`() =
+        rig {
+            seed("w1", points = 2_000)
+            server.carries = 60
+            rounds(5)
+            server.calls.clear()
+            server.carries = Int.MAX_VALUE
+            rounds(1)
+            assertEquals(listOf(50, 100, 200, 400, 500), sizes().take(5))
+        }
+
+    @Test
+    fun `no batch is made smaller than 50, and one that small goes again as it was`() =
+        rig {
+            seed("w1", points = 600)
+            server.carries = 0
+            rounds(8)
+            assertEquals(listOf(500, 250, 125, 63, 50, 50, 50, 50), sizes())
+            // Each larger one was settled first. The small ones need no checkpoint.
+            assertEquals(1 + 4, server.callsOf("put").size)
+        }
+
+    @Test
+    fun `a busy server and one that fails make no batch smaller`() =
+        rig {
+            seed("w1", points = 600)
+            server.fail("points", Reply(503))
+            server.fail("points", Reply(429, retryAfterS = 10))
+            rounds(3)
+            assertEquals(listOf(500, 500, 500, 100), sizes())
+            assertEquals("no checkpoint", 1, server.callsOf("put").size)
+        }
+
+    @Test
+    fun `points that had arrived though their answer did not are not sent again`() =
+        rig {
+            seed("w1", points = 600)
+            server.carries = 300
+            server.storesUnanswered = true
+            rounds(2)
+            assertEquals(listOf(500, 100), sizes())
+            assertEquals(
+                (0 until 600).toList(),
+                server.trips
+                    .getValue("w1")
+                    .points
+                    .map { it.first },
+            )
+        }
+
+    @Test
+    fun `a checkpoint without an answer leaves the batch in doubt and is asked for again`() =
+        rig {
+            seed("w1", points = 600)
+            server.carries = 300
+            rounds(1)
+            server.fail("put", Reply(0), times = 2)
+            rounds(2)
+            assertEquals("nothing is sent before it is settled", listOf(500), sizes())
+            assertEquals(500, walk("w1").maybeSentTo)
+            server.carries = Int.MAX_VALUE
+            rounds(1)
+            assertEquals(listOf(500, 250, 350), sizes())
+        }
+
+    @Test
+    fun `a new process goes by the batch that the last one left in doubt`() =
+        rig {
+            seed("w1", points = 600)
+            server.carries = 300
+            rounds(1)
+            rounds(1, by = restarted())
+            assertEquals(listOf(500, 250, 350), sizes())
+        }
+
+    /** Another client with the same login has written the walk's points up to number [to], from the server's [from] on. */
+    private suspend fun Rig.elsewhere(
+        to: Int,
+        from: Int = 0,
+        uuid: String = "w1",
+    ) {
+        val points = (from until to).map { NumberedPoint(it, QueueEntry(it, point(it))) }
+        assertEquals(200, server.points("tok-a1", uuid, points, uploadEpoch = server.trips.getValue(uuid).uploadEpoch).status)
+        server.calls.clear()
+    }
+
+    /** A walk of [points] whose first batch, of 500, got no answer and never arrived. */
+    private suspend fun Rig.doubtful(
+        points: Int,
+        running: Boolean = false,
+    ) {
+        seed("w1", points, running = running)
+        server.fail("points", Reply(0))
+        rounds(1)
+        assertEquals(500, walk("w1").maybeSentTo)
+    }
+
+    private fun Rig.stored() =
+        server.trips
+            .getValue("w1")
+            .points
+            .map { it.first }
+
+    @Test
+    fun `a walk that the server has more of than the batch in doubt goes on from there`() =
+        rig {
+            doubtful(points = 800)
+            elsewhere(to = 600)
+            rounds(1)
+            assertEquals(1L, walk("w1").uploadEpoch)
+            assertEquals("sent once, from the server's number", (600 until 800).joinToString(","), server.callsOf("points").single().detail)
+            assertEquals((0 until 800).toList(), stored())
+            assertTrue(walk("w1").endSent)
+        }
+
+    @Test
+    fun `a walk that the server has more of than this phone is ended`() =
+        rig {
+            doubtful(points = 550)
+            elsewhere(to = 600)
+            rounds(1)
+            assertTrue(walk("w1").endSent)
+            assertEquals(listOf("put", "end"), server.calls.map { it.op })
+        }
+
+    @Test
+    fun `a walk being recorded goes on when it is longer than what the server had`() =
+        rig {
+            doubtful(points = 550, running = true)
+            elsewhere(to = 600)
+            rounds(1)
+            assertNull(walk("w1").maybeSentTo)
+            (550 until 640).forEach { stores.queue.append("w1", QueueEntry(it, point(it))) }
+            rounds(1)
+            assertEquals((0 until 640).toList(), stored())
+            assertEquals(640, walk("w1").nextSeq)
+        }
+
+    @Test
+    fun `a server that has lost points it had confirmed is given them again`() =
+        rig {
+            seed("w1", points = 700)
+            server.trips["w1"] = FakeServer.Trip("w1", TestClock.START)
+            elsewhere(to = 300)
+            stores.walks.updateWalk("w1") { it.copy(putSent = true, created = true, nextSeq = 400, maybeSentTo = 700) }
+            rounds(1)
+            assertEquals((0 until 700).toList(), stored())
+            assertTrue(walk("w1").endSent)
+        }
+
+    @Test
+    fun `what the server has of a hidden zone past the batch in doubt is deleted, and nothing more of it is sent`() =
+        rig {
+            doubtful(points = 800)
+            elsewhere(to = 600)
+            // It covers the last points that the server has and the first that it has not.
+            val place = point(600)
+            zones = listOf(Zone(1, place.lat, place.lon, 100.0, null, 0.0, 0.3))
+            rounds(1)
+            val trip = server.trips.getValue("w1")
+            assertTrue(trip.points.none { Zones.insideAny(zones!!, it.second.place, Geodesy) })
+            val hidden = (0 until 800).filter { Zones.insideAny(zones!!, point(it).place, Geodesy) }
+            assertTrue("on both sides of the server's number", hidden.first() in 501..599 && hidden.last() > 600)
+            assertEquals("${hidden.first()}-599", server.callsOf("deletePoints").single().detail)
+            assertEquals("every other point is there once", 800 - hidden.size, trip.points.size)
+            assertEquals(trip.points.size, trip.points.distinctBy { it.second.t }.size)
+            assertTrue(walk("w1").endSent)
+        }
+
+    @Test
+    fun `a lost checkpoint and a closed app do not keep the walk from going on`() =
+        rig {
+            doubtful(points = 800)
+            elsewhere(to = 600)
+            server.loseReply("put")
+            rounds(1)
+            assertEquals("nothing is known of it", 0L to 500, walk("w1").run { uploadEpoch to maybeSentTo })
+            rounds(1, by = restarted())
+            assertEquals((0 until 800).toList(), stored())
+            assertEquals(2L, walk("w1").uploadEpoch)
+            assertTrue(walk("w1").endSent)
+        }
+
+    @Test
+    fun `a checkpoint that comes after the account changed is kept for the walk, and nothing is sent as the other`() =
+        rig {
+            doubtful(points = 800)
+            elsewhere(to = 600)
+            server.onCall = { if (it.op == "put") login = Login("tok-a2", "a2") }
+            rounds(1)
+            assertEquals(listOf("put"), server.calls.map { it.op })
+            server.onCall = {}
+            login = Login("tok-a1", "a1")
+            rounds(1)
+            assertEquals(listOf("tok-a1"), server.calls.map { it.token }.distinct())
+            assertEquals((0 until 800).toList(), stored())
+            assertTrue(walk("w1").endSent)
+        }
+
     @Test
     fun `a rejected retry cannot renumber a batch still in flight without a fence`() =
         rig { _ ->
@@ -1068,6 +1296,7 @@ class UploaderTest {
             uploader.flush()
             zones = listOf(zoneAt(203.0, radius = 100.0))
             restarted().flush()
+            recorder.askStillStop()
             val uuid = recorder.stillStop()!!.uuid
             restarted().flush()
             val trip = server.trips.getValue(uuid)
@@ -1082,6 +1311,7 @@ class UploaderTest {
             server.loseReply("points")
             uploader.flush()
             zones = listOf(zoneAt(203.0, radius = 100.0))
+            recorder.askStillStop()
             val uuid = recorder.stillStop()!!.uuid
             restarted().flush()
             val trip = server.trips.getValue(uuid)
@@ -1100,6 +1330,7 @@ class UploaderTest {
             val delayed = stores.queue.range(uuid, 0, 6).mapIndexed { i, entry -> NumberedPoint(i, entry) }
             server.fail("points", Reply(0))
             uploader.flush()
+            recorder.askStillStop()
             recorder.stillStop()
             server.calls.clear()
             server.loseReply("put")
@@ -1174,6 +1405,21 @@ class UploaderTest {
             restarted().flush()
             assertEquals(listOf(0, 1, 2, 6), trip.points.map { it.first })
             assertEquals(listOf(6), trip.breaks)
+        }
+
+    @Test
+    fun `a late batch refused for a newer epoch starts the walk again past the epoch that the refusal names`() =
+        rig { _ ->
+            val refusal = serverAnswer("upload-conflict")
+            val epoch = refusal.getLong("upload_epoch")
+            seed("w1", 5, build = { it.copy(putSent = true, created = true, nextSeq = 3) })
+            server.trips["w1"] = FakeServer.Trip("w1", TestClock.START, nextSeq = refusal.getInt("next_seq"), uploadEpoch = epoch)
+            server.fail("points", Reply(409, refusal))
+            uploader.flush()
+            assertEquals(listOf("3,4", "0,1,2,3,4"), server.callsOf("points").map { it.detail })
+            assertEquals(epoch + 1, walk("w1").uploadEpoch)
+            assertEquals((0 until 5).toList(), stored())
+            assertTrue(walk("w1").endSent)
         }
 
     @Test
@@ -1408,7 +1654,7 @@ class UploaderTest {
     // The round: one at a time, and what it shows
 
     @Test
-    fun `exclusive work waits for the round that is running and starts no round meanwhile`() =
+    fun `exclusive work waits for the request that is out, and the round goes on after it`() =
         rig { scope ->
             seed("w1", 2)
             val reached = CompletableDeferred<Unit>()
@@ -1452,7 +1698,7 @@ class UploaderTest {
                     log += "round done"
                 }
             reached.await()
-            val exclusive = scope.launch { uploader.exclusive { log += "exclusive" } }
+            val exclusive = scope.launch { uploader.exclusive { log += "exclusive after ${server.calls.map { it.op }}" } }
             // Another beat while the round runs: it joins, it does not start a second round.
             val beat =
                 scope.launch {
@@ -1465,9 +1711,9 @@ class UploaderTest {
             round.join()
             exclusive.join()
             beat.join()
-            assertEquals("round done", log.first())
-            assertEquals(1, server.callsOf("put").size)
-            assertTrue("exclusive" in log)
+            assertEquals(listOf("beat done", "exclusive after [put]", "round done"), log.sorted())
+            assertEquals("the round stands back for it", "exclusive after [put]", log.first())
+            assertEquals(listOf("put", "points", "end"), server.calls.map { it.op })
         }
 
     @Test

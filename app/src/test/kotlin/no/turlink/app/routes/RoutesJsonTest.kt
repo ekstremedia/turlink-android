@@ -1,6 +1,7 @@
 package no.turlink.app.routes
 
 import no.turlink.app.trips.LonLatPoint
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -53,6 +54,51 @@ class RoutesJsonTest {
                 .single()
                 .summary.follow,
         )
+    }
+
+    @Test
+    fun `a walker's row has its own version and its line, and one of the catalogue has neither`() {
+        val (near, away) =
+            RoutesJson.page(searchBody(listOf(walkerBody("w1", version = "41"), walkerBody("w2", elsewhere = true), routeBody("a"))))!!.rows
+        assertTrue(near.summary.byWalker)
+        assertEquals("41", near.summary.communityRevision)
+        assertEquals(listOf(LonLatPoint(10.1, 60.1), LonLatPoint(10.16, 60.14), LonLatPoint(10.2, 60.2)), near.walkerPath)
+        assertFalse(near.walkerElsewhere)
+        assertTrue(away.walkerElsewhere)
+        val official = page { }!!.rows.single()
+        assertFalse(official.summary.byWalker)
+        assertTrue(official.walkerPath.isEmpty())
+        // What a phone keeps of a favourite, and what a line of another shape does.
+        assertEquals(near.summary, RoutesJson.summaryOf(RoutesJson.write(near.summary)))
+        assertEquals(official.summary, RoutesJson.summaryOf(RoutesJson.write(official.summary)))
+        assertNull(RoutesJson.page(searchBody(listOf(walkerBody("w") { put("walker_path", JSONArray("[[10.1]]")) }))))
+        val long = JSONArray(List(65) { JSONArray(listOf(10.1, 60.1)) })
+        assertNull(RoutesJson.page(searchBody(listOf(walkerBody("w") { put("walker_path", long) }))))
+    }
+
+    @Test
+    fun `what a walker has not told is null in the answer, and none in the preview`() {
+        val silent = RoutesJson.preview(walkerPreviewBody("w"))!!
+        assertEquals(WalkerNotes(null, null, null, null), silent.notes)
+        assertTrue(silent.notice.byWalker)
+        assertEquals("Kari Eksempel", silent.notice.author)
+        assertEquals(RouteLicence.BY, silent.notice.licence)
+
+        val told =
+            RoutesJson.preview(
+                walkerPreviewBody("w", notice = walkerNotice(author = null, licence = CC0)) {
+                    put("description", " Over myra. ").put("access", "").put("changes", "Kortet ned.")
+                    put("credit", JSONObject("""{"title":"Eksempelruta","author":null,"licence":"CC0","original":null}"""))
+                },
+            )!!
+        assertEquals(WalkerNotes("Over myra.", null, "Kortet ned.", WalkerNotes.Original("Eksempelruta", null, "CC0")), told.notes)
+        assertNull(told.notice.author)
+        assertEquals(RouteLicence.ZERO, told.notice.licence)
+
+        val official = RoutesJson.preview(previewBody(routeBody("a")))!!
+        assertNull(official.notes)
+        assertFalse(official.notice.byWalker)
+        assertNull("Kartverket is no walker", official.notice.author)
     }
 
     @Test

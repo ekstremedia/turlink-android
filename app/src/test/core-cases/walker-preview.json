@@ -1,0 +1,101 @@
+{
+  "id": "20000000-0000-4000-8000-000000000002",
+  "revision": "17",
+  "notice": {
+    "attribution": "author_api",
+    "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+    "source_url": ""
+  },
+  "result": {
+    "community_revision": "17",
+    "kind": "outing",
+    "id": "20000000-0000-4000-8000-000000000002",
+    "route_id": "20000000-0000-4000-8000-000000000002",
+    "label": "named",
+    "name": "Granlia",
+    "activity": "walking",
+    "special_types": [],
+    "grade_state": "graded",
+    "grade": "medium",
+    "shape": "line",
+    "sections": 1,
+    "finish": "one_way",
+    "total_m": 1250,
+    "bounds": [
+      10.0,
+      60.0,
+      10.01,
+      60.01
+    ],
+    "start": [
+      10.0,
+      60.0
+    ],
+    "follow": true,
+    "end": [
+      10.01,
+      60.01
+    ],
+    "covers_route": true
+  },
+  "preview": {
+    "lines": [
+      [
+        [
+          10.0,
+          60.0
+        ],
+        [
+          10.001,
+          60.002
+        ],
+        [
+          10.01,
+          60.01
+        ]
+      ]
+    ],
+    "partial": false
+  },
+  "community": {
+    "month": null,
+    "access": "Bus",
+    "author": "author_api",
+    "credit": null,
+    "editor": null,
+    "months": [
+      5,
+      6
+    ],
+    "places": [
+      {
+        "lat": 60.002,
+        "lon": 10.001,
+        "kind": "parking",
+        "name": "North",
+        "note": "Near bridge"
+      }
+    ],
+    "changes": "",
+    "licence": "CC-BY-4.0",
+    "ascent_m": 0.0,
+    "revision": 1,
+    "suitable": [
+      "children"
+    ],
+    "walked_on": "2024-02-29",
+    "duration_s": 800,
+    "description": "Over the hill",
+    "profile": [
+      [
+        229.26625828350683,
+        23.5
+      ],
+      [
+        1250.0,
+        25.0
+      ]
+    ],
+    "can_contact": true
+  }
+}

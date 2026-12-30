@@ -1,5 +1,7 @@
 package no.turlink.app.recording
 
+import java.io.IOException
+
 /**
  * The three stores in memory, for the tests that are not about SQLite. `WalkStoreContractTest` runs every case against this and
  * against the Room stores, so that what the recorder, the upload and the library are tested on here is what the device runs on.
@@ -13,21 +15,51 @@ class MemoryStores {
     private val discardRows = linkedSetOf<Pair<Owner, String>>()
     private val metaRows = mutableMapOf<Pair<Owner, String>, String>()
 
-    /** When set, every write of the queue or the walks throws: a full or damaged disk. */
+    /** When set, every write throws: a full or damaged disk. */
     var failing = false
 
+    /** When set, every read throws too: a disk so full that the database cannot be opened. */
+    var closed = false
+
     private fun mayWrite() {
-        if (failing) error("disk full")
+        mayRead()
+        if (failing) throw IOException("disk full")
     }
+
+    private fun mayRead() {
+        if (closed) throw IOException("unable to open the database file")
+    }
+
+    /** What is there, for a test to look at while the app cannot. */
+    fun held(uuid: String): Walk? = walkRows[uuid]
+
+    /** What a process that ends now leaves on the disk: the walks and the discards, for the process after it. */
+    fun leftOnDisk(): MemoryStores =
+        MemoryStores().also { next ->
+            next.walkRows += walkRows
+            queues.forEach { (uuid, entries) -> next.queues[uuid] = entries.toMutableList() }
+            originalRows.forEach { (uuid, rows) -> next.originalRows[uuid] = rows.toMutableMap() }
+            next.discardRows += discardRows
+        }
 
     val walks: WalkStore =
         object : WalkStore {
-            override suspend fun walks(owner: Owner) =
-                walkRows.values.filter { it.owner == owner }.sortedWith(compareByDescending<Walk> { it.startedAtMs }.thenBy { it.uuid })
+            override suspend fun walks(owner: Owner): List<Walk> {
+                mayRead()
+                return walkRows.values
+                    .filter { it.owner == owner }
+                    .sortedWith(compareByDescending<Walk> { it.startedAtMs }.thenBy { it.uuid })
+            }
 
-            override suspend fun allWalks() = walkRows.values.toList()
+            override suspend fun allWalks(): List<Walk> {
+                mayRead()
+                return walkRows.values.toList()
+            }
 
-            override suspend fun walk(uuid: String) = walkRows[uuid]
+            override suspend fun walk(uuid: String): Walk? {
+                mayRead()
+                return walkRows[uuid]
+            }
 
             override suspend fun putWalk(walk: Walk) {
                 mayWrite()
@@ -76,6 +108,7 @@ class MemoryStores {
                 from: String,
                 to: String,
             ) {
+                mayWrite()
                 val walk = walkRows.remove(from) ?: return
                 walkRows[to] = walk.copy(uuid = to)
                 queues.remove(from)?.let { queues[to] = it }
@@ -86,12 +119,17 @@ class MemoryStores {
                 uuids: List<String>,
                 to: Owner,
             ) {
+                mayWrite()
                 uuids.forEach { uuid -> walkRows[uuid]?.let { walkRows[uuid] = it.copy(owner = to) } }
             }
 
-            override suspend fun zones() = zoneRows.values.sortedBy { it.id }
+            override suspend fun zones(): List<Zone> {
+                mayRead()
+                return zoneRows.values.sortedBy { it.id }
+            }
 
             override suspend fun putZone(zone: Zone): Zone {
+                mayWrite()
                 val stored = if (zone.id == 0L) zone.copy(id = nextZone++) else zone
                 if (zoneRows[stored.id]?.copy(name = null) != stored.copy(name = null)) markZonesChanged()
                 zoneRows[stored.id] = stored
@@ -99,6 +137,7 @@ class MemoryStores {
             }
 
             override suspend fun deleteZone(id: Long) {
+                mayWrite()
                 if (zoneRows.remove(id) != null) markZonesChanged()
             }
 
@@ -106,12 +145,16 @@ class MemoryStores {
                 walkRows.values.filter { !it.endSent }.forEach { walkRows[it.uuid] = it.copy(zonesChanged = true) }
             }
 
-            override suspend fun pendingDiscards(owner: Owner) = discardRows.filter { it.first == owner }.map { it.second }
+            override suspend fun pendingDiscards(owner: Owner): List<String> {
+                mayRead()
+                return discardRows.filter { it.first == owner }.map { it.second }
+            }
 
             override suspend fun queueDiscard(
                 owner: Owner,
                 uuid: String,
             ) {
+                mayWrite()
                 discardRows += owner to uuid
             }
 
@@ -119,23 +162,29 @@ class MemoryStores {
                 owner: Owner,
                 uuid: String,
             ) {
+                mayWrite()
                 discardRows -= owner to uuid
             }
 
             override suspend fun meta(
                 owner: Owner,
                 name: String,
-            ) = metaRows[owner to name]
+            ): String? {
+                mayRead()
+                return metaRows[owner to name]
+            }
 
             override suspend fun putMeta(
                 owner: Owner,
                 name: String,
                 value: String,
             ) {
+                mayWrite()
                 metaRows[owner to name] = value
             }
 
             override suspend fun removeOwner(owner: Owner) {
+                mayWrite()
                 walkRows.values.filter { it.owner == owner }.forEach {
                     walkRows.remove(it.uuid)
                     queues.remove(it.uuid)
@@ -146,6 +195,7 @@ class MemoryStores {
             }
 
             override suspend fun removeAll() {
+                mayWrite()
                 walkRows.clear()
                 queues.clear()
                 originalRows.clear()
@@ -156,7 +206,10 @@ class MemoryStores {
 
     val queue: UploadQueue =
         object : UploadQueue {
-            private fun list(uuid: String) = queues.getOrPut(uuid) { mutableListOf() }
+            private fun list(uuid: String): MutableList<QueueEntry> {
+                mayRead()
+                return queues.getOrPut(uuid) { mutableListOf() }
+            }
 
             override suspend fun append(
                 uuid: String,
@@ -188,6 +241,7 @@ class MemoryStores {
                 uuid: String,
                 positions: List<Int>,
             ) {
+                mayWrite()
                 val list = list(uuid)
                 val doomed = positions.toSet().mapNotNull { list.getOrNull(it) }
                 list.removeAll(doomed.toSet())
@@ -198,6 +252,7 @@ class MemoryStores {
                 from: Int,
                 doomed: (QueueEntry) -> Boolean,
             ): Int {
+                mayWrite()
                 val list = list(uuid)
                 var removed = 0
                 val kept = mutableListOf<QueueEntry>()
@@ -220,6 +275,7 @@ class MemoryStores {
                 uuid: String,
                 n: Int,
             ): UploadQueue.Dropped {
+                mayWrite()
                 val list = list(uuid)
                 val first = list.count { it.n <= n }
                 val removed = list.size - first
@@ -228,6 +284,7 @@ class MemoryStores {
             }
 
             override suspend fun purge(uuid: String) {
+                mayWrite()
                 queues.remove(uuid)
             }
         }
@@ -246,6 +303,7 @@ class MemoryStores {
                 owner: Owner,
                 uuid: String,
             ): List<Original> {
+                mayRead()
                 if (walkRows[uuid]?.owner != owner) return emptyList()
                 return originalRows[uuid]?.values?.sortedBy { it.n }.orEmpty()
             }
@@ -254,6 +312,7 @@ class MemoryStores {
                 uuid: String,
                 n: Int,
             ) {
+                mayWrite()
                 originalRows[uuid]?.keys?.removeAll { it > n }
             }
         }

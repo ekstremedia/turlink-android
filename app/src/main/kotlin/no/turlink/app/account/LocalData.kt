@@ -22,9 +22,10 @@ interface LocalData {
     /**
      * Removes what the device holds for the account [userId] that was just deleted (map-screen R24: "delete means everywhere,
      * originals included"): its walks with their originals and queues, its discards and its small answers. Another account's walks
-     * and the guest's stay, locked to their owners (R23); the hidden zones are the device's and stay.
+     * and the guest's stay, locked to their owners (R23); the hidden zones are the device's and stay. False when the storage is so
+     * full that nothing could be deleted: it is done when there is room ([no.turlink.app.recording.Owed]).
      */
-    fun eraseAccountData(userId: Long)
+    fun eraseAccountData(userId: Long): Boolean
 
     /** A changed weight makes earlier active calorie estimates obsolete. */
     suspend fun forgetStatistics(userId: Long) = Unit
@@ -52,7 +53,7 @@ class AndroidLocalData(
         RecordingGraph.get(app).forgetStatistics(Owners.account(userId))
     }
 
-    override fun eraseAccountData(userId: Long) {
+    override fun eraseAccountData(userId: Long): Boolean {
         // The recording in progress is stopped and thrown away before the data goes (a fix written after would make the walk again),
         // exactly as the upload's own `account_deleted` path does; and the rounds asked for are asked again only if another account
         // still has something to send (the work is not per account).
@@ -61,9 +62,10 @@ class AndroidLocalData(
         // A delayed deletion response for a previous account must leave the current account's route alone.
         val active = runBlocking { graph.login.current()?.owner }
         if (active == null || active == owner) stopFollowing()
-        runBlocking { graph.removeOwner(owner) }
+        val gone = runBlocking { graph.removeOwner(owner) }
         UploadScheduler.cancelAll(app)
         runBlocking { graph.scheduleUpload(app) }
+        return gone
     }
 
     /**

@@ -7,13 +7,14 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
-import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -36,6 +38,7 @@ import no.turlink.app.BuildConfig
 import no.turlink.app.R
 import no.turlink.app.account.AccountMessage
 import no.turlink.app.account.AccountUiState
+import no.turlink.app.data.db.nettedScope
 import no.turlink.app.favourites.AskedFavourites
 import no.turlink.app.favourites.FavouriteTrouble
 import no.turlink.app.favourites.Favourites
@@ -54,6 +57,7 @@ import no.turlink.app.map.Locate
 import no.turlink.app.map.LocateMode
 import no.turlink.app.map.MapChoices
 import no.turlink.app.map.MapDetails
+import no.turlink.app.map.MapRetry
 import no.turlink.app.map.RestoreGate
 import no.turlink.app.map.details
 import no.turlink.app.network.ApiEndpoint
@@ -68,7 +72,9 @@ import no.turlink.app.recording.NumbersFormat
 import no.turlink.app.recording.Owner
 import no.turlink.app.recording.Owners
 import no.turlink.app.recording.Phase
+import no.turlink.app.recording.Recorder
 import no.turlink.app.recording.RecorderState
+import no.turlink.app.recording.RecorderStoppedException
 import no.turlink.app.recording.RecordingGraph
 import no.turlink.app.recording.ThemeChoice
 import no.turlink.app.recording.TrackVisibility
@@ -100,6 +106,8 @@ import no.turlink.app.sync.LateUpload
 import no.turlink.app.sync.Login
 import no.turlink.app.sync.SharingState
 import no.turlink.app.sync.SyncEvent
+import no.turlink.app.sync.SyncState
+import no.turlink.app.sync.Uploader
 import no.turlink.app.trips.CachedRoute
 import no.turlink.app.trips.DeviceTracks
 import no.turlink.app.trips.FinderGroups
@@ -150,6 +158,15 @@ sealed interface Note {
         override val key: Long,
     ) : Note
 
+    /** A clean of past trips that stopped before it was through: what was cleaned, how far it came, and [why] when that is not known. */
+    data class CleaningStopped(
+        val done: Cleaned,
+        @StringRes val why: Int?,
+        override val key: Long,
+    ) : Note {
+        override val tag = "map-note-zone-clean-stopped"
+    }
+
     /**
      * Full screen holds this one back until it ends (R38): it neither says that something is wrong nor answers a press. Every other
      * note comes in over full screen.
@@ -159,6 +176,13 @@ sealed interface Note {
 
 /** Which of the permission notes the screen shows (`map-permission-note`). */
 enum class PermissionNote { EXPLAIN, SETTINGS }
+
+/** A hidden zone that is being cleaned out of the trips already uploaded (R21): [looked] trips are done. [total] is null until known. */
+data class CleaningZone(
+    val zone: Long,
+    val looked: Int = 0,
+    val total: Int? = null,
+)
 
 /** A zone being placed (R20): its radius so far, and the zone it replaces when an existing one is moved (none today). */
 data class Placing(
@@ -210,7 +234,7 @@ data class MapUi(
     val note: Note? = null,
     /** A note that waits for full screen to end ([Note.waits]) while another one, which did not wait, has [note]. */
     val held: Note? = null,
-    val cleaning: Long? = null,
+    val cleaning: CleaningZone? = null,
     /** "Log out" was pressed while a walk exists: the leave question (R34) is open. */
     val leaveAsk: Boolean = false,
     /** The permission pane was raised because a walk is waiting to be taken up: Allow then takes it up instead of recording anew. */
@@ -252,10 +276,12 @@ data class TripRow(
 /** What the sign-in's question is about (R10a), and whose sign-in it is. */
 data class AdoptAsk(
     val owner: Owner,
-    /** The guest's finished trips that are asked about; 0 when that was answered before. */
-    val trips: Int,
+    /** The guest's finished trips that are asked about, and that a yes moves; empty when there is none it was not told no about. */
+    val walks: List<String>,
     val favourites: AskedFavourites? = null,
-)
+) {
+    val trips: Int get() = walks.size
+}
 
 /** A trip a dialog is about: its uuid and the name the dialog shows (the person's, the server's, or the day). */
 data class TripAsk(
@@ -337,6 +363,9 @@ class PendingExport {
 class MapScreenModel(
     private val app: Application,
 ) : AndroidViewModel(app) {
+    /** The scope of every job here: a full storage ends the job and never the app. */
+    private val viewModelScope = nettedScope()
+
     private val graph: RecordingGraph get() = RecordingGraph.get(app)
 
     private val mutableUi = MutableStateFlow(MapUi())
@@ -414,6 +443,7 @@ class MapScreenModel(
                 seen = ::sharedSeen,
                 visibility = ::visibilityNow,
                 current = { login(graph) },
+                leaving = { leaving },
             ),
             viewModelScope,
         )
@@ -441,7 +471,7 @@ class MapScreenModel(
                 override suspend fun follow(
                     walk: Walk,
                     summary: JSONObject?,
-                ) = withContext(Dispatchers.IO) { graph.cuts.follow(walk, summary) }
+                ) = withContext(Dispatchers.IO) { graph.library.follow(walk, summary) }
 
                 override suspend fun changed(uuid: String) = trimmed(uuid)
 
@@ -609,6 +639,12 @@ class MapScreenModel(
     /** Reads again when a walk has been sent, from the graph [bind] found. */
     private var sentJob: Job? = null
 
+    /** Sends what waits while the map is seen ([sendWhatWaits]), for the graph [bind] found. */
+    private var sendJob: Job? = null
+
+    /** The map is what the person sees, with the app in front. */
+    private val inView = MutableStateFlow(false)
+
     /** Follows the sharing of the graph [bind] found; declared before `init`, which binds the first. */
     private var sharingJob: Job? = null
 
@@ -686,8 +722,14 @@ class MapScreenModel(
     }
 
     private fun command(next: MapCommand) {
-        routes.movedElsewhere()
+        mapTaken()
         send(next)
+    }
+
+    /** The map goes elsewhere than to a route. Where the person is known, it is not kept back for them any longer (R46). */
+    private fun mapTaken() {
+        routes.movedElsewhere()
+        if (mutablePosition.value != null) positionHeld = false
     }
 
     private fun send(next: MapCommand) {
@@ -718,6 +760,8 @@ class MapScreenModel(
                 mutableUi.update { ui -> ui.copy(locate = Locate.fit(ui.locate)) }
                 send(it)
             },
+            holds = ::routeTakesMap,
+            letsGo = { centredOnce = false },
             clock = SystemClock::elapsedRealtime,
         )
 
@@ -829,6 +873,8 @@ class MapScreenModel(
             state = sharing,
             prepare = { viewModelScope.launch { graph.sharing.prepare() } },
             share = { walk, friends, all -> viewModelScope.async { graph.sharing.share(walk, friends, all) }.await() },
+            shareOnline = { walk, friends -> viewModelScope.async { graph.sharing.shareOnline(walk, friends) }.await() },
+            shareLink = { walk, password -> viewModelScope.async { graph.sharing.shareLink(walk, password) }.await() },
             stop = { viewModelScope.launch { graph.sharing.stop() } },
             dismiss = { viewModelScope.launch { graph.sharing.dismiss() } },
         )
@@ -1001,8 +1047,8 @@ class MapScreenModel(
 
     /**
      * Whether a walk of the person's own is not ended: the one being recorded, or one the device holds as running for the owner of
-     * now. Another owner's, left behind by a kill, is invisible here (R23) and holds nothing back. Null when that cannot be read,
-     * which counts as one ([RouteClient]).
+     * now ([runningWalk]). To an account, another account's that a kill left behind is invisible here (R23) and holds nothing back.
+     * Null when that cannot be read, which counts as one ([RouteClient]).
      */
     private suspend fun walkKept(): Boolean? {
         if (erasing) return null
@@ -1011,7 +1057,7 @@ class MapScreenModel(
         return try {
             withContext(Dispatchers.IO) {
                 val owner = login(asked)?.owner ?: Owners.GUEST
-                asked.walks.allWalks().any { it.running && it.owner == owner }
+                asked.runningWalk(owner) != null
             }
         } catch (e: CancellationException) {
             throw e
@@ -1091,6 +1137,21 @@ class MapScreenModel(
         viewModelScope.launch {
             RecordingGraph.syncEvents.collect(::onSync)
         }
+        // A trip that was deleted as the last process ended is still here: it goes now, and the server is told. It is told of one that only
+        // the account holds too, for which that process may not have come to ask for a round. So does what a full storage put off.
+        viewModelScope.launch(Dispatchers.IO) {
+            val settled = graph.owed.settle()
+            val went = runCatching { graph.finishDiscards() }.getOrDefault(emptyList()).isNotEmpty()
+            if (went || settled || runCatching { graph.hasDiscards() }.getOrDefault(false)) graph.scheduleUpload(app)
+            if (went || settled) refresh()
+        }
+        // Record, or a walk that was to be taken up, found no room: there is no recording to show it. The next look may try again.
+        viewModelScope.launch {
+            RecordingHost.noRoom.collect {
+                restoreGate.failed()
+                sayNoRoom()
+            }
+        }
         // Stop in the follow's notification is the person's, as in the bar; the app's own endings of a follow are not told here.
         viewModelScope.launch { FollowHost.personStops.collect { dropLinkWalk() } }
         // Recheck held cells, route starts and both Yr links when a zone changes (R46).
@@ -1114,6 +1175,9 @@ class MapScreenModel(
                     // The walk's originals are final now: the lines drawn from them are read once more.
                     browse.invalidateDevice()
                     refresh()
+                    // Somebody signed in during a guest's walk: only now can it be asked about, and it is in no list until then (R10a).
+                    val owner = mutableOwner.value
+                    if (owner != Owners.GUEST) viewModelScope.launch { askAdopt(owner) }
                 }
                 was = state.phase
             }
@@ -1234,10 +1298,44 @@ class MapScreenModel(
                     .drop(1)
                     .collect { refresh() }
             }
+        sendJob?.cancel()
+        sendJob = viewModelScope.launch { inView.collectLatest { if (it) sendWhatWaits(g.uploader) } }
     }
 
     /** The map is in front of the person again: time the phone slept through is counted. */
     fun lookAtUploads() = looks.update { it + 1 }
+
+    fun setInView(on: Boolean) {
+        inView.value = on
+    }
+
+    /**
+     * A round of the upload when the map comes into view, and one each time the pause after a failure is over (R11). The system's own
+     * rounds are the net under it, and can be many minutes away when they have failed for a while.
+     */
+    private suspend fun sendWhatWaits(uploader: Uploader) {
+        // A round that has begun is not cut off by another screen: what it is sending would only have to go again.
+        suspend fun round() = viewModelScope.launch(Dispatchers.IO) { uploader.tick() }.join()
+        round()
+        uploader.state
+            .map { state -> state.retryAtMs.takeIf { state.status == SyncState.Status.WAITING } }
+            .distinctUntilChanged()
+            .filterNotNull()
+            .collect { until ->
+                delay(until - graph.clock.now())
+                round()
+            }
+    }
+
+    /** What an earlier failure made wait goes at once: the network came back, or somebody signed in. */
+    private fun sendAfresh() {
+        val g = graph
+        viewModelScope.launch(Dispatchers.IO) {
+            g.uploader.sendAfresh()
+            // The net under it, should the app be closed before it is through.
+            runCatching { g.scheduleUpload(app) }
+        }
+    }
 
     private fun forgetLate(left: Owner) {
         val g = graph
@@ -1283,6 +1381,8 @@ class MapScreenModel(
                             live.setOnline(online)
                             activity.setOnline(online)
                             if (online) {
+                                sendAfresh()
+                                MapRetry.shared.networkBack()
                                 routes.finder.online()
                                 if (mutableUi.value.finder) launch { favourites.loadIfNeeded() }
                                 // The account's choices were not to be had without a network, and what was chosen then is not sent.
@@ -1365,7 +1465,7 @@ class MapScreenModel(
             empty(mapCovered)
             // A read that is started from here on is of the new owner, never of the one who left.
             mutableOwner.value = now
-            browse.reset()
+            browse.belongTo(now)
             mutableTrips.value = emptyList()
             mutableBadges.value = Badges()
             // What was being read for the one before is dropped, so the new owner's is read here: the map may not come in front.
@@ -1399,8 +1499,11 @@ class MapScreenModel(
     /** "Remove everything" has begun: all that is held in memory goes at once, and nothing is read or written on the device. */
     private fun dropAll(mapCovered: Boolean) {
         lateJob?.cancel()
+        sendJob?.cancel()
         // A link that still waits for the storage is not applied to the device that is made new.
         cancelLink()
+        mailed?.cancel()
+        letPositionGo()
         holds = Owners.GUEST
         // Nobody's from here: what a later link shows is not ended by being told so again.
         sessionOwner = Owners.GUEST
@@ -1810,7 +1913,7 @@ class MapScreenModel(
     fun gesture() {
         live.cancelShow()
         landing = null
-        routes.movedElsewhere()
+        mapTaken()
         mutableUi.update { if (Locate.following(it.locate)) it.copy(locate = Locate.gesture(it.locate)) else it }
     }
 
@@ -1879,40 +1982,47 @@ class MapScreenModel(
         mutableOwner.value = owner
         choicesOf = null
         // Another account: nothing of the old one's trips stays on the screen, no answer on its way may write, and what the device kept
-        // for the new one is shown at once (D31).
-        browse.reset()
+        // for the new one is shown at once (D31). The route that this owner follows already goes on.
+        browse.belongTo(owner)
         rereads.update { it + 1 }
         // The old account's counts are not the new one's.
         mutableBadges.value = Badges()
         refreshBadges()
         viewModelScope.launch { browse.activate() }
         viewModelScope.launch {
-            // A walk locked to another account is not this person's: the recording stops (R23).
-            if (recorder.value.phase != Phase.IDLE && RecordingHost.recorder.value?.stopIfNotOf(owner) == true) {
+            // A walk locked to another account is not this person's: the recording stops (R23). A login that ended elsewhere is no
+            // reason to stop one: it goes on, and is sent after the next login. Log out has ended it itself.
+            val another = owner != Owners.GUEST && recorder.value.phase != Phase.IDLE
+            if (another && RecordingHost.recorder.value?.stopIfNotOf(owner) == true) {
                 say(R.string.map_note_account_changed, tag = "map-note-account-changed")
             }
             refresh()
             listReadMs = 0
             followTrips()
-            if (owner != Owners.GUEST) askAdopt(owner)
+            if (owner != Owners.GUEST) {
+                askAdopt(owner)
+                sendAfresh()
+            }
             mutableSignedIn.tryEmit(Unit)
         }
     }
 
     /**
-     * The sign-in's one question (R10a): the guest's finished trips, asked once, and the favourites saved since the account was last
-     * asked, at every sign-in but not while a walk is recorded.
+     * The one question about what a guest left (R10a): the finished trips that the account has not said no to, and the favourites saved
+     * since it was last asked, those not while a walk is recorded. It is asked at a sign-in, at a start of the app, and when a walk ends.
      */
     private suspend fun askAdopt(owner: Owner) =
         readAndShow(
             read = { g ->
-                val trips = if (g.library.shouldAskAdopt(owner)) g.walks.walks(Owners.GUEST).count { !it.running } else 0
-                trips to askableFavourites(g.guestFavourites.read(), g.library.favouritesAskedUntil(owner))
+                // With a database that cannot be read nothing is asked; the next sign-in asks.
+                runCatching {
+                    g.library.adoptable(owner) to askableFavourites(g.guestFavourites.read(), g.library.favouritesAskedUntil(owner))
+                }.getOrDefault(emptyList<String>() to null)
             },
-        ) { (trips, saved) ->
+        ) { (walks, saved) ->
             val asked = saved?.takeIf { walkKept() != true }
-            if ((trips > 0 || asked != null) && owner == mutableOwner.value) {
-                mutableUi.update { it.copy(adopt = AdoptAsk(owner, trips, asked)) }
+            if ((walks.isNotEmpty() || asked != null) && owner == mutableOwner.value) {
+                mutableUi.update { it.copy(adopt = AdoptAsk(owner, walks, asked)) }
             }
         }
 
@@ -1948,7 +2058,7 @@ class MapScreenModel(
             readAndShow(
                 read = { g ->
                     val owner = login(g)?.owner ?: Owners.GUEST
-                    runCatching { g.walks.walks(owner).any { it.running } }.getOrDefault(false)
+                    runCatching { g.runningWalk(owner) != null }.getOrDefault(false)
                 },
             ) { running ->
                 when (restoreGate.decide(RecordingService.mayRecord(app), RecordingHost.recorder.value != null, running)) {
@@ -1969,41 +2079,73 @@ class MapScreenModel(
     fun requestRecord() {
         if (leaving) return
         viewModelScope.launch {
-            readAndShow(
-                read = { g ->
-                    if (mutableOwner.value == Owners.GUEST && g.library.guestLimitReached()) {
-                        g.walks
-                            .walks(Owners.GUEST)
-                            .filter { !it.running }
-                            .minByOrNull { it.startedAtMs }
+            orNoRoom {
+                readAndShow(
+                    read = { g ->
+                        if (mutableOwner.value == Owners.GUEST && g.library.guestLimitReached()) {
+                            g.walks
+                                .walks(Owners.GUEST)
+                                .filter { !it.running }
+                                .minByOrNull { it.startedAtMs }
+                        } else {
+                            null
+                        }
+                    },
+                ) { limit ->
+                    if (limit != null) {
+                        mutableUi.update { it.copy(guestLimit = GuestLimit(limit)) }
                     } else {
-                        null
+                        offerZoneOrStart()
                     }
-                },
-            ) { limit ->
-                if (limit != null) {
-                    mutableUi.update { it.copy(guestLimit = GuestLimit(limit)) }
-                } else {
-                    offerZoneOrStart()
                 }
             }
         }
     }
 
-    private suspend fun offerZoneOrStart() =
-        readAndShow(
-            read = { g ->
-                val offer = g.walks.zones().isEmpty() && g.walks.meta(DEVICE, ZONE_OFFER) == null
-                if (offer) g.walks.putMeta(DEVICE, ZONE_OFFER, "1")
-                offer
-            },
-        ) { offer ->
-            if (offer) mutableUi.update { it.copy(zoneOffer = true) } else startNow()
+    /** With no room to write that the zone was offered there is none for a walk either: it says so, and nothing is started. */
+    private suspend fun offerZoneOrStart() {
+        orNoRoom {
+            readAndShow(
+                read = { g ->
+                    val offer = g.walks.zones().isEmpty() && g.walks.meta(DEVICE, ZONE_OFFER) == null
+                    if (offer) g.walks.putMeta(DEVICE, ZONE_OFFER, "1")
+                    offer
+                },
+            ) { offer ->
+                if (offer) mutableUi.update { it.copy(zoneOffer = true) } else startNow()
+            }
         }
+    }
+
+    private fun sayNoRoom() = say(R.string.map_error_storage, tag = "map-note-storage")
 
     /**
-     * Block new recordings while sign-out drains the queue (up to ten seconds, R23). This also covers Record actions
-     * still waiting for a response to the hidden zone prompt.
+     * Does what was pressed, and says so when it cannot be written (the storage is full): whatever it was, it never ends the app. False
+     * when it was not done.
+     */
+    private suspend fun orNoRoom(work: suspend () -> Unit): Boolean =
+        try {
+            work()
+            true
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: RecorderStoppedException) {
+            // The recording ended as the press came: nothing is left to do it to, and nothing to say.
+            false
+        } catch (_: Exception) {
+            sayNoRoom()
+            false
+        }
+
+    /** [work] on the walk that is recorded, if there is one. */
+    private fun onRecorder(work: suspend (Recorder) -> Unit) {
+        viewModelScope.launch { RecordingHost.recorder.value?.let { orNoRoom { work(it) } } }
+    }
+
+    /**
+     * Block new recordings and new routes to follow while sign-out drains the queue (up to ten seconds, R23): both would be left going
+     * for an account that is gone. This also covers Record actions still waiting for a response to the hidden zone prompt, and a
+     * route that is still being read ([AndroidTripsDeps]).
      */
     @Volatile
     private var leaving = false
@@ -2035,7 +2177,7 @@ class MapScreenModel(
     fun guestLimitContinue() {
         mutableUi.update { it.copy(guestLimit = null) }
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { graph.library.makeRoomForGuest() }
+            if (!orNoRoom { withContext(Dispatchers.IO) { graph.library.makeRoomForGuest() } }) return@launch
             refresh()
             offerZoneOrStart()
         }
@@ -2071,18 +2213,15 @@ class MapScreenModel(
         val owner = asked.owner
         if (owner != mutableOwner.value) return
         viewModelScope.launch {
-            withContext(Dispatchers.IO) {
-                if (asked.trips > 0) {
-                    if (yes) {
-                        graph.library.adopt(owner)
-                    } else {
-                        graph.library.declineAdopt(owner)
-                    }
+            // An answer that cannot be written is asked for again.
+            orNoRoom {
+                withContext(Dispatchers.IO) {
+                    if (yes) graph.library.adopt(owner, asked.walks) else graph.library.declineAdopt(owner, asked.walks)
+                    // A no is kept at once.
+                    if (!yes) asked.favourites?.let { graph.library.markFavouritesAsked(owner, it.untilMs) }
                 }
-                // A no is kept at once.
-                if (!yes) asked.favourites?.let { graph.library.markFavouritesAsked(owner, it.untilMs) }
-                graph.scheduleUpload(app)
             }
+            if (yes) sendAfresh()
             refresh()
             if (yes) asked.favourites?.let { moveFavourites(owner, it) }
         }
@@ -2090,8 +2229,8 @@ class MapScreenModel(
 
     /**
      * The yes is kept only while [owner]'s login is still on the device. A deleted account's login goes before its data does, so
-     * nothing of it is written again. After a plain log out it is not kept either, which costs nothing: what moved has left the
-     * phone, so there is nothing to ask about again.
+     * nothing of it is written again. After a plain log out it is not kept either, nor on a full storage, which costs nothing: what
+     * moved has left the phone, so there is nothing to ask about again.
      */
     private suspend fun markAsked(
         owner: Owner,
@@ -2118,13 +2257,9 @@ class MapScreenModel(
         }
     }
 
-    fun pause() {
-        viewModelScope.launch { RecordingHost.recorder.value?.pause() }
-    }
+    fun pause() = onRecorder { it.pause() }
 
-    fun continueRecording() {
-        viewModelScope.launch { RecordingHost.recorder.value?.continueAfterPause() }
-    }
+    fun continueRecording() = onRecorder { it.continueAfterPause() }
 
     fun setFinish(open: Boolean) = mutableUi.update { it.copy(finish = open, finishError = false) }
 
@@ -2158,27 +2293,46 @@ class MapScreenModel(
             }
             withContext(Dispatchers.IO) { graph.scheduleUpload(app) }
             refresh()
-            if (saved != null && saved.owner == mutableOwner.value) {
-                val signedIn = mutableOwner.value != Owners.GUEST
+            saySaved(saved)
+        }
+    }
+
+    /** What became of a walk that ended. One whose login ended meanwhile is in no list until the person logs in again. */
+    private fun saySaved(saved: Walk?) {
+        val owner = mutableOwner.value
+        when {
+            saved == null -> Unit
+            saved.owner == owner ->
                 say(
-                    if (signedIn) R.string.map_record_saved else R.string.map_record_saved_local,
+                    if (owner != Owners.GUEST) R.string.map_record_saved else R.string.map_record_saved_local,
                     listOf(tripTitle(saved, AppLocale.words(app))),
                     "map-note-saved",
                 )
-            }
+            owner == Owners.GUEST -> say(R.string.map_error_sign_in_again, tag = "map-note-sign-in-again")
         }
     }
 
     fun askDiscard(ask: Boolean) = mutableUi.update { it.copy(discardAsk = ask) }
 
+    /** Throws the walk away. When the delete cannot be written the walk is still there, and the finish dialog comes back with the reason. */
     fun discard() {
-        mutableUi.update { it.copy(discardAsk = false, finish = false) }
+        mutableUi.update { it.copy(discardAsk = false, finish = false, finishError = false) }
         // A walk the server already holds is deleted there when the net is back: the note says so (R24's sibling, not R24).
-        val queued = recorder.value.walk?.let { owesServer(it, mutableOwner.value) } == true
+        val queued = recorder.value.walk?.let { owesServer(it, mutableOwner.value.takeIf { by -> by != Owners.GUEST } ?: it.owner) } == true
         viewModelScope.launch(Dispatchers.IO) {
-            graph.discardRecording()
+            val dropped =
+                try {
+                    graph.discardRecording()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    mutableUi.update { it.copy(finish = true, finishError = true) }
+                    return@launch
+                }
             graph.scheduleUpload(app)
             refresh()
+            // Saved, or gone, while the discard waited for the upload: there was nothing to throw away.
+            if (!dropped) return@launch
             if (queued) {
                 say(R.string.map_note_discard_waiting, tag = "map-note-discard-waiting")
             } else {
@@ -2189,9 +2343,18 @@ class MapScreenModel(
 
     fun stillStop() {
         viewModelScope.launch(Dispatchers.IO) {
-            val recorder = RecordingHost.recorder.value ?: return@launch
-            graph.uploader.exclusive { recorder.stillStop() }
+            val saved =
+                try {
+                    graph.stopWhereStill()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    // The end could not be written (storage full): the walk goes on, and the question is open again.
+                    return@launch sayNoRoom()
+                }
             graph.scheduleUpload(app)
+            refresh()
+            saySaved(saved)
         }
     }
 
@@ -2199,30 +2362,23 @@ class MapScreenModel(
         RecordingHost.recorder.value?.stillContinue()
     }
 
-    fun resumeContinue() {
-        viewModelScope.launch { RecordingHost.recorder.value?.resumeAfterGap() }
-    }
+    fun resumeContinue() = onRecorder { it.resumeAfterGap() }
 
-    fun resumeStop() {
-        viewModelScope.launch {
-            RecordingHost.recorder.value?.stopFromResume()
+    fun resumeStop() =
+        onRecorder {
+            it.stopFromResume()
             withContext(Dispatchers.IO) { graph.scheduleUpload(app) }
             refresh()
         }
-    }
 
-    fun reminderContinue() {
-        viewModelScope.launch {
-            val recorder = RecordingHost.recorder.value ?: return@launch
-            recorder.dismissReminder()
-            recorder.continueAfterPause()
+    fun reminderContinue() =
+        onRecorder {
+            it.dismissReminder()
+            it.continueAfterPause()
         }
-    }
 
     /** Back or a tap outside the 30-minute pause reminder (R13): it changes nothing by itself, the walk stays paused. */
-    fun reminderDismiss() {
-        viewModelScope.launch { RecordingHost.recorder.value?.dismissReminder() }
-    }
+    fun reminderDismiss() = onRecorder { it.dismissReminder() }
 
     /** The notification's Finish: the finish dialog opens, and the reminder that asked for it is closed so that the two are not stacked. */
     fun finishFromNotification() {
@@ -2247,35 +2403,44 @@ class MapScreenModel(
 
     fun askDelete(trip: TripAsk?) = mutableUi.update { it.copy(deleteAsk = trip, menu = false) }
 
-    /** Deletes a trip everywhere it is (the review's menu, R24): the device, the account's server, the review and the kept copies. */
+    /**
+     * Deletes a trip everywhere it is (the review's menu, R24): the device, the account's server, the review and the kept copies. With
+     * no room to write it down the trip is still there, and the press says so.
+     */
     fun deleteTrip(trip: TripAsk) {
         if (mutableUi.value.savedWalk?.uuid == trip.uuid) dropTrimOffer()
         mutableUi.update { it.copy(deleteAsk = null) }
         // On the main thread, as every other change of the trips' model (D35): `AndroidTripsDeps.deleteSaved` moves to the disk itself.
-        viewModelScope.launch { browse.remove(trip.uuid) }
+        // Not given up with the screen: the delete can wait for a request of the upload, and the kept copies go after it.
+        viewModelScope.launch { withContext(NonCancellable) { orNoRoom { browse.remove(trip.uuid) } } }
     }
 
     fun askRename(trip: TripAsk?) = mutableUi.update { it.copy(renameAsk = trip) }
 
-    /** Gives a trip the name typed. A name that is empty once tidied keeps the dialog open; a refusal says so and keeps it too. */
+    /**
+     * Gives a trip the name typed. A name that is empty once tidied keeps the dialog open; a refusal says so and keeps it too, and so
+     * does a name the server took and the device has no room for: the same press then does the rest.
+     */
     fun renameTrip(
         trip: TripAsk,
         typed: String,
     ) {
         viewModelScope.launch {
-            when (browse.rename(trip.uuid, typed)) {
-                RenameResult.OK -> {
-                    mutableUi.update { it.copy(renameAsk = null) }
-                    refresh()
+            orNoRoom {
+                when (browse.rename(trip.uuid, typed)) {
+                    RenameResult.OK -> {
+                        mutableUi.update { it.copy(renameAsk = null) }
+                        refresh()
+                    }
+                    RenameResult.INVALID -> Unit
+                    RenameResult.GONE -> {
+                        mutableUi.update { it.copy(renameAsk = null) }
+                        say(R.string.map_error_trip_gone, tag = "map-note-trip-gone")
+                    }
+                    RenameResult.FAILED -> say(R.string.map_trips_rename_failed, tag = "map-note-rename-failed")
+                    // The name was not sent: the walk's sharing has to stop first (D72).
+                    RenameResult.SHARED -> say(R.string.map_trips_rename_shared, tag = "map-note-rename-failed")
                 }
-                RenameResult.INVALID -> Unit
-                RenameResult.GONE -> {
-                    mutableUi.update { it.copy(renameAsk = null) }
-                    say(R.string.map_error_trip_gone, tag = "map-note-trip-gone")
-                }
-                RenameResult.FAILED -> say(R.string.map_trips_rename_failed, tag = "map-note-rename-failed")
-                // The name was not sent: the walk's sharing has to stop first (D72).
-                RenameResult.SHARED -> say(R.string.map_trips_rename_shared, tag = "map-note-rename-failed")
             }
         }
     }
@@ -2416,7 +2581,8 @@ class MapScreenModel(
      * A `/map#…` link that opened the app. **Anyone can send one:** it does nothing while a hidden zone is placed (R20: nothing moves
      * the map under the circle) or the device is being erased; while a walk is recorded or paused it opens no finder and its `walk=` is
      * ignored, so that nothing changes what is followed in the middle of a walk. A `walk=` **follows nothing by itself**: the person
-     * is asked, with the walk named ([MapUi.linkAsk]), and the location permission only after "Follow" ([followLinkWalk]).
+     * is asked, with the walk named ([MapUi.linkAsk]), and the location permission only after "Follow" ([followLinkWalk]). A route that
+     * a mail names ([ViewLink.route]) has the map to itself as a view has, and is looked at and never followed.
      */
     fun openLink(link: ViewLink) {
         if (erasing || mutableUi.value.placing != null) return
@@ -2425,7 +2591,7 @@ class MapScreenModel(
         live.cancelShow()
         val view = link.view
         // At once, before the storage is asked: the first position is not to take the map from the link.
-        if (view != null && !centredOnce) {
+        if ((view != null || link.route != null) && !centredOnce) {
             centredOnce = true
             positionHeld = true
         }
@@ -2441,12 +2607,20 @@ class MapScreenModel(
     /** The link's view holds the first position back and is not on the map yet. */
     private var positionHeld = false
 
-    /** An older link goes: what of it still waits is not applied, its walk is not followed and the first position is let go. */
+    /**
+     * An older link goes: what of it still waits is not applied, its walk is not followed and the first position is let go. A mail's
+     * route that is open already stays, and what it holds with it.
+     */
     private fun cancelLink() {
         linkJob?.cancel()
+        if (mailed?.isActive != true) letPositionGo()
+        dropLinkWalk()
+    }
+
+    /** What held the first position back is not shown after all. */
+    private fun letPositionGo() {
         if (positionHeld) centredOnce = false
         positionHeld = false
-        dropLinkWalk()
     }
 
     private suspend fun applyLink(
@@ -2454,7 +2628,7 @@ class MapScreenModel(
         walk: PendingWalk?,
     ) {
         val view = link.view
-        val route = view?.route
+        val route = view?.route ?: link.route
         // What a walk that is kept rules out; one that cannot be told of counts as kept.
         val free = (walk != null || route != null || link.find) && walkKept() == false
         // The storage was asked: the screen may have moved on meanwhile.
@@ -2470,7 +2644,13 @@ class MapScreenModel(
             if (route != null) setFinderTab(FinderTab.PUBLIC)
         }
         if (view != null) showLinked(view)
-        if (route != null && finds) routes.preview(route)
+        if (route != null && finds) {
+            if (view == null) showMailed(route) else routes.preview(route)
+        } else if (link.route != null) {
+            // The press did nothing else that can be seen.
+            letPositionGo()
+            say(R.string.routes_state_recording, tag = "map-note-link-route")
+        }
         if (walk != null && walk === pendingWalk) {
             // Its own job, so that all that drops the walk also breaks off the reading of its name.
             if (free) walk.following = viewModelScope.launch { askAbout(walk) } else dropWalkShared()
@@ -2499,7 +2679,37 @@ class MapScreenModel(
         if (mutableUi.value.linkAsk != null) askForWalk(explained = true)
     }
 
+    /** Follows a mail's route for as long as it is open. */
+    private var mailed: Job? = null
+
+    /**
+     * The map is the route's once the preview has come, which says where it goes ([routeTakesMap]). Until then the first position is
+     * held back, and let go where there is no answer: the map would else stand still over the whole of Norway.
+     */
+    private fun showMailed(route: String) {
+        mutableUi.update { it.copy(locate = Locate.gesture(it.locate)) }
+        mailed?.cancel()
+        routes.previewFramed(route)
+        mailed =
+            viewModelScope.launch {
+                routes.state.map { it.open }.distinctUntilChanged().first { open ->
+                    if (open?.loading != true && open?.bounds == null) letPositionGo()
+                    open == null
+                }
+            }
+    }
+
+    /** The map goes to a route. The one a mail names has it before the first position: true where that has not had it yet. */
+    private fun routeTakesMap(): Boolean {
+        if (mailed?.isActive != true) return false
+        val first = positionHeld || !centredOnce
+        centredOnce = true
+        positionHeld = false
+        return first
+    }
+
     private fun showLinked(view: LinkedView) {
+        mailed?.cancel()
         positionHeld = false
         linkLayers = LinkLayers.of(view)
         showSettings()
@@ -2701,9 +2911,12 @@ class MapScreenModel(
         mutableUi.update { it.copy(placing = null) }
         viewModelScope.launch(Dispatchers.IO) {
             val zone = Zones.create(id = 0, at = at, radius = radius.toDouble(), random = Random::nextDouble)
-            saveZone(zone)
+            val saved = orNoRoom { saveZone(zone) }
             refresh()
-            withContext(Dispatchers.Main) { placingEnded() }
+            withContext(Dispatchers.Main) {
+                // A walk that waited for the zone is not recorded without it.
+                if (saved) placingEnded() else startAfterPlacing = false
+            }
         }
     }
 
@@ -2723,33 +2936,56 @@ class MapScreenModel(
     ) {
         zoneWrites.incrementAndGet()
         viewModelScope.launch(Dispatchers.IO) {
-            saveZone(zone.copy(radius = Zones.clampRadius(radiusM.toDouble()).toDouble()))
+            orNoRoom { saveZone(zone.copy(radius = Zones.clampRadius(radiusM.toDouble()).toDouble())) }
             refresh()
         }
     }
 
     fun deleteZone(zone: Zone) {
         viewModelScope.launch(Dispatchers.IO) {
-            graph.library.deleteZone(zone.id)
-            WeatherMemory.of(app).zoneEdited()
+            orNoRoom {
+                graph.library.deleteZone(zone.id)
+                WeatherMemory.of(app).zoneEdited()
+            }
             refresh()
         }
     }
 
     /** "Remove this area from trips already uploaded": the zone never leaves the device, only the numbers of the stretches. */
     fun cleanZone(zone: Zone) {
-        mutableUi.update { it.copy(cleaning = zone.id) }
+        // One at a time: it can take minutes, and two would share what the server takes of requests.
+        if (mutableUi.value.cleaning != null) return
+        mutableUi.update { it.copy(cleaning = CleaningZone(zone.id)) }
         viewModelScope.launch(Dispatchers.IO) {
             val owner = graph.login.current()?.owner
-            val result = if (owner == null) null else graph.library.cleanZone(owner, zone)
-            mutableUi.update { it.copy(cleaning = null) }
-            when {
-                result == null || result.stopped == Cleaned.Stopped.SIGN_IN ->
-                    say(R.string.map_error_sign_in_again, tag = "map-note-sign-in-again")
-                result.stopped == Cleaned.Stopped.RATE_LIMITED -> say(R.string.map_error_rate_limited, tag = "map-note-rate-limited")
-                result.stopped == Cleaned.Stopped.FAILED -> say(R.string.map_error_server, tag = "map-note-server-error")
-                else -> sayPlural(R.plurals.map_zone_clean_done, result.cleaned, "map-note-zone-cleaned")
+            val result =
+                try {
+                    owner?.let { by ->
+                        graph.library.cleanZone(by, zone) { looked, total ->
+                            mutableUi.update { it.copy(cleaning = CleaningZone(zone.id, looked, total)) }
+                        }
+                    }
+                } finally {
+                    mutableUi.update { it.copy(cleaning = null) }
+                }
+            sayCleaned(result ?: Cleaned(0, 0, Cleaned.Stopped.SIGN_IN))
+        }
+    }
+
+    /** Only a clean that got through says no more than what was cleaned: one that stopped says how far it came, and why. */
+    private fun sayCleaned(result: Cleaned) {
+        val (why, tag) =
+            when (result.stopped) {
+                null -> return sayPlural(R.plurals.map_zone_clean_done, result.cleaned, "map-note-zone-cleaned")
+                Cleaned.Stopped.SIGN_IN -> R.string.map_error_sign_in_again to "map-note-sign-in-again"
+                Cleaned.Stopped.RATE_LIMITED -> R.string.map_error_rate_limited to "map-note-rate-limited"
+                Cleaned.Stopped.FAILED -> R.string.map_error_server to "map-note-server-error"
+                // The person removed or resized the zone, and knows.
+                Cleaned.Stopped.CHANGED -> null to ""
             }
+        when {
+            result.total > 0 -> post(Note.CleaningStopped(result, why, nextKey()))
+            why != null -> say(why, tag = tag)
         }
     }
 
@@ -2771,7 +3007,10 @@ class MapScreenModel(
     fun exportReviewed(trip: ReviewTrip) {
         viewModelScope.launch(Dispatchers.IO) {
             val owner = graph.login.current()?.owner ?: Owners.GUEST
-            val held = if (trip.onDevice) graph.walks.walk(trip.uuid) else null
+            val held =
+                runCatching { if (trip.onDevice) graph.walks.walk(trip.uuid) else null }
+                    // The server's file is not the same: it has no hidden fixes in it.
+                    .getOrElse { return@launch say(R.string.map_error_export_failed, tag = "map-error-export") }
             if (held != null) return@launch exportTrip(held)
             val token = graph.login.current()?.token
             val body = token?.let { graph.heard(it, graph.browse.gpx(it, trip.uuid)) }?.takeIf { it.status == 200 }?.text
@@ -2787,12 +3026,12 @@ class MapScreenModel(
     fun exportAll() {
         viewModelScope.launch(Dispatchers.IO) {
             val owner = graph.login.current()?.owner ?: Owners.GUEST
-            val walks = graph.walks.walks(owner).filter { !it.running }
-            if (walks.isEmpty()) {
+            val walks = runCatching { graph.walks.walks(owner).filter { !it.running } }.getOrNull()
+            if (walks?.isEmpty() == true) {
                 say(R.string.map_export_none, tag = "map-note-export-none")
                 return@launch
             }
-            val request = runCatching { requestFor(walks, single = false) }.getOrNull()
+            val request = walks?.let { runCatching { requestFor(it, single = false) }.getOrNull() }
             if (request == null) say(R.string.map_error_export_failed, tag = "map-error-export") else offerExport(request)
         }
     }

@@ -81,6 +81,7 @@ internal object SocialText {
             ShareNotice.FRIEND_NOT_CHANGED -> R.string.share_sheet_friend_not_changed
             ShareNotice.FRIEND_NOT_WITHDRAWN -> R.string.share_sheet_friend_not_withdrawn
             ShareNotice.NOT_WITHDRAWN -> R.string.share_sheet_not_withdrawn
+            ShareNotice.UNCERTAIN -> R.string.share_sheet_uncertain
         }
 
     /** Whether a notice is an error (said in the error colour, `share-error`) or a note (`share-notice`). */

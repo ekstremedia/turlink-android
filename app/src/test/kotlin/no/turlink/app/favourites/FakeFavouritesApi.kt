@@ -3,6 +3,7 @@ package no.turlink.app.favourites
 import kotlinx.coroutines.CompletableDeferred
 import no.turlink.app.routes.NOTICE
 import no.turlink.app.routes.routeBody
+import no.turlink.app.routes.walkerBody
 import no.turlink.app.sync.Reply
 import org.json.JSONArray
 import org.json.JSONObject
@@ -39,6 +40,12 @@ class FakeFavouritesApi : FavouritesApi {
     /** The ids the catalogue shows nothing of. */
     val goneIds = mutableSetOf<String>()
 
+    /** The ids that are walkers' routes. */
+    val walkers = mutableSetOf<String>()
+
+    /** The one notice a list has for all of its rows. */
+    var notice = NOTICE
+
     fun of(token: String): MutableList<String> = saved.getOrPut(token) { CopyOnWriteArrayList() }
 
     override suspend fun list(token: String): Reply {
@@ -46,7 +53,7 @@ class FakeFavouritesApi : FavouritesApi {
         return answer("GET $token") {
             val rows = of(token).map { row(it) }
             val body = JSONObject().put("favourites", JSONArray(rows))
-            if (rows.isNotEmpty()) body.put("notice", JSONObject(NOTICE))
+            if (rows.isNotEmpty()) body.put("notice", JSONObject(notice))
             Reply(200, body)
         }
     }
@@ -57,7 +64,7 @@ class FakeFavouritesApi : FavouritesApi {
     ) = answer("PUT $token $id") {
         val new = id !in of(token)
         if (new) of(token).add(0, id)
-        Reply(if (new) 201 else 200, JSONObject().put("favourite", row(id)).put("notice", JSONObject(NOTICE)))
+        Reply(if (new) 201 else 200, JSONObject().put("favourite", row(id)).put("notice", JSONObject(notice)))
     }
 
     override suspend fun remove(
@@ -93,6 +100,11 @@ class FakeFavouritesApi : FavouritesApi {
 
     private fun row(id: String): JSONObject {
         val row = JSONObject().put("id", id).put("saved_at", "2026-12-24T10:15:00.123Z")
-        return if (id in goneIds) row.put("gone", true).put("number", "12") else row.put("result", routeBody(id))
+        // One from a walker has neither name nor number once it is gone.
+        if (id in goneIds) return row.put("gone", true).apply { if (id !in walkers) put("number", "12") }
+        return row.put("result", if (id in walkers) walkers(id) else routeBody(id))
     }
+
+    /** A search's row without what only a search says. */
+    private fun walkers(id: String) = walkerBody(id) { listOf("starts_inside", "marker", "part", "walker_path").forEach(::remove) }
 }

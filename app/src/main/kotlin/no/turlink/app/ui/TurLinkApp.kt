@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import no.turlink.app.account.AccountUiState
 import no.turlink.app.account.AccountViewModel
@@ -347,6 +348,7 @@ fun TurLinkApp() {
                         about.friends?.let { friends ->
                             FriendsScreen(
                                 model = friends,
+                                presses = social.viewModelScope,
                                 live = mapModel.live,
                                 recent = mapModel.activity,
                                 sharing = mapModel.ownSharing,
@@ -364,6 +366,7 @@ fun TurLinkApp() {
                         if (target != null && shares != null) {
                             ShareScreen(
                                 model = shares,
+                                presses = social.viewModelScope,
                                 title = target.title,
                                 onBack = {
                                     social.leaveShare()

@@ -8,6 +8,7 @@ import android.os.Looper
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
+import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -16,7 +17,10 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -29,12 +33,14 @@ import no.turlink.app.account.AccountUiState
 import no.turlink.app.account.MARI
 import no.turlink.app.follow.Along
 import no.turlink.app.follow.FollowHost
+import no.turlink.app.follow.FollowService
 import no.turlink.app.follow.FollowState
 import no.turlink.app.follow.OneWay
 import no.turlink.app.follow.Whereabouts
 import no.turlink.app.map.Fit
 import no.turlink.app.map.FitTarget
 import no.turlink.app.map.LocateMode
+import no.turlink.app.recording.Cleaned
 import no.turlink.app.recording.FakeFeed
 import no.turlink.app.recording.LatLon
 import no.turlink.app.recording.MapLayer
@@ -46,6 +52,7 @@ import no.turlink.app.recording.Owner
 import no.turlink.app.recording.Owners
 import no.turlink.app.recording.Phase
 import no.turlink.app.recording.QueueEntry
+import no.turlink.app.recording.Recorder
 import no.turlink.app.recording.RecordingGraph
 import no.turlink.app.recording.TestClock
 import no.turlink.app.recording.TrackVisibility
@@ -56,21 +63,26 @@ import no.turlink.app.recording.fixAt
 import no.turlink.app.recording.service.Position
 import no.turlink.app.recording.service.RecordingHost
 import no.turlink.app.recording.service.RecordingService
+import no.turlink.app.recording.zoneAt
 import no.turlink.app.social.Badges
 import no.turlink.app.social.FakeSocialApi
 import no.turlink.app.social.SocialApi
 import no.turlink.app.social.Wire
+import no.turlink.app.sync.Connection
 import no.turlink.app.sync.FakeServer
 import no.turlink.app.sync.Login
 import no.turlink.app.sync.Reply
 import no.turlink.app.sync.SyncEvent
+import no.turlink.app.sync.loginOf
 import no.turlink.app.trips.Box
 import no.turlink.app.trips.BrowseApi
 import no.turlink.app.trips.FakeBrowseApi
 import no.turlink.app.trips.FinderGroups
 import no.turlink.app.trips.FollowAim
 import no.turlink.app.trips.LonLatPoint
+import no.turlink.app.trips.MemoryTripsCache
 import no.turlink.app.trips.SettledView
+import no.turlink.app.trips.TripsCache
 import no.turlink.app.trips.sharedBody
 import no.turlink.app.trips.sharedItem
 import org.json.JSONObject
@@ -105,11 +117,12 @@ class MapScreenModelTest {
     private val clock = TestClock()
     private val scope = CoroutineScope(Dispatchers.Default + Job())
     private val feed = FakeFeed()
+    private val main = UnconfinedTestDispatcher()
     private lateinit var model: MapScreenModel
 
     @Before
     fun setUp() {
-        Dispatchers.setMain(UnconfinedTestDispatcher())
+        Dispatchers.setMain(main)
         RecordingGraph.install(
             RecordingGraph(
                 walks = stores.walks,
@@ -574,6 +587,35 @@ class MapScreenModelTest {
 
     /** R20: the circle on the screen is the zone only for a map seen straight from above. */
     @Test
+    fun `a zone cleaned out of past trips tells how far it is, and never that it is done when it stopped`() {
+        val server = FakeServer()
+        server.listed = listOf("t1", "t2")
+        listOf("t1", "t2").forEach { server.tracks[it] = Triple(listOf(0), listOf(60.0), listOf(10.0)) }
+        server.trips["t1"] = FakeServer.Trip("t1", 0)
+        server.trips["t2"] = FakeServer.Trip("t2", 0)
+        val zone = zoneAt(0.0)
+        runBlocking { stores.walks.putZone(zone) }
+        stored = Login("synthetic-token", mariOwner)
+        val mari = restarted(server = server)
+        val seen = CopyOnWriteArrayList<CleaningZone?>()
+        server.onCall = { if (it.op in setOf("list", "seqTrack", "deletePoints")) seen += mari.ui.value.cleaning }
+
+        server.fail("deletePoints", Reply(500))
+        mari.cleanZone(zone)
+        val stopped = eventually { mari.ui.value.note as? Note.CleaningStopped }
+        assertEquals(Cleaned(0, 0, Cleaned.Stopped.FAILED, total = 2), stopped.done)
+        assertEquals(R.string.map_error_server, stopped.why)
+        assertNull("it can be pressed again", mari.ui.value.cleaning)
+
+        seen.clear()
+        mari.cleanZone(zone)
+        eventually { (mari.ui.value.note as? Note.Plural)?.takeIf { it.tag == "map-note-zone-cleaned" && it.count == 2 } }
+        // The list, then each trip and its delete.
+        val at = listOf(CleaningZone(1), CleaningZone(1, 0, 2), CleaningZone(1, 0, 2), CleaningZone(1, 1, 2), CleaningZone(1, 1, 2))
+        assertEquals(at, seen.toList())
+    }
+
+    @Test
     fun `placing a hidden zone lays the map flat, with a position and without one`() {
         withCompass()
         model.startPlacing()
@@ -688,6 +730,65 @@ class MapScreenModelTest {
         model.setLeaving(false)
         model.requestRecord()
         assertEquals(RecordingService::class.java.name, eventually { started() })
+    }
+
+    @Test
+    fun `Follow starts nothing while a sign-out is under way, and works again after it`() {
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        stored = Login("synthetic-token", mariOwner)
+        walkOf(mariOwner)
+        val cache = MemoryTripsCache()
+        val again = restarted(trips = cache)
+        again.setLeaving(true)
+
+        again.startFollow("w-$mariOwner")
+
+        eventually {
+            again.ui.value.note
+                ?.takeIf { it.tag == "map-note-follow-failed" }
+        }
+        assertNull(shadowOf(app).nextStartedService)
+        assertNull("nothing for a restart to find", runBlocking { cache.followed(mariOwner) })
+
+        again.setLeaving(false)
+        again.startFollow("w-$mariOwner")
+        assertEquals(FollowService.ACTION_FOLLOW, eventually { shadowOf(app).nextStartedService }.action)
+    }
+
+    @Test
+    fun `the walk of a login that ended by itself is taken up when the app opens, one that a log out left is not`() {
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        runBlocking { stores.walks.putWalk(runningWalk().copy(owner = mariOwner)) }
+
+        restarted().restoreIfRunning()
+        Thread.sleep(300)
+        idle()
+        assertNull(shadowOf(app).nextStartedService)
+
+        endedOwner = mariOwner
+        restarted().restoreIfRunning()
+        assertEquals(RecordingService.ACTION_RESTORE, eventually { shadowOf(app).nextStartedService }.action)
+    }
+
+    @Test
+    fun `a delete that an ended process wrote down for the server is asked for again when the app opens`() {
+        WorkManagerTestInitHelper.initializeTestWorkManager(app, Configuration.Builder().build())
+
+        fun rounds() =
+            WorkManager
+                .getInstance(app)
+                .getWorkInfosForUniqueWork("turlink-upload-any")
+                .get()
+                .size
+        stored = Login("synthetic-token", mariOwner)
+        restarted()
+        idle()
+        assertEquals("nothing to tell", 0, rounds())
+
+        runBlocking { stores.walks.queueDiscard(mariOwner, "elsewhere") }
+        restarted()
+
+        eventually { true.takeIf { rounds() == 1 } }
     }
 
     @Test
@@ -1013,6 +1114,9 @@ class MapScreenModelTest {
     /** The login on the device, for the tests of a process that starts with one. */
     private var stored: Login? = null
 
+    /** The account whose login ended by itself, as the device remembers it. */
+    private var endedOwner: Owner? = null
+
     private val mariOwner = Owners.account(MARI.id)
 
     /** A model made as after a restart of the process: the login is on the device, and the map has not been in front. */
@@ -1023,6 +1127,8 @@ class MapScreenModelTest {
         browse: BrowseApi = FakeBrowseApi(),
         saveChoices: suspend (String, Map<String, Any>) -> Reply = { _, _ -> Reply(200) },
         server: FakeServer = FakeServer(),
+        trips: TripsCache = MemoryTripsCache(),
+        connection: Flow<Connection> = flowOf(Connection.NONE),
     ): MapScreenModel {
         RecordingGraph.install(
             RecordingGraph(
@@ -1030,16 +1136,92 @@ class MapScreenModelTest {
                 queue = stores.queue,
                 originals = originals,
                 settings = MemorySettingsStore(),
-                login = { stored },
+                login = loginOf({ stored }, { endedOwner }),
                 api = server,
                 clock = clock,
                 io = Dispatchers.Unconfined,
                 social = social,
                 browse = browse,
                 saveMapChoices = saveChoices,
+                tripsCache = trips,
+                connection = connection,
             ),
         )
         return made(MapScreenModel(app))
+    }
+
+    /** A finished walk of Mari's that the server has nothing of. */
+    private fun unsent(uuid: String = "w1") =
+        runBlocking {
+            WorkManagerTestInitHelper.initializeTestWorkManager(app, Configuration.Builder().build())
+            stored = Login("synthetic-token", mariOwner)
+            stores.walks.putWalk(
+                Walk(uuid, mariOwner, TestClock.START, running = false, endedAtMs = TestClock.START + 10_000, nextN = 2),
+            )
+            repeat(2) { stores.queue.append(uuid, QueueEntry(it, fixAt(it * 10L, metresNorth = it * 100.0))) }
+        }
+
+    private fun sent(uuid: String = "w1") = eventually { runBlocking { stores.walks.walk(uuid) }?.takeIf { it.endSent } }
+
+    /** The time a pause of the upload takes, on both clocks. */
+    private fun pass(ms: Long) {
+        clock.advance(ms)
+        main.scheduler.advanceTimeBy(ms + 1)
+        idle()
+    }
+
+    @Test
+    fun `what could not be sent goes when the map is seen, and again each time the pause after a failure is over`() {
+        unsent()
+        val server = FakeServer().apply { fail("put", Reply(0), times = 3) }
+        val again = restarted(server = server)
+
+        fun tries() = server.callsOf("put").size
+        idle()
+        assertEquals("nothing before it is seen", 0, tries())
+
+        again.setInView(true)
+        eventually { (tries() == 1).takeIf { it } }
+        pass(14_000)
+        assertEquals(1, tries())
+        pass(1_000)
+        assertEquals(2, tries())
+
+        // Put away, the app leaves it to the system's own rounds.
+        again.setInView(false)
+        pass(60_000)
+        assertEquals(2, tries())
+        again.setInView(true)
+        eventually { (tries() == 3).takeIf { it } }
+        idle()
+        pass(60_000)
+        sent()
+    }
+
+    @Test
+    fun `a network that comes back sends what waits at once, whatever the pause after the failures`() {
+        unsent()
+        val server = FakeServer().apply { fail("put", Reply(0)) }
+        val connection = MutableStateFlow(Connection.NONE)
+        restarted(server = server, connection = connection)
+        runBlocking { RecordingGraph.current()!!.uploader.tick() }
+        assertEquals(1, server.callsOf("put").size)
+
+        connection.value = Connection(online = true, metered = true)
+
+        sent()
+    }
+
+    @Test
+    fun `a sign-in sends what the account's ended login left behind at once`() {
+        unsent()
+        val server = FakeServer().apply { fail("put", Reply(0)) }
+        val again = restarted(server = server)
+        runBlocking { RecordingGraph.current()!!.uploader.tick() }
+
+        again.mariSignsIn()
+
+        sent()
     }
 
     /** A finished walk of [owner] with two places, synthetic. */
@@ -1156,30 +1338,526 @@ class MapScreenModelTest {
         eventually { model.trips.value.takeIf { it.isNotEmpty() } }
     }
 
+    /** The follow service goes on with a route of [owner] after the activity is gone; its stop is noted by what it clears. */
+    private fun followedBy(owner: Owner) {
+        val line = listOf(listOf(LonLatPoint(8.30, 61.63), LonLatPoint(8.31, 61.64)))
+        FollowHost.set(FollowState("t1", "Tur", line, OneWay(100.0)))
+        FollowHost.owner = owner
+    }
+
     @Test
-    fun `the account's recording still stops when the map comes in front after a log out behind a screen`() =
-        runBlocking {
-            stored = Login("synthetic-token", mariOwner)
+    fun `a route that is followed goes on when the app is opened again and the stored login becomes known`() {
+        stored = Login("synthetic-token", mariOwner)
+        followedBy(mariOwner)
+        val again = restarted()
+        try {
+            // The session is told first, by the app, and then the map, when it is in front.
+            again.sessionNow(member, mapCovered = false)
+            again.setOwner(mariOwner)
+            idle()
+
+            assertEquals("t1", FollowHost.state.value?.uuid)
+
+            // The new model knows what is followed: a delete of that trip ends it.
+            again.deleteTrip(TripAsk("t1", "Tur"))
+            eventually { true.takeIf { FollowHost.state.value == null } }
+        } finally {
+            FollowHost.clear()
+        }
+    }
+
+    @Test
+    fun `a route of a guest or of another account ends when an account is there`() {
+        stored = Login("synthetic-token", mariOwner)
+        for (other in listOf(Owners.GUEST, Owners.account(OTHER.id))) {
+            followedBy(other)
             val again = restarted()
-            val recorder = RecordingGraph.current()!!.newRecorder(feed, scope)
-            RecordingHost.attach(recorder)
+            again.sessionNow(member, mapCovered = false)
+            again.setOwner(mariOwner)
+            idle()
+
+            assertNull("a route of $other", FollowHost.state.value)
+        }
+    }
+
+    /** Mari records and follows a route, with the map in front. */
+    private fun mariWalks(): Pair<MapScreenModel, Recorder> {
+        WorkManagerTestInitHelper.initializeTestWorkManager(app, Configuration.Builder().build())
+        stored = Login("synthetic-token", mariOwner)
+        val again = restarted()
+        val recorder = RecordingGraph.current()!!.newRecorder(feed, scope)
+        RecordingHost.attach(recorder)
+        runBlocking {
             recorder.start()
             feed.deliver(fixAt(0))
             recorder.idle()
+            feed.deliver(fixAt(10, metresNorth = 20.0))
+            recorder.idle()
+        }
+        again.sessionNow(member, mapCovered = false)
+        again.setOwner(mariOwner)
+        followedBy(mariOwner)
+        eventually { again.recorder.value.takeIf { it.phase == Phase.RECORDING } }
+        return again to recorder
+    }
+
+    /** The login ended elsewhere: the `401` took it off the device, and the map is told that nobody is signed in. */
+    private fun MapScreenModel.loginEnds() {
+        stored = null
+        endedOwner = mariOwner
+        sessionNow(AccountUiState.SignedOut(message = AccountMessage.SessionExpired), mapCovered = false)
+        setOwner(Owners.GUEST)
+        idle()
+    }
+
+    @Test
+    fun `a login that ends elsewhere stops neither the walk nor the route, and the same account goes on with both`() {
+        val (again, recorder) = mariWalks()
+        try {
+            again.loginEnds()
+
+            assertEquals(Phase.RECORDING, recorder.state.value.phase)
+            assertEquals("t1", FollowHost.state.value?.uuid)
+            assertNull("nothing changed hands", again.ui.value.note)
+            runBlocking {
+                feed.deliver(fixAt(20, metresNorth = 40.0))
+                recorder.idle()
+            }
+            assertEquals(
+                3,
+                recorder.state.value.walk!!
+                    .nextN,
+            )
+
+            stored = Login("synthetic-token-2", mariOwner)
             again.sessionNow(member, mapCovered = false)
             again.setOwner(mariOwner)
-            eventually { again.recorder.value.takeIf { it.phase == Phase.RECORDING } }
+            idle()
 
-            stored = null
-            again.sessionNow(AccountUiState.SignedOut(), mapCovered = true)
-            again.setOwner(Owners.GUEST)
+            assertEquals(Phase.RECORDING, recorder.state.value.phase)
+            assertEquals("t1", FollowHost.state.value?.uuid)
+        } finally {
+            FollowHost.clear()
+        }
+    }
+
+    @Test
+    fun `another account that signs in after it still ends the walk and the route`() {
+        val (again, recorder) = mariWalks()
+        val uuid =
+            recorder.state.value.walk!!
+                .uuid
+        try {
+            again.loginEnds()
+
+            stored = Login("synthetic-token-2", Owners.account(OTHER.id))
+            again.sessionNow(AccountUiState.SignedIn(OTHER), mapCovered = false)
+            again.setOwner(Owners.account(OTHER.id))
 
             eventually {
                 again.ui.value.note
                     ?.takeIf { it.tag == "map-note-account-changed" }
             }
-            Unit
+            assertEquals(Phase.IDLE, recorder.state.value.phase)
+            assertNull(FollowHost.state.value)
+            val kept = runBlocking { stores.walks.walk(uuid) }!!
+            assertEquals("kept for its owner (R23)", mariOwner to false, kept.owner to kept.running)
+        } finally {
+            FollowHost.clear()
         }
+    }
+
+    @Test
+    fun `a walk saved after its login ended says that a new login sends it`() {
+        val (again, recorder) = mariWalks()
+        val uuid =
+            recorder.state.value.walk!!
+                .uuid
+        try {
+            again.loginEnds()
+
+            again.save("Fjelltur")
+
+            eventually {
+                again.ui.value.note
+                    ?.takeIf { it.tag == "map-note-sign-in-again" }
+            }
+            assertEquals(mariOwner, runBlocking { stores.walks.walk(uuid) }!!.owner)
+        } finally {
+            FollowHost.clear()
+        }
+    }
+
+    /** A guest records, and Mari signs in during the walk, as she does to share it live. */
+    private fun guestWalkMariSignsIn(): Pair<MapScreenModel, Recorder> {
+        WorkManagerTestInitHelper.initializeTestWorkManager(app, Configuration.Builder().build())
+        stored = null
+        val again = restarted()
+        again.sessionNow(AccountUiState.SignedOut(), mapCovered = false)
+        again.setOwner(Owners.GUEST)
+        val recorder = RecordingGraph.current()!!.newRecorder(feed, scope)
+        RecordingHost.attach(recorder)
+        runBlocking {
+            recorder.start()
+            feed.deliver(fixAt(0))
+            recorder.idle()
+            feed.deliver(fixAt(10, metresNorth = 20.0))
+            recorder.idle()
+        }
+        eventually { again.recorder.value.takeIf { it.phase == Phase.RECORDING } }
+        again.mariSignsIn()
+        return again to recorder
+    }
+
+    private fun MapScreenModel.mariSignsIn() {
+        stored = Login("synthetic-token", mariOwner)
+        sessionNow(member, mapCovered = false)
+        setOwner(mariOwner)
+        idle()
+    }
+
+    @Test
+    fun `a guest's walk that ends after somebody signed in during it is asked about, and a yes moves it`() {
+        walkOf(Owners.GUEST, "older")
+        val (again, recorder) = guestWalkMariSignsIn()
+        val uuid =
+            recorder.state.value.walk!!
+                .uuid
+        // The finished trip is asked about at the sign-in, and the walk that goes on is not.
+        assertEquals(listOf("older"), eventually { again.ui.value.adopt }.walks)
+        again.adopt(true)
+        eventually { runBlocking { stores.walks.walk("older") }?.takeIf { it.owner == mariOwner } }
+        assertEquals(Phase.RECORDING, recorder.state.value.phase)
+
+        again.save("")
+
+        assertEquals(listOf(uuid), eventually { again.ui.value.adopt }.walks)
+        again.adopt(true)
+        eventually { runBlocking { stores.walks.walk(uuid) }?.takeIf { it.owner == mariOwner } }
+        eventually {
+            again.trips.value
+                .firstOrNull { it.walk.uuid == uuid }
+        }
+    }
+
+    @Test
+    fun `an account that answered before is asked about what a guest recorded since, and a no is remembered`() {
+        walkOf(Owners.GUEST, "first")
+        val again = restarted()
+        again.mariSignsIn()
+        assertEquals(listOf("first"), eventually { again.ui.value.adopt }.walks)
+        again.adopt(false)
+        idle()
+        again.loginEnds()
+        again.mariSignsIn()
+        assertNull("a no is remembered", again.ui.value.adopt)
+
+        again.loginEnds()
+        walkOf(Owners.GUEST, "second")
+        again.mariSignsIn()
+
+        assertEquals(listOf("second"), eventually { again.ui.value.adopt }.walks)
+        again.adopt(true)
+        eventually { runBlocking { stores.walks.walk("second") }?.takeIf { it.owner == mariOwner } }
+        assertEquals(Owners.GUEST, runBlocking { stores.walks.walk("first") }!!.owner)
+    }
+
+    @Test
+    fun `a guest's walk left by a kill is taken up again though somebody has signed in since`() {
+        runBlocking { stores.walks.putWalk(runningWalk()) }
+        stored = Login("synthetic-token", mariOwner)
+        val again = restarted()
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+
+        again.restoreIfRunning()
+
+        assertEquals(RecordingService.ACTION_RESTORE, eventually { shadowOf(app).nextStartedService }.action)
+    }
+
+    /** Holds the upload's lock until the test lets go of it, as a request on a dead connection does. */
+    private fun heldUpload(): CompletableDeferred<Unit> {
+        val release = CompletableDeferred<Unit>()
+        val held = CompletableDeferred<Unit>()
+        scope.launch {
+            RecordingGraph.current()!!.uploader.exclusive {
+                held.complete(Unit)
+                release.await()
+            }
+        }
+        runBlocking { held.await() }
+        return release
+    }
+
+    @Test
+    fun `a walk discarded on a dead network is gone though the app is closed while it waits`() {
+        val (again, recorder) = mariWalks()
+        val uuid =
+            recorder.state.value.walk!!
+                .uuid
+        val release = heldUpload()
+        try {
+            again.discard()
+            eventually { true.takeIf { !feed.running } }
+
+            // The app is swiped away: the screen's own work is cancelled, the recording's service lives.
+            again.viewModelScope.cancel()
+            release.complete(Unit)
+
+            eventually { true.takeIf { recorder.state.value.phase == Phase.IDLE } }
+            assertNull(runBlocking { stores.walks.walk(uuid) })
+        } finally {
+            release.complete(Unit)
+            FollowHost.clear()
+        }
+    }
+
+    @Test
+    fun `a walk saved while its Discard waits is saved, and nothing says that it was discarded`() {
+        val (again, recorder) = mariWalks()
+        val uuid =
+            recorder.state.value.walk!!
+                .uuid
+        val release = heldUpload()
+        try {
+            again.discard()
+            eventually { true.takeIf { !feed.running } }
+            again.save("Fjelltur")
+            eventually {
+                again.ui.value.note
+                    ?.takeIf { it.tag == "map-note-saved" }
+            }
+
+            release.complete(Unit)
+            idle()
+
+            assertEquals(
+                "map-note-saved",
+                again.ui.value.note
+                    ?.tag,
+            )
+            assertEquals("Fjelltur", runBlocking { stores.walks.walk(uuid) }?.typedName)
+        } finally {
+            release.complete(Unit)
+            FollowHost.clear()
+        }
+    }
+
+    /** Mari's walk after half an hour within 50 m: "Still recording?" is open. */
+    private fun mariRests(): Pair<MapScreenModel, Recorder> {
+        val (again, recorder) = mariWalks()
+        runBlocking {
+            for (minute in 1..32) {
+                feed.deliver(fixAt(10 + minute * 60L, metresNorth = 20.0))
+                recorder.idle()
+            }
+        }
+        eventually { again.recorder.value.takeIf { it.still } }
+        return again to recorder
+    }
+
+    @Test
+    fun `Stop in Still recording closes the question at once, and the walk ends when the upload lets go`() {
+        val (again, recorder) = mariRests()
+        val uuid =
+            recorder.state.value.walk!!
+                .uuid
+        val release = heldUpload()
+        try {
+            again.stillStop()
+
+            eventually { true.takeIf { !again.recorder.value.still } }
+            assertEquals("the upload is waited for", Phase.RECORDING, recorder.state.value.phase)
+
+            release.complete(Unit)
+
+            eventually { true.takeIf { recorder.state.value.phase == Phase.IDLE } }
+            assertFalse(runBlocking { stores.walks.walk(uuid) }!!.running)
+            eventually {
+                again.ui.value.note
+                    ?.takeIf { it.tag == "map-note-saved" }
+            }
+        } finally {
+            release.complete(Unit)
+            FollowHost.clear()
+        }
+    }
+
+    @Test
+    fun `Stop in Still recording that cannot be written brings the question back`() {
+        val (again, recorder) = mariRests()
+        stores.failing = true
+        try {
+            again.stillStop()
+
+            eventually {
+                again.ui.value.note
+                    ?.takeIf { it.tag == "map-note-storage" }
+            }
+            assertTrue(recorder.state.value.still)
+            assertEquals(Phase.RECORDING, recorder.state.value.phase)
+        } finally {
+            stores.failing = false
+            FollowHost.clear()
+        }
+    }
+
+    // ---- The storage is full: the app says so and stays up
+
+    private fun saysNoRoom(of: MapScreenModel = model) =
+        eventually {
+            of.ui.value.note
+                ?.takeIf { it.tag == "map-note-storage" }
+        }
+
+    /** A recorder in the service's place with a walk of two fixes, and then a disk that takes no more. */
+    private fun recordingOnAFullDisk() =
+        runBlocking {
+            val recorder = RecordingGraph.current()!!.newRecorder(feed, scope)
+            RecordingHost.attach(recorder)
+            recorder.start()
+            feed.deliver(fixAt(0))
+            feed.deliver(fixAt(10, metresNorth = 20.0))
+            recorder.idle()
+            stores.failing = true
+            recorder
+        }
+
+    @Test
+    fun `a Discard with no room keeps the dialog open with the reason, and never says that the walk is gone`() {
+        val recorder = recordingOnAFullDisk()
+        model.setFinish(true)
+        model.askDiscard(true)
+
+        model.discard()
+
+        eventually { model.ui.value.takeIf { it.finishError } }
+        assertTrue(model.ui.value.finish)
+        assertFalse(model.ui.value.discardAsk)
+        assertNull(model.ui.value.note)
+        assertEquals(Phase.PAUSED, recorder.state.value.phase)
+
+        stores.failing = false
+        model.discard()
+        eventually {
+            model.ui.value.note
+                ?.takeIf { it.tag == "map-note-discarded" }
+        }
+        assertFalse(model.ui.value.finish)
+        assertEquals(Phase.IDLE, recorder.state.value.phase)
+    }
+
+    @Test
+    fun `Continue with no room says so, and the walk stays paused`() {
+        val recorder = recordingOnAFullDisk()
+        model.pause()
+        eventually { recorder.state.value.takeIf { it.phase == Phase.PAUSED } }
+
+        model.continueRecording()
+
+        saysNoRoom()
+        assertEquals(Phase.PAUSED, recorder.state.value.phase)
+    }
+
+    @Test
+    fun `the pause reminder is answered with no room`() {
+        val recorder = pausedWithReminder()
+        stores.failing = true
+
+        model.reminderContinue()
+
+        saysNoRoom()
+        assertFalse("the question stands over the map for ever", recorder.state.value.reminder)
+        assertEquals(Phase.PAUSED, recorder.state.value.phase)
+        model.finishFromNotification()
+        eventually { model.ui.value.takeIf { it.finish } }
+    }
+
+    @Test
+    fun `the question after a long gap is asked again when its answer cannot be written`() {
+        walkOf(Owners.GUEST)
+        runBlocking {
+            stores.walks.allWalks().forEach { walk ->
+                stores.walks.updateWalk(walk.uuid) { it.copy(running = true, endedAtMs = null) }
+            }
+        }
+        clock.advance(2 * 60 * 60_000L)
+        val recorder = RecordingGraph.current()!!.newRecorder(feed, scope)
+        RecordingHost.attach(recorder)
+        runBlocking { recorder.recover() }
+        assertEquals(Phase.RESUME, recorder.state.value.phase)
+        stores.failing = true
+
+        model.resumeContinue()
+        saysNoRoom()
+        model.noteSeen(
+            model.ui.value.note!!
+                .key,
+        )
+        model.resumeStop()
+        saysNoRoom()
+
+        assertEquals(Phase.RESUME, recorder.state.value.phase)
+    }
+
+    @Test
+    fun `the first Record with no room says so and starts nothing`() {
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        stores.failing = true
+
+        model.requestRecord()
+
+        saysNoRoom()
+        assertFalse(model.ui.value.zoneOffer)
+        assertNull(shadowOf(app).nextStartedService)
+    }
+
+    @Test
+    fun `a service that found no room is told on the map`() {
+        RecordingHost.tellNoRoom()
+
+        saysNoRoom()
+    }
+
+    @Test
+    fun `a hidden zone that cannot be written is told, and the walk that waited for it does not start`() {
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION)
+        model.zoneOfferAdd()
+        stores.failing = true
+
+        model.confirmPlacing(here)
+
+        saysNoRoom()
+        assertNull("recorded without the zone that was asked for", shadowOf(app).nextStartedService)
+        assertTrue(runBlocking { stores.walks.zones() }.isEmpty())
+    }
+
+    @Test
+    fun `a walk discarded after its login ended is deleted on the server at the next login`() {
+        val (again, recorder) = mariWalks()
+        val uuid =
+            recorder.state.value.walk!!
+                .uuid
+        runBlocking {
+            stores.walks.updateWalk(uuid) { it.copy(putSent = true, created = true) }
+            // The recorder hears of what the upload did at its next fix.
+            feed.deliver(fixAt(20, metresNorth = 40.0))
+            recorder.idle()
+        }
+        try {
+            again.loginEnds()
+
+            again.discard()
+
+            eventually {
+                again.ui.value.note
+                    ?.takeIf { it.tag == "map-note-discard-waiting" }
+            }
+            assertNull(runBlocking { stores.walks.walk(uuid) })
+            assertEquals(listOf(uuid), runBlocking { stores.walks.pendingDiscards(mariOwner) })
+        } finally {
+            FollowHost.clear()
+        }
+    }
 
     /** The device's walks, with every read of them and of the zones counted. */
     private class CountingWalks(

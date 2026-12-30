@@ -17,6 +17,7 @@ import kotlinx.coroutines.withContext
 import no.turlink.app.recording.Clock
 import no.turlink.app.recording.DeviceSettings
 import no.turlink.app.recording.LiveEnd
+import no.turlink.app.recording.LiveLinkAccess
 import no.turlink.app.recording.LiveShare
 import no.turlink.app.recording.LiveState
 import no.turlink.app.recording.Owner
@@ -69,6 +70,9 @@ enum class ShareResult {
     /** The friends or the walk moved on: look again and choose again. */
     CHANGED,
 
+    /** None of the reviewed friends had an active map at confirmation. */
+    NOBODY_ONLINE,
+
     /** Nothing was sent: no connection, or the walk is not all the way up yet. */
     OFFLINE,
 
@@ -91,7 +95,28 @@ data class SharedWith(
     val pending: Boolean,
 )
 
-/** What the screens, the notification and the service read. No secret, no place, no name. */
+/** A bearer code for this process only. It must never appear in state descriptions. */
+class LiveLink(
+    val code: String,
+) {
+    override fun toString(): String = "LiveLink(<redacted>)"
+
+    internal companion object {
+        private val format = Regex("[A-Za-z0-9_-]{22}")
+
+        fun of(reply: Reply): LiveLink? = (reply.body?.opt("public_short_code") as? String)?.takeIf(format::matches)?.let(::LiveLink)
+    }
+}
+
+/** Match the server's password limits without trimming or changing the chosen password. */
+internal fun validLivePassword(password: String): Boolean =
+    password.length in 8..72 &&
+        password.codePointCount(0, password.length) >= 8 &&
+        password.toByteArray().size <= 72 &&
+        password.trim() == password &&
+        password.none { it.isISOControl() }
+
+/** What the screens, the notification and the service read. The optional link is memory-only. */
 data class SharingState(
     /** The walk this is about: the one being recorded, or an ended one whose Stop is not through. Null when there is neither. */
     val uuid: String? = null,
@@ -113,6 +138,12 @@ data class SharingState(
     val stopping: Boolean = false,
     /** The same of another walk than [uuid]: an earlier one's Stop, which a new walk must not hide. */
     val earlierStopping: Boolean = false,
+    /** The walk may be seen through a link, even after process death has lost its code. */
+    val publicLink: Boolean = false,
+    /** A viewer needs the password as well as the link. */
+    val protectedLink: Boolean = false,
+    /** Available only while confirmed, in the process that created this link. */
+    val link: LiveLink? = null,
 ) {
     /** A sharing stands or is being made. */
     val standing: Boolean get() = phase == SharePhase.STARTING || phase == SharePhase.SHARING || phase == SharePhase.UNVERIFIED
@@ -153,7 +184,7 @@ class SharingDeps(
 )
 
 /**
- * Sharing the person's own walk live with chosen friends (D72; `docs/app-api.md`, "Sharing my own walk" and "Hidden zones"). The
+ * Sharing the person's own walk live with friends or by link (D72; `docs/app-api.md`, "Sharing my own walk" and "Hidden zones"). The
  * positions themselves go up with the upload ([Uploader]), which puts the walk's secret, its revision and `live_epoch` on each
  * batch; this makes the choice, renews the lease and stops.
  *
@@ -182,6 +213,9 @@ class LiveSharing(
         var lapsesAt: Long,
     ) {
         var owner: OwnerState? = null
+
+        @Volatile
+        var link: LiveLink? = null
         var verifiedUntil: Long? = null
         var renewSentAt: Long? = null
         var waitUntil = 0L
@@ -216,6 +250,9 @@ class LiveSharing(
     private var shownWalk: Walk? = null
     private var earlierWalks: List<Walk> = emptyList()
 
+    /** Nobody was signed in as they were read. */
+    private var signedOut = false
+
     /** The token a `401` refused: no Stop is tried with it again, nor is one work for the system until there is another. */
     @Volatile
     private var refusedToken: String? = null
@@ -231,6 +268,8 @@ class LiveSharing(
     fun holdsStop(uuid: String): Boolean = held.containsKey(uuid)
 
     private fun seen(uuid: String): Seen = synchronized(seen) { seen.getOrPut(uuid) { Seen(deps.elapsed() + 2 * LEASE_MS) } }
+
+    private fun leaseKnown(uuid: String): Boolean = synchronized(seen) { uuid in seen }
 
     private fun forget(uuid: String) {
         synchronized(seen) { seen.remove(uuid) }
@@ -342,8 +381,8 @@ class LiveSharing(
     // What the person is told
 
     /**
-     * Reads the walks again and says where the sharing stands. Sends nothing, and never throws (but for a cancellation): a read
-     * that fails leaves what was said, and nothing that follows a press of Stop is skipped for it.
+     * Reads the walks again without sending anything. A failed read preserves the warning for the same
+     * account. A different account must never inherit the previous account's link or friends.
      */
     suspend fun refresh() {
         guarded { publish() }
@@ -352,15 +391,37 @@ class LiveSharing(
     private suspend fun publish() {
         publishing.withLock {
             val login = login()
-            val walks = login?.let { walksOf(it.owner) }.orEmpty()
+            signedOut = login == null
+            val owner = login?.owner ?: deps.login.ended()
+            // Drop the previous account's bearer code before any fallible read of the new one's walks.
+            if (shown != null && shown?.second != owner) show(null, emptyList())
+            // Nobody hands out the link of an account that is not signed in.
+            if (login == null) synchronized(seen) { seen.values.forEach { it.link = null } }
+            // With the login gone the walk goes on, and can be shared no more: it is here for as long as there is something to tell. Of
+            // one that is over that is the lease, where this process knows it: a later one has nothing to say of it, and no Stop to send.
+            val walks =
+                owner
+                    ?.let { walksOf(it) }
+                    .orEmpty()
+                    .filter { login != null || it.running || leaseKnown(it.uuid) }
             val walk =
-                walks.firstOrNull { it.running }
+                walks.firstOrNull { it.running && (login != null || it.live?.ended != null) }
                     ?: walks.firstOrNull { it.live?.share != null && phaseOf(it) != SharePhase.OFF }
-            shown = walk?.let { it.uuid to it.owner }
-            shownWalk = walk
-            earlierWalks = walks.filter { !it.running && it.uuid != walk?.uuid && it.live?.share != null }
-            mutable.update { said(walk, earlierWalks, it.working) }
+            show(walk, walks)
         }
+    }
+
+    /** Replace all the inputs of a timed reassessment together under the publishing lock. */
+    private fun show(
+        walk: Walk?,
+        walks: List<Walk>,
+    ) {
+        val next = walk?.let { it.uuid to it.owner }
+        shown?.takeIf { it != next }?.let { (uuid, _) -> synchronized(seen) { seen[uuid]?.link = null } }
+        shown = next
+        shownWalk = walk
+        earlierWalks = walks.filter { !it.running && it.uuid != walk?.uuid && it.live?.share != null }
+        mutable.update { said(walk, earlierWalks, it.working) }
     }
 
     /** The state of [walk], with what the ended walks [earlier] still add to it. */
@@ -418,6 +479,9 @@ class LiveSharing(
             block = if (walk.running) blockOf(walk) else null,
             audience = if (phase == SharePhase.OFF) emptyList() else times?.owner?.audience.orEmpty(),
             untilMs = share?.untilMs?.takeIf { phase != SharePhase.OFF },
+            publicLink = phase != SharePhase.OFF && share?.link != null,
+            protectedLink = phase != SharePhase.OFF && share?.link == LiveLinkAccess.PASSWORD,
+            link = times?.link?.takeIf { share?.link != null && phase == SharePhase.SHARING },
             ended = live?.ended,
             working = working,
             changesAt =
@@ -434,8 +498,9 @@ class LiveSharing(
         val live = walk.live ?: return SharePhase.OFF
         val share = live.share ?: return SharePhase.OFF
         val seen = seen(walk.uuid)
-        // A choice that was never answered has no known start: only the server's own word ends it.
-        if (!share.pending && deps.elapsed() >= seen.lapsesAt) return SharePhase.OFF
+        // A choice that was never answered has no known start: only the server's own word ends it, which nobody asks for once the login
+        // is gone. The lease that was counted from the question is then all there is to go by.
+        if ((!share.pending || signedOut) && deps.elapsed() >= seen.lapsesAt) return SharePhase.OFF
         return when {
             live.stop -> SharePhase.STOPPING
             share.pending -> SharePhase.STARTING
@@ -449,14 +514,15 @@ class LiveSharing(
             walk.zonesChanged -> ShareBlock.ZONES
             deps.settings().upload != UploadMode.LIVE || deps.barred() -> ShareBlock.UPLOAD
             walk.putSent && walk.live?.secret == null -> ShareBlock.NEVER
-            !walk.created || walk.live?.secret == null || walk.live.generation == null -> ShareBlock.NOT_UPLOADED
+            // Confirmation can open a provisional walk before the first visible fix.
+            walk.created && (walk.live?.secret == null || walk.live.generation == null) -> ShareBlock.NOT_UPLOADED
             else -> null
         }
 
     /** The person has seen why it stopped. */
     suspend fun dismiss() {
         guarded {
-            val owner = login()?.owner ?: return@guarded
+            val owner = login()?.owner ?: deps.login.ended() ?: return@guarded
             walksOf(owner).filter { it.live?.ended != null }.forEach { walk ->
                 held[walk.uuid]?.why = null
                 write(walk.uuid) { it.copy(ended = null) }
@@ -490,13 +556,24 @@ class LiveSharing(
      */
     suspend fun beat() {
         guarded {
-            val owner = login()?.owner ?: return@guarded
+            val owner = login()?.owner ?: return@guarded signInEnded()
             if (held.isNotEmpty() || walksOf(owner).any { it.live?.share != null }) {
                 // Read again under the lock: the account may have changed while this waited for it.
                 uploader.exclusive { login()?.let { maintain(it) } }
             }
         }
         refresh()
+    }
+
+    /**
+     * The login ended by itself during a walk that is shared: nothing renews it, so friends lose it when the lease runs out, and the
+     * person is to be told. The Stop is written down and goes with the account's next login; it is no work for the system until then.
+     */
+    private suspend fun signInEnded() {
+        val owner = deps.login.ended() ?: return
+        for (walk in walksOf(owner).filter { it.running && it.live?.share != null && !it.live.stop }) {
+            write(walk.uuid, stopped(holdFor(walk.uuid, owner, LiveEnd.FAILED)))
+        }
     }
 
     /** A friend was removed or blocked here, or the list moved: the audience is asked about at once. */
@@ -539,7 +616,8 @@ class LiveSharing(
         share: LiveShare,
     ): LiveEnd? =
         when {
-            walk.failed != null -> LiveEnd.FAILED
+            // Without its secret nothing proves that a batch is this recorder's ([Uploader] takes it away when somebody else wrote).
+            walk.failed != null || walk.live?.secret == null -> LiveEnd.FAILED
             walk.zonesChanged || !Zones.usable(deps.zones()) -> LiveEnd.ZONES
             deps.settings().upload != UploadMode.LIVE || deps.barred() -> LiveEnd.UPLOAD
             // Only a choice whose answer never came is still pending here: the request holds the lock while it is out.
@@ -576,6 +654,7 @@ class LiveSharing(
         owner: Owner,
         why: LiveEnd?,
     ) {
+        seen(uuid).link = null
         val hold = holdFor(uuid, owner, why)
         owe()
         write(uuid, stopped(hold))
@@ -591,6 +670,27 @@ class LiveSharing(
         hold.through = true
         forget(uuid)
         if (write(uuid, nothingStands(hold))) held.remove(uuid)
+    }
+
+    /** Check the walk after any preparation that could have suspended while the person changed a zone or pressed Stop. */
+    private suspend fun checkedWalk(
+        uuid: String,
+        owner: Owner,
+        share: LiveShare,
+    ): Walk? {
+        val zones = deps.zones()
+        // A zone edit marks the walk in the same transaction. Read the walk last.
+        val current = walk(uuid)
+        val why =
+            when {
+                holdsStop(uuid) || current?.live?.stop == true || current?.running == false -> null
+                current == null || current.owner != owner || current.live?.share != share || current.failed != null -> LiveEnd.FAILED
+                current.zonesChanged || !Zones.usable(zones) -> LiveEnd.ZONES
+                deps.settings().upload != UploadMode.LIVE || deps.barred() -> LiveEnd.UPLOAD
+                else -> return current
+            }
+        fence(uuid, owner, why)
+        return null
     }
 
     // ------------------------------------------------------------------------------------------------------------------
@@ -615,14 +715,16 @@ class LiveSharing(
         val state = seen.owner ?: read(uuid, login) ?: return
         fault(state, share)?.let { return fence(uuid, login.owner, it) }
 
-        // Looked at last, after the state it names was read.
-        val fresh = walk(uuid) ?: return
-        if (fresh.zonesChanged || !Zones.usable(deps.zones())) return fence(uuid, login.owner, LiveEnd.ZONES)
-        if (holdsStop(uuid) || fresh.live?.stop != false) return
+        val asked = stops
+        val fresh = checkedWalk(uuid, login.owner, share) ?: return
         val proof = proof(fresh, state) ?: return fence(uuid, login.owner, LiveEnd.FAILED)
         val sentAt = deps.elapsed()
         seen.renewSentAt = sentAt
-        val reply = ask(login) { deps.api.liveRenew(it, uuid, proof, state.pulse) }
+        val reply =
+            ask(login) {
+                // The login lookup can suspend. Stop takes effect in memory before its first suspension.
+                if (stops != asked || holdsStop(uuid)) Reply(0) else deps.api.liveRenew(it, uuid, proof, state.pulse)
+            }
         when (reply.status) {
             200 -> {
                 uploader.reached()
@@ -655,7 +757,7 @@ class LiveSharing(
     private suspend fun end(
         uuid: String,
         login: Login,
-        why: LiveEnd,
+        why: LiveEnd?,
     ) {
         fence(uuid, login.owner, why)
         deliver(uuid, login)
@@ -667,7 +769,7 @@ class LiveSharing(
         share: LiveShare,
     ): LiveEnd? =
         when {
-            state.audience.isEmpty() -> LiveEnd.NOBODY
+            state.audience.isEmpty() && share.link == null -> LiveEnd.NOBODY
             state.consentEpoch != share.epoch -> LiveEnd.FAILED
             !state.active ->
                 when {
@@ -675,7 +777,8 @@ class LiveSharing(
                     state.grantUntilMs == null || state.grantUntilMs <= state.serverMs -> LiveEnd.EXPIRED
                     else -> LiveEnd.FAILED
                 }
-            state.audience.any { it.id !in share.friends } -> LiveEnd.FAILED
+            !state.matchesLink(share.link) -> LiveEnd.FAILED
+            state.audience.any { it.pending || it.id !in share.friends } -> LiveEnd.FAILED
             else -> null
         }
 
@@ -692,6 +795,7 @@ class LiveSharing(
             nextSeq = walk.nextSeq,
             epoch = state.epoch,
             version = state.version,
+            publicMask = state.publicMask,
         )
     }
 
@@ -762,7 +866,8 @@ class LiveSharing(
                 held.getOrPut(uuid) { Held(owner, null) }.why = null
                 atOnce(uuid)
                 owe()
-                if (about.phase != SharePhase.OFF) mutable.update { it.copy(phase = SharePhase.STOPPING, stopping = true) }
+                seen(uuid).link = null
+                if (about.phase != SharePhase.OFF) mutable.update { it.copy(phase = SharePhase.STOPPING, stopping = true, link = null) }
             }
         }
         guarded {
@@ -811,8 +916,11 @@ class LiveSharing(
         if (reply.status == 404 || reply.status == 412) return done(uuid, login.owner)
         if (reply.status != 200) return stopTroubled(reply, login, uuid)
         uploader.reached()
-        val state = OwnerState.of(reply) ?: return
-        val stopped = ask(login) { deps.api.liveStop(it, uuid, state.generation, state.epoch) }
+        // Refusing an unfamiliar audience must never prevent the one action that reduces access.
+        val body = reply.body ?: return
+        val generation = (body.opt("generation") as? String)?.takeIf { it.isNotEmpty() } ?: return
+        val epoch = (body.opt("epoch") as? Number)?.toLong() ?: return
+        val stopped = ask(login) { deps.api.liveStop(it, uuid, generation, epoch) }
         if (stopped.status == 204 || stopped.status == 404) {
             done(uuid, login.owner)
         } else {
@@ -872,11 +980,32 @@ class LiveSharing(
         uuid: String,
         friends: List<Int>,
         all: Boolean,
+    ): ShareResult =
+        choose(uuid, LiveChoice.Friends(friends.distinct().sorted(), if (all) FriendSelection.ALL else FriendSelection.SELECTED))
+
+    /** Ask for a single snapshot of the reviewed friends who have a map open now. */
+    suspend fun shareOnline(
+        uuid: String,
+        friends: List<Int>,
+    ): ShareResult = choose(uuid, LiveChoice.Friends(friends.distinct().sorted(), FriendSelection.ONLINE))
+
+    /** Publish only the trail and position. A null password explicitly requests an open link. */
+    suspend fun shareLink(
+        uuid: String,
+        password: String?,
+    ): ShareResult {
+        if (password != null && !validLivePassword(password)) return ShareResult.UNAVAILABLE
+        return choose(uuid, LiveChoice.Link(password))
+    }
+
+    private suspend fun choose(
+        uuid: String,
+        choice: LiveChoice,
     ): ShareResult {
         val asked = stops
         mutable.update { it.copy(working = true) }
         return try {
-            uploader.exclusive { confirm(uuid, friends.distinct().sorted(), all, asked) }
+            uploader.exclusive { confirm(uuid, choice, asked) }
         } catch (error: CancellationException) {
             throw error
         } catch (_: Exception) {
@@ -889,11 +1018,10 @@ class LiveSharing(
 
     private suspend fun confirm(
         uuid: String,
-        friends: List<Int>,
-        all: Boolean,
+        choice: LiveChoice,
         asked: Int,
     ): ShareResult {
-        if (friends.isEmpty()) return ShareResult.UNAVAILABLE
+        if (choice is LiveChoice.Friends && choice.ids.isEmpty()) return ShareResult.UNAVAILABLE
         val login = login() ?: return ShareResult.UNAVAILABLE
         // The walk the person was shown, and no other: it may have ended while this waited for the upload.
         var walk = walksOf(login.owner).firstOrNull { it.running && it.uuid == uuid } ?: return ShareResult.UNAVAILABLE
@@ -907,10 +1035,13 @@ class LiveSharing(
             if (holdsStop(uuid) || walk.live?.stop == true) return ShareResult.OFFLINE
         }
         if (blockOf(walk).let { it != null && it != ShareBlock.NOT_UPLOADED }) return ShareResult.UNAVAILABLE
-        uploader.sendHeld(uuid)
+        if (stops != asked || walk.live?.share?.link != null || (choice is LiveChoice.Link && walk.live?.share != null)) {
+            return ShareResult.UNAVAILABLE
+        }
+        uploader.sendHeld(uuid, prepareLive = true)
         walk = walk(uuid) ?: return ShareResult.UNAVAILABLE
         blockOf(walk)?.let { return if (it == ShareBlock.NOT_UPLOADED) ShareResult.OFFLINE else ShareResult.UNAVAILABLE }
-        if (walk.maybeSentTo != null || walk.live?.revision == null) return ShareResult.OFFLINE
+        if (!walk.created || walk.maybeSentTo != null || walk.live?.revision == null) return ShareResult.OFFLINE
 
         val readAt = deps.elapsed()
         val answer = ask(login) { deps.api.liveState(it, uuid) }
@@ -920,9 +1051,12 @@ class LiveSharing(
         }
         uploader.reached()
         val state = OwnerState.of(answer) ?: return ShareResult.FAILED
+        // The web can combine a link with friends. Here each choice is exclusive, so
+        // never extend a previous link or add a link to an existing grant.
+        if (state.publicMask != 0 || (choice is LiveChoice.Link && state.audience.isNotEmpty())) return ShareResult.CHANGED
         accept(uuid, state, readAt)
 
-        // The last look: the zones and the Stop, after the state the choice names was read.
+        // Check the zones and Stop before writing the pending choice.
         walk = walk(uuid) ?: return ShareResult.UNAVAILABLE
         if (walk.zonesChanged || !Zones.usable(deps.zones())) {
             if (walk.live?.share != null) fence(uuid, login.owner, LiveEnd.ZONES)
@@ -931,7 +1065,14 @@ class LiveSharing(
         if (stops != asked || holdsStop(uuid)) return ShareResult.UNAVAILABLE
         val proof = proof(walk, state) ?: return ShareResult.OFFLINE
         val previous = walk.live?.share
-        val attempt = LiveShare(state.epoch + 1, friends, deps.clock.now() + EIGHT_HOURS_MS, pending = true)
+        val attempt =
+            LiveShare(
+                epoch = state.epoch + 1,
+                friends = (choice as? LiveChoice.Friends)?.ids.orEmpty(),
+                untilMs = deps.clock.now() + EIGHT_HOURS_MS,
+                pending = true,
+                link = (choice as? LiveChoice.Link)?.let { if (it.password == null) LiveLinkAccess.ANYONE else LiveLinkAccess.PASSWORD },
+            )
         // Written down before it goes: a kill or a lost reply leaves a sharing to stop, never one to renew.
         val stored =
             deps.walks.updateWalk(uuid) {
@@ -952,19 +1093,33 @@ class LiveSharing(
         atOnce(uuid)
         refresh()
 
-        val sentAt = deps.elapsed()
-        val eligible = if (walk.nextSeq > 0) "0-${walk.nextSeq - 1}" else null
+        val eligible = if (walk.nextSeq > 0) "0-${walk.nextSeq - 1}" else "-"
         val operation = deps.uuid()
-        val reply = ask(login) { deps.api.liveConfirm(it, uuid, proof, all, friends, eligible, operation) }
+        val online = choice is LiveChoice.Friends && choice.mode == FriendSelection.ONLINE
+        if (checkedWalk(uuid, login.owner, attempt) == null) {
+            deliver(uuid, login)
+            return ShareResult.UNAVAILABLE
+        }
+        val sentAt = deps.elapsed()
+        val reply =
+            ask(login) {
+                if (stops != asked || holdsStop(uuid)) Reply(0) else deps.api.liveConfirm(it, uuid, proof, choice, eligible, operation)
+            }
+        if (stops != asked || holdsStop(uuid)) {
+            end(uuid, login, null)
+            return ShareResult.UNAVAILABLE
+        }
         return when {
-            reply.status == 200 -> confirmed(uuid, login, state, attempt, OwnerState.of(reply), sentAt, asked)
+            reply.status == 200 -> confirmed(uuid, login, state, attempt, reply, online, sentAt, asked)
             // Refused: the server changed nothing, and what stood before stands.
             reply.status in 400..499 -> {
                 // A write that fails leaves the attempt pending, and a pending choice is stopped at the next beat.
                 write(uuid) { if (it.share != attempt) it else it.copy(share = previous, stop = previous != null && it.stop) }
                 times.lapsesAt = lapsed
                 troubled(reply, login, uuid)
-                if (reply.status == 412) {
+                if (online && reply.status == 409) {
+                    ShareResult.NOBODY_ONLINE
+                } else if (reply.status == 412) {
                     seen(uuid).owner = null
                     if (lostToRename(uuid, login, state)) ShareResult.NEVER else ShareResult.CHANGED
                 } else {
@@ -1001,10 +1156,19 @@ class LiveSharing(
         login: Login,
         before: OwnerState,
         attempt: LiveShare,
-        next: OwnerState?,
+        reply: Reply,
+        online: Boolean,
         sentAt: Long,
         asked: Int,
     ): ShareResult {
+        val next = OwnerState.of(reply)
+        val link = if (attempt.link == null) null else LiveLink.of(reply)
+        val accepted =
+            next
+                ?.audience
+                .orEmpty()
+                .map { it.id }
+                .sorted()
         // The server took the proof: whatever a rename may have done, the revision held is the right one.
         write(uuid) { it.copy(renameUnsure = false) }
         val asChosen =
@@ -1012,22 +1176,30 @@ class LiveSharing(
                 next.generation == before.generation &&
                 next.consentEpoch == attempt.epoch &&
                 next.active &&
+                next.sourceUntilMs != null &&
+                next.sourceUntilMs > next.serverMs &&
+                next.grantUntilMs != null &&
+                next.grantUntilMs > next.serverMs &&
+                next.matchesLink(attempt.link) &&
+                (attempt.link == null || link != null) &&
                 next.audience.none { it.pending } &&
-                next.audience.map { it.id }.sorted() == attempt.friends
+                (if (online) accepted.isNotEmpty() && attempt.friends.containsAll(accepted) else accepted == attempt.friends) &&
+                login()?.token == login.token
         if (!asChosen) {
             end(uuid, login, LiveEnd.UNCONFIRMED)
             return ShareResult.UNCONFIRMED
         }
-        val left = next.grantUntilMs?.let { it - next.serverMs }
-        val until = left?.let { minOf(attempt.untilMs, deps.clock.now() + it) } ?: attempt.untilMs
+        val left = next.grantUntilMs - next.serverMs
+        val until = minOf(attempt.untilMs, deps.clock.now() + left)
         uploader.reached()
-        val written =
-            write(uuid) { if (it.share != attempt) it else it.copy(share = attempt.copy(pending = false, untilMs = until)) }
+        // A friend coming online later has no grant. Renew only the exact snapshot returned now.
+        val chosen = attempt.copy(friends = accepted, pending = false, untilMs = until)
+        val written = write(uuid) { if (it.share != attempt) it else it.copy(share = chosen) }
         accept(uuid, next, sentAt)
         seen(uuid).renewSentAt = sentAt
         val after = walk(uuid)
         return when {
-            after?.zonesChanged == true -> {
+            after?.zonesChanged == true || !Zones.usable(deps.zones()) -> {
                 end(uuid, login, LiveEnd.ZONES)
                 ShareResult.UNAVAILABLE
             }
@@ -1038,11 +1210,14 @@ class LiveSharing(
                 ShareResult.UNAVAILABLE
             }
             // A choice that cannot be written down would be taken for an unanswered one later.
-            !written -> {
+            !written || after.live.share != chosen -> {
                 end(uuid, login, LiveEnd.UNCONFIRMED)
                 ShareResult.UNCONFIRMED
             }
-            else -> ShareResult.SHARED
+            else -> {
+                seen(uuid).link = link
+                ShareResult.SHARED
+            }
         }
     }
 
@@ -1146,7 +1321,16 @@ internal data class OwnerState(
     val serverMs: Long,
     val grantUntilMs: Long?,
     val sourceUntilMs: Long?,
+    val publicMask: Int,
+    val protectedLink: Boolean,
+    val hasRoute: Boolean,
 ) {
+    /** A changed mask, an extra route or missing password protection invalidates the choice. */
+    fun matchesLink(link: LiveLinkAccess?): Boolean =
+        publicMask == (if (link == null) 0 else LIVE_LINK_MASK) &&
+            protectedLink == (link == LiveLinkAccess.PASSWORD) &&
+            !hasRoute
+
     companion object {
         fun of(reply: Reply): OwnerState? {
             val body = reply.body ?: return null
@@ -1158,6 +1342,7 @@ internal data class OwnerState(
                 key: String,
             ) = (from.opt(key) as? Number)?.toLong()
             val audience = body.optJSONArray("audience") ?: return null
+            val ids = mutableSetOf<Int>()
             val people =
                 (0 until audience.length()).map { at ->
                     val one = audience.optJSONObject(at) ?: return null
@@ -1167,7 +1352,10 @@ internal data class OwnerState(
                             "pending" -> true
                             else -> return null
                         }
-                    SharedWith((one.opt("id") as? Number)?.toInt() ?: return null, pending)
+                    // Never truncate a larger id into a different, reviewed friendship.
+                    val id = one.opt("id") as? Int ?: return null
+                    if (id <= 0 || !ids.add(id)) return null
+                    SharedWith(id, pending)
                 }
             return OwnerState(
                 generation = text("generation") ?: return null,
@@ -1180,6 +1368,9 @@ internal data class OwnerState(
                 serverMs = number(body, "server_ms") ?: return null,
                 grantUntilMs = number(body, "grant_until_ms"),
                 sourceUntilMs = number(body, "source_until_ms"),
+                publicMask = body.opt("public_mask") as? Int ?: return null,
+                protectedLink = if (body.has("public_protected")) body.opt("public_protected") as? Boolean ?: return null else false,
+                hasRoute = body.opt("public_has_route") as? Boolean ?: return null,
             )
         }
     }

@@ -1,0 +1,68 @@
+{
+  "revision": "0",
+  "total": 1,
+  "results": [
+    {
+      "walker_path": [
+        [
+          10.0,
+          60.0
+        ],
+        [
+          10.001,
+          60.002
+        ],
+        [
+          10.01,
+          60.01
+        ]
+      ],
+      "community_revision": "17",
+      "kind": "outing",
+      "id": "20000000-0000-4000-8000-000000000002",
+      "route_id": "20000000-0000-4000-8000-000000000002",
+      "label": "named",
+      "name": "Granlia",
+      "activity": "walking",
+      "special_types": [],
+      "grade_state": "graded",
+      "grade": "medium",
+      "shape": "line",
+      "sections": 1,
+      "finish": "one_way",
+      "total_m": 1250,
+      "bounds": [
+        10.0,
+        60.0,
+        10.01,
+        60.01
+      ],
+      "start": [
+        10.0,
+        60.0
+      ],
+      "follow": true,
+      "starts_inside": true,
+      "marker": [
+        10.0,
+        60.0
+      ],
+      "part": 0,
+      "drawing": [
+        [
+          60,
+          240,
+          72,
+          192,
+          180,
+          0
+        ]
+      ]
+    }
+  ],
+  "notice": {
+    "attribution": "TurLink",
+    "licence_url": "",
+    "source_url": ""
+  }
+}

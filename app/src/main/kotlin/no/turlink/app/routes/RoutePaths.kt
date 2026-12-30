@@ -9,6 +9,14 @@ data class RouteDot(
     val at: LonLatPoint,
 )
 
+/** A walker's route in the list, as a simplified line: it is in no tile. */
+data class WalkerPath(
+    val id: String,
+    val name: String?,
+    val activity: RouteActivity,
+    val line: List<LonLatPoint>,
+)
+
 /** A place that a walker has written of, on the map. */
 data class RoutePin(
     val at: LonLatPoint,
@@ -32,6 +40,8 @@ data class RoutePaths(
     /** The routes a name search found: they stand in front of the others. */
     val front: Set<String> = emptySet(),
     val dots: List<RouteDot> = emptyList(),
+    /** Walkers' routes in the list, but not the one that is looked at once its own line is there. */
+    val walkers: List<WalkerPath> = emptyList(),
     /** The route that is looked at: its lines, each with its part. Empty while none is, or before its line has come. */
     val chosen: List<Pair<Int?, List<LonLatPoint>>> = emptyList(),
     /** The part of it that is looked at. */
@@ -60,7 +70,8 @@ data class RoutePaths(
         /**
          * What is drawn for [state] at a map that is [near] enough or not and shows [metresPerDp]. A route has a dot where no path shows it:
          * found by name while the map is too far out for paths, too small to be seen as a line, or an outing along a part of its route
-         * (outings are not in the tiles). [own] is the place marked for a report that is being written.
+         * (outings are not in the tiles). A walker's route has its line in its row. [own] is the place marked for a report that is being
+         * written.
          */
         fun of(
             state: RouteFinderState,
@@ -87,14 +98,22 @@ data class RoutePaths(
             val dotted =
                 rows.filter { row ->
                     val route = row.summary
-                    if (near) RouteAreas.tiny(route.bounds, metresPerDp) || (route.outing && !route.coversRoute) else state.named
+                    val pathless = route.outing && !route.coversRoute && row.walkerPath.isEmpty()
+                    if (near) RouteAreas.tiny(route.bounds, metresPerDp) || pathless else state.named
                 }
+            val drawn =
+                state.open
+                    ?.takeIf { it.lines.isNotEmpty() }
+                    ?.pick
+                    ?.id
+            val walkers = rows.filter { it.walkerPath.isNotEmpty() && it.summary.activity in state.activities && it.id != drawn }
             return RoutePaths(
                 tiles = state.tiles,
                 activities = state.activities,
                 near = near,
                 front = if (state.named) rows.mapTo(HashSet()) { it.summary.routeId ?: it.id } else emptySet(),
                 dots = dotted.map { RouteDot(it.id, it.marker) },
+                walkers = walkers.map { WalkerPath(it.id, it.summary.name, it.summary.activity, it.walkerPath) },
                 chosen = state.open?.lines.orEmpty(),
                 part = state.open?.part,
                 open = state.open != null,

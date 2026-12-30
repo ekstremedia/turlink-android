@@ -113,4 +113,14 @@ class LinkIntakeTest {
         assertNull("restored from saved state: the link was taken the first time", LinkIntake.takeOnLaunch(link, links, restored = true))
         assertEquals(SiteLink.Trip(code), LinkIntake.takeOnLaunch(link, links, restored = false))
     }
+
+    @Test
+    fun `a route from a mail is taken once, and not again when the phone is turned`() {
+        val route = "0192e0a0-1111-7222-8333-0123456789ab"
+        val link = view("https://turlink.no/map?r=$route")
+        assertEquals(SiteLink.View(ViewLink(route = route)), LinkIntake.takeOnLaunch(link, links, restored = false))
+        assertNull(link.data)
+        assertNull(LinkIntake.takeOnLaunch(link, links, restored = true))
+        assertNull(LinkIntake.take(link, links))
+    }
 }

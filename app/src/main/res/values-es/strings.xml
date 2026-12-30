@@ -428,6 +428,7 @@
         <item quantity="many">Rutas limpiadas: %1$d.</item>
         <item quantity="other">Rutas limpiadas: %1$d.</item>
     </plurals>
+    <string name="map_zone_clean_progress">Rutas revisadas: %1$d de %2$d.</string>
     <string name="map_finish_too_short">Se necesitan al menos dos puntos para guardar la ruta.</string>
     <string name="map_finish_discarded">Se ha descartado la grabación.</string>
     <string name="map_finish_discard_body_device">La ruta se borra de este dispositivo. No se puede deshacer.</string>
@@ -600,6 +601,7 @@
     <string name="map_finder_own_none_nearby">Ninguna de tus rutas está cerca.</string>
     <string name="map_finder_none_shared">Nadie ha compartido una ruta contigo todavía.</string>
     <string name="map_finder_shared_failed">No se pudieron cargar las rutas compartidas contigo.</string>
+    <string name="map_finder_unavailable">Ruta no disponible</string>
     <string name="map_finder_guest">Inicia sesión para ver las rutas que tus amigos comparten contigo.</string>
     <string name="map_finder_to_mine">Ver todas tus rutas</string>
     <string name="map_review_play">Reproducir ruta</string>
@@ -681,6 +683,7 @@
     <string name="friends_done_blocked">%1$s está bloqueado.</string>
     <string name="friends_done_unblocked">%1$s ya no está bloqueado.</string>
     <string name="friends_failed">No ha funcionado. Inténtalo de nuevo.</string>
+    <string name="friends_uncertain">No se ha podido confirmar el cambio. Revisa la lista actualizada.</string>
     <string name="friends_activity">Actividad reciente</string>
     <string name="friends_activity_request">%1$s te envió una solicitud de amistad.</string>
     <string name="friends_activity_accepted">%1$s aceptó tu solicitud de amistad.</string>
@@ -732,6 +735,7 @@
     <string name="share_sheet_friend_all">Todos tus amigos</string>
     <string name="share_sheet_friend_one">%1$s (@%2$s)</string>
     <string name="share_sheet_failed">No se pudo crear el enlace. Inténtalo de nuevo.</string>
+    <string name="share_sheet_uncertain">No pudimos confirmar el cambio. Revisa la lista antes de volver a intentarlo.</string>
     <string name="share_sheet_friend_not_made">No se pudo compartir la ruta. Inténtalo de nuevo.</string>
     <string name="share_sheet_friend_not_changed">No se pudo cambiar lo compartido. Inténtalo de nuevo.</string>
     <string name="share_sheet_friend_not_withdrawn">No se pudo retirar lo compartido. Inténtalo de nuevo.</string>
@@ -767,23 +771,36 @@
     <string name="friends_live_failed">No se pudo verificar el acceso. Actualiza para volver a intentarlo.</string>
     <!-- Sharing one's own walk live (D72). -->
     <string name="friends_live_consent">Compartes el recorrido desde el inicio y tu última posición durante un máximo de ocho horas. Se excluyen las zonas ocultas. Ambos extremos pueden verse.</string>
-    <string name="friends_live_hide_ends">El ajuste «Ocultar el inicio y el final» no se aplica aquí: tus amigos ven la ruta desde el primer punto.</string>
+    <string name="friends_live_hide_ends">El ajuste «Ocultar el inicio y el final» no se aplica aquí.</string>
     <string name="friends_live_until">Se compartirá como máximo hasta %1$s</string>
     <string name="friends_live_pending">Pendiente de respuesta</string>
-    <string name="friends_live_unavailable">Para compartir necesitas conexión, almacenamiento en el dispositivo y subir datos durante la ruta. Espera a la primera subida.</string>
+    <string name="friends_live_unavailable">Para compartir necesitas conexión, espacio en el dispositivo y subir la ruta durante la grabación. Inténtalo de nuevo.</string>
     <string name="friends_live_upload">Para compartir, «Enviar la ruta a la cuenta» tiene que estar en «Mientras grabo», con una red en la que permitas subir datos.</string>
     <string name="friends_live_never">Esta ruta no se puede compartir. Podrás compartir la siguiente.</string>
     <string name="friends_live_zones">Tus zonas ocultas cambiaron después de empezar la ruta, así que esta ruta no se puede compartir.</string>
+    <string name="friends_live_online_now">Todos los amigos en línea ahora</string>
+    <string name="friends_live_online_info">Los amigos cuyo mapa se haya conectado en los últimos 30 segundos mantienen el acceso aunque lo cierren. Nadie se añade después.</string>
+    <string name="friends_live_none_online">No hay amigos en línea ahora. El acceso no ha cambiado.</string>
+    <string name="friends_live_switch">Deja de compartir antes de cambiar entre amigos y enlace.</string>
+    <string name="friends_public_info">Cualquiera con el enlace puede seguirte y reenviarlo. Añade una contraseña para limitar el acceso.</string>
+    <string name="friends_public_protected">Pedir contraseña</string>
+    <string name="friends_public_password">Contraseña del enlace</string>
+    <string name="friends_public_password_help">Usa al menos 8 caracteres y un máximo de 72 bytes, sin espacios al principio ni al final. Envía la contraseña por separado.</string>
+    <string name="friends_public_create">Crear enlace en directo</string>
+    <string name="friends_public_active">Cualquiera con el enlace puede seguir esta ruta.</string>
+    <string name="friends_public_private_active">Este enlace requiere contraseña. Envía la contraseña por separado.</string>
+    <string name="friends_public_lost">El enlace sigue activo. Para enviar otro, deja de compartir y crea un enlace nuevo.</string>
+    <string name="friends_public_error">No se pudo compartir el enlace. Inténtalo de nuevo.</string>
     <string name="friends_live_all">Todos mis amigos actuales</string>
     <string name="friends_live_replace">Elige quién puede ver esta ruta. Esto sustituye la selección anterior y retira las invitaciones pendientes.</string>
     <string name="friends_live_confirm">Compartir con los amigos seleccionados</string>
     <string name="friends_changed">La lista ha cambiado. Revísala y vuelve a elegir.</string>
-    <string name="map_live_share">Compartir esta ruta</string>
-    <string name="map_live_sharing">Compartiendo la ruta</string>
+    <string name="map_live_share">Compartir en directo</string>
+    <string name="map_live_sharing">En directo</string>
     <string name="map_live_unverified">Es posible que sigas compartiendo la ruta</string>
     <string name="map_live_stop">Dejar de compartir</string>
     <string name="map_live_stopping">Pendiente de confirmar el fin</string>
-    <string name="map_live_stopping_earlier">El fin del uso compartido de tu ruta anterior aún no está confirmado. Puede que tus amigos la sigan viendo.</string>
+    <string name="map_live_stopping_earlier">Aún no se ha confirmado el fin de la sesión anterior. Es posible que otras personas sigan viendo tu ruta.</string>
     <string name="map_live_ended_zones">Se ha dejado de compartir porque han cambiado tus zonas ocultas. Esta ruta no se puede volver a compartir.</string>
     <string name="map_live_ended_lapsed">Se ha dejado de compartir porque el teléfono no contactó con TurLink a tiempo. Vuelve a compartir si quieres.</string>
     <string name="map_live_ended_expired">Se ha dejado de compartir después de ocho horas. Vuelve a compartir si quieres.</string>
@@ -827,9 +844,11 @@
     <string name="routes_activity_climbing">Escalada</string>
     <string name="routes_activity_other">Otras</string>
     <string name="routes_zoom_in">Acerca el mapa para ver las rutas</string>
+    <string name="routes_area_view">En esta zona</string>
     <string name="routes_area_view_count">%1$s rutas en esta zona</string>
     <string name="routes_area_view_one">1 ruta en esta zona</string>
     <string name="routes_coming">cargando más …</string>
+    <string name="routes_area_middle">En el centro del mapa</string>
     <string name="routes_area_middle_count">%1$s rutas en el centro del mapa</string>
     <string name="routes_area_middle_one">1 ruta en el centro del mapa</string>
     <string name="routes_elsewhere">En otros lugares</string>
@@ -920,6 +939,7 @@
     <string name="routes_details_all">La longitud incluye todos los tramos cartografiados.</string>
     <string name="routes_details_source">Fuente</string>
     <string name="routes_details_updated">Datos del mapa del</string>
+    <string name="routes_preview_walker">senderista</string>
     <string name="routes_preview_loading">Cargando la ruta …</string>
     <string name="routes_preview_sections">La ruta tiene %1$s tramos que no se unen.</string>
     <string name="routes_preview_network">Una red de senderos, sin un recorrido único.</string>
@@ -930,6 +950,10 @@
     <string name="routes_parts_back">Volver a la ruta completa</string>
     <string name="routes_community_all">Todas las rutas</string>
     <string name="routes_preview_no_messages">Sin mensajes de senderistas</string>
+    <string name="routes_community_walkers">De senderistas</string>
+    <string name="routes_community_anonymous">Anónimo</string>
+    <string name="routes_community_original">Basada en «%1$s»</string>
+    <string name="routes_community_access">Acceso</string>
     <string name="routes_community_updates">Avisos de senderistas</string>
     <string name="routes_community_note">Son observaciones de senderistas. Las condiciones pueden haber cambiado.</string>
     <string name="routes_community_load_error">No se pudieron cargar los avisos.</string>

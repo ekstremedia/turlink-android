@@ -6,7 +6,8 @@
 #
 #   ./MakeBuild.sh --notes "Kart og språk: bytt mellom bokmål, nynorsk, engelsk og spansk."
 #
-# Only run an upload on an explicit release request.
+# A maintainer request to "build the app" includes distribution to Firebase testers.
+# Use --no-upload when the maintainer explicitly requests a local signed APK.
 # Local emulator/USB iteration uses `make dev` / `make phone` (`assembleDebug`) and
 # never touches version.properties or Firebase.
 #

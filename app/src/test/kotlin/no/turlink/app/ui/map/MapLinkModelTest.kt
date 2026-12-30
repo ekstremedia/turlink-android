@@ -26,6 +26,7 @@ import no.turlink.app.account.MARI
 import no.turlink.app.follow.FollowHost
 import no.turlink.app.follow.FollowState
 import no.turlink.app.follow.OneWay
+import no.turlink.app.links.AppLinks
 import no.turlink.app.links.LinkedView
 import no.turlink.app.links.SiteLink
 import no.turlink.app.links.ViewLink
@@ -51,11 +52,15 @@ import no.turlink.app.recording.service.Position
 import no.turlink.app.recording.service.RecordingHost
 import no.turlink.app.routes.FakeRoutesApi
 import no.turlink.app.routes.MarkedRoute
+import no.turlink.app.routes.RouteProblem
+import no.turlink.app.routes.walkerPreviewBody
+import no.turlink.app.serverAnswer
 import no.turlink.app.social.FakeSocialApi
 import no.turlink.app.social.Wire
 import no.turlink.app.sync.FakeServer
 import no.turlink.app.sync.Login
 import no.turlink.app.sync.Reply
+import no.turlink.app.sync.loginOf
 import no.turlink.app.trips.CachedRoute
 import no.turlink.app.trips.FakeBrowseApi
 import no.turlink.app.trips.LonLatPoint
@@ -117,17 +122,25 @@ class MapLinkModelTest {
     private class GatedWalks(
         private val kept: WalkStore,
     ) : WalkStore by kept {
-        var gate: CompletableDeferred<Unit>? = null
+        @Volatile var gate: CompletableDeferred<Unit>? = null
 
-        override suspend fun allWalks(): List<Walk> {
+        /** Whether the model's own read at its start, for deletes left undone, is over: it is not to take the gate from the link. */
+        @Volatile var started = false
+
+        override suspend fun allWalks(): List<Walk> = kept.allWalks().also { started = true }
+
+        override suspend fun walks(owner: Owner): List<Walk> {
             val wait = gate
             gate = null
             wait?.await()
-            return kept.allWalks()
+            return kept.walks(owner)
         }
     }
 
     private lateinit var model: MapScreenModel
+
+    /** The account whose login ended by itself. */
+    private var ended: Owner? = null
 
     private val route = "550e8400-e29b-41d4-a716-446655440000"
     private val code = "ExampleCode0000000000x"
@@ -146,7 +159,7 @@ class MapLinkModelTest {
                 queue = stores.queue,
                 originals = stores.originals,
                 settings = settings,
-                login = { null },
+                login = loginOf({ null }, { ended }),
                 api = FakeServer(),
                 clock = TestClock(),
                 io = Dispatchers.Unconfined,
@@ -186,6 +199,13 @@ class MapLinkModelTest {
     /** The command that waits for the map; only the latest is kept. */
     private fun last(of: MapScreenModel = model): MapCommand? = runBlocking { withTimeoutOrNull(100) { of.commands.first() } }
 
+    /** Holds the link's read of the walks until the answer is completed. */
+    private fun holdWalks(): CompletableDeferred<Unit> {
+        eventually { walks.started.takeIf { it } }
+        idle()
+        return CompletableDeferred<Unit>().also { walks.gate = it }
+    }
+
     private fun open(link: ViewLink) {
         model.openLink(link)
         idle()
@@ -194,26 +214,37 @@ class MapLinkModelTest {
     private fun walkKept() = runBlocking { stores.walks.putWalk(Walk("running", Owners.GUEST, startedAtMs = 7_000, running = true)) }
 
     @Test
-    fun `another owner's unfinished walk keeps a link from neither the finder nor its walk (R23)`() {
+    fun `with nobody signed in, a walk whose login ended elsewhere holds a link back, since it is taken up again (R23)`() {
         runBlocking { stores.walks.putWalk(Walk("theirs", Owners.account(8), startedAtMs = 7_000, running = true)) }
-        walkable()
+        ended = Owners.account(8)
 
         open(ViewLink(find = true))
-        assertTrue(model.ui.value.finder)
+        assertFalse(model.ui.value.finder)
 
-        open(ViewLink(walk = code))
-        assertEquals(LinkWalkAsk("Tur x", "Ola Nordmann"), model.ui.value.linkAsk)
+        // One that somebody who logged out has left is nobody's to take up.
+        ended = null
+        open(ViewLink(find = true))
+        assertTrue(model.ui.value.finder)
     }
 
     @Test
-    fun `the guest's unfinished walk does not hold a signed-in account's link, and the account's own does (R23)`() {
-        walkKept()
+    fun `another account's unfinished walk does not hold a signed-in account's link, and the account's own does (R23)`() {
+        runBlocking { stores.walks.putWalk(Walk("theirs", Owners.account(MARI.id + 1), startedAtMs = 7_000, running = true)) }
         val signedIn = signedIn("{}", CountDownLatch(0), CopyOnWriteArrayList())
         signedIn.openLink(ViewLink(find = true))
         eventually { signedIn.ui.value.takeIf { it.finder } }
 
         signedIn.setFinder(false)
         runBlocking { stores.walks.putWalk(Walk("own", Owners.account(MARI.id), startedAtMs = 8_000, running = true)) }
+        signedIn.openLink(ViewLink(find = true))
+        idle()
+        assertFalse(signedIn.ui.value.finder)
+    }
+
+    @Test
+    fun `the guest's unfinished walk holds a signed-in account's link too, since it goes on after signing in (R10a)`() {
+        walkKept()
+        val signedIn = signedIn("{}", CountDownLatch(0), CopyOnWriteArrayList())
         signedIn.openLink(ViewLink(find = true))
         idle()
         assertFalse(signedIn.ui.value.finder)
@@ -434,6 +465,264 @@ class MapLinkModelTest {
         model.routes.finder.back()
         idle()
         assertNull(last())
+    }
+
+    /** What the button in the mail "Your route is live" gives the app: the route's id in the query, and no view. */
+    private fun mailed(): ViewLink =
+        AppLinks.forBuild("https://turlink.no/api", debug = false).viewOf("https://turlink.no/nn/map?r=${route.uppercase()}")!!
+
+    private val framed = listOf(LatLon(60.1, 10.1), LatLon(60.2, 10.2))
+
+    private fun shownRoute() =
+        model.routes.state.value.open
+            ?.preview
+
+    @Test
+    fun `the route a mail names is opened and framed, and Back goes to where the map was`() {
+        api.previewReply = { Reply(200, walkerPreviewBody(it)) }
+        camera()
+        model.setFullscreen(true)
+
+        open(mailed())
+
+        assertEquals("the walker's route", route, eventually { shownRoute() }.summary.id)
+        idle()
+        assertEquals(listOf<Triple<String, String?, Int?>>(Triple(route, null, null)), api.previews.toList())
+        assertTrue(model.ui.value.finder)
+        assertEquals(FinderTab.PUBLIC, model.ui.value.finderTab)
+        assertFalse(model.ui.value.fullscreen)
+        assertEquals(framed, (last() as? MapCommand.Fit)?.target?.points)
+
+        model.routes.finder.back()
+        idle()
+        assertEquals(LatLon(61.62, 8.28), (last() as? MapCommand.Show)?.view?.centre)
+    }
+
+    @Test
+    fun `the first position does not take the map from the route a mail names, whichever comes first`() {
+        val gate = holdWalks()
+        open(mailed())
+        model.onPosition(Position(LatLon(60.0, 10.0), 5.0, null))
+        assertNull("the route is on its way", last())
+
+        gate.complete(Unit)
+        eventually { shownRoute() }
+        idle()
+        assertEquals(framed, (last() as? MapCommand.Fit)?.target?.points)
+        model.onPosition(Position(LatLon(60.0, 10.0), 5.0, null))
+        assertNull(last())
+    }
+
+    @Test
+    fun `while a walk is kept a mail's route is not opened, which is said, and the first position has the map`() {
+        walkKept()
+        open(mailed())
+
+        assertFalse(model.ui.value.finder)
+        assertTrue(api.previews.isEmpty())
+        assertEquals(
+            "map-note-link-route",
+            model.ui.value.note
+                ?.tag,
+        )
+        model.onPosition(Position(LatLon(60.0, 10.0), 5.0, null))
+        assertEquals(LatLon(60.0, 10.0), (last() as? MapCommand.Follow)?.at)
+    }
+
+    @Test
+    fun `a mail's route whose answer is lost says so in its place, and another try frames it`() {
+        api.previewReply = { Reply(0) }
+        open(mailed())
+        eventually {
+            model.routes.state.value.open
+                ?.problem
+                ?.takeIf { it == RouteProblem.NO_NETWORK }
+        }
+        assertTrue(model.ui.value.finder)
+        assertNull(last())
+
+        api.previewReply = { Reply(200, walkerPreviewBody(it)) }
+        model.routes.finder.retry()
+        eventually { shownRoute() }
+        idle()
+        assertEquals(framed, (last() as? MapCommand.Fit)?.target?.points)
+    }
+
+    private val here = Position(LatLon(60.0, 10.0), 5.0, null)
+
+    private fun lost() {
+        api.previewReply = { Reply(0) }
+        open(mailed())
+        eventually {
+            model.routes.state.value.open
+                ?.problem
+        }
+        idle()
+    }
+
+    @Test
+    fun `a mail's route whose answer is lost gives the first position the map, and another try takes it back`() {
+        lost()
+        model.onPosition(here)
+        assertEquals("nothing else has the map", here.at, (last() as? MapCommand.Follow)?.at)
+
+        api.previewReply = { Reply(200, walkerPreviewBody(it)) }
+        model.routes.finder.retry()
+        eventually { shownRoute() }
+        idle()
+        assertEquals(framed, (last() as? MapCommand.Fit)?.target?.points)
+        model.onPosition(here)
+        assertNull(last())
+    }
+
+    @Test
+    fun `a mail's route that comes at another try, before any position, keeps the map`() {
+        lost()
+        api.previewReply = { Reply(200, walkerPreviewBody(it)) }
+        model.routes.finder.retry()
+        eventually { shownRoute() }
+        idle()
+        assertEquals(framed, (last() as? MapCommand.Fit)?.target?.points)
+        model.onPosition(here)
+        assertNull(last())
+    }
+
+    @Test
+    fun `a mail's route holds the first position back while it is on its way, and lets it go when it is closed`() {
+        api.previewHold = CompletableDeferred()
+        open(mailed())
+        assertEquals(1, api.previews.size)
+        model.onPosition(here)
+        assertNull("the route may be here any moment", last())
+
+        model.routes.finder.back()
+        idle()
+        assertNull(model.routes.state.value.open)
+        model.onPosition(here)
+        assertEquals(here.at, (last() as? MapCommand.Follow)?.at)
+    }
+
+    /** A cold start by the mail: nobody chose the whole of Norway, which Back returns to. */
+    @Test
+    fun `Back from a mail's route gives the first position the map it would have had`() {
+        camera()
+        open(mailed())
+        eventually { shownRoute() }
+        idle()
+        model.onPosition(here)
+        assertEquals("the route has the map", framed, (last() as? MapCommand.Fit)?.target?.points)
+
+        model.routes.finder.back()
+        idle()
+        assertTrue(last() is MapCommand.Show)
+        model.onPosition(here)
+        assertEquals(here.at, (last() as? MapCommand.Follow)?.at)
+        model.onPosition(here)
+        assertNull("once", last())
+    }
+
+    @Test
+    fun `Back from a mail's route leaves a map alone that the person has moved, or that a position had before`() {
+        camera()
+        open(mailed())
+        eventually { shownRoute() }
+        idle()
+        last()
+        model.gesture()
+        model.routes.finder.back()
+        idle()
+        model.onPosition(here)
+        assertNull("moved by hand", last())
+
+        open(mailed())
+        eventually { shownRoute() }
+        idle()
+        last()
+        model.routes.finder.back()
+        idle()
+        assertTrue("back to where the person was", last() is MapCommand.Show)
+        model.onPosition(here)
+        assertNull(last())
+    }
+
+    /** A link without a view or a route opens beside the mail's route, which goes on loading. */
+    @Test
+    fun `a link that names neither a view nor a route leaves the map to the mail's route`() {
+        listOf(ViewLink(), ViewLink(find = true)).forEach { newer ->
+            val fresh = MapScreenModel(app).also { models += it }
+            val held = CompletableDeferred<Unit>()
+            api.previewHold = held
+            fresh.openLink(mailed())
+            idle()
+            fresh.openLink(newer)
+            idle()
+            held.complete(Unit)
+            eventually {
+                fresh.routes.state.value.open
+                    ?.preview
+            }
+            idle()
+            assertEquals(framed, (last(fresh) as? MapCommand.Fit)?.target?.points)
+            fresh.onPosition(here)
+            assertNull("$newer", last(fresh))
+        }
+    }
+
+    @Test
+    fun `a mail's route that does not come leaves the map with the person who has it already`() {
+        val ways =
+            mapOf<String, (MapScreenModel) -> Unit>(
+                "My position" to MapScreenModel::locate,
+                "a pan" to MapScreenModel::gesture,
+                "zoom" to { it.zoom(inwards = true) },
+            )
+        ways.forEach { (way, take) ->
+            val fresh = MapScreenModel(app).also { models += it }
+            val held = CompletableDeferred<Unit>()
+            api.previewHold = held
+            api.previewReply = { Reply(0) }
+            fresh.openLink(mailed())
+            idle()
+            fresh.onPosition(here)
+            take(fresh)
+            fresh.gesture()
+            last(fresh)
+            held.complete(Unit)
+            eventually {
+                fresh.routes.state.value.open
+                    ?.problem
+            }
+            idle()
+            fresh.onPosition(here)
+            assertNull(way, last(fresh))
+        }
+    }
+
+    @Test
+    fun `what a mail opened goes with the account that opened it, and stays for a guest who signs in`() {
+        open(mailed())
+        eventually { shownRoute() }
+        model.sessionNow(member, mapCovered = false)
+        model.setOwner(Owners.account(MARI.id))
+        idle()
+        assertEquals("signing in is no other person", route, shownRoute()?.summary?.id)
+
+        model.sessionNow(AccountUiState.SignedOut(), mapCovered = false)
+        model.setOwner(Owners.GUEST)
+        idle()
+        assertNull(model.routes.state.value.open)
+    }
+
+    @Test
+    fun `a view link takes the place of a mail's route that is on its way`() {
+        val gate = holdWalks()
+        open(mailed())
+        open(ViewLink(place))
+        gate.complete(Unit)
+        idle()
+        assertEquals(moved, last())
+        assertTrue(api.previews.isEmpty())
+        assertFalse(model.ui.value.finder)
     }
 
     @Test
@@ -657,7 +946,7 @@ class MapLinkModelTest {
     @Test
     fun `a code that reads no trip to walk says so and asks nothing`() {
         model.setOwner(Owners.GUEST)
-        listOf(Reply(404), Reply(0), Reply(200, sharedTripBody("u1", access = "link", empty = true))).forEach { reply ->
+        listOf(Reply(404), Reply(0), Reply(200, serverAnswer("shared-link-empty"))).forEach { reply ->
             browse.sharedReply = { reply }
 
             open(ViewLink(walk = code))
@@ -1088,8 +1377,7 @@ class MapLinkModelTest {
 
     @Test
     fun `a link still waiting when Remove everything starts and ends is not applied after it`() {
-        val release = CompletableDeferred<Unit>()
-        walks.gate = release
+        val release = holdWalks()
         model.openLink(ViewLink(place.copy(satellite = true, route = route)))
         idle()
 
@@ -1105,8 +1393,7 @@ class MapLinkModelTest {
 
     @Test
     fun `a link replaced before its view was shown gives the first position back`() {
-        val release = CompletableDeferred<Unit>()
-        walks.gate = release
+        val release = holdWalks()
         model.openLink(ViewLink(place.copy(route = route)))
         idle()
         model.openLink(ViewLink(find = true))
@@ -1177,8 +1464,7 @@ class MapLinkModelTest {
 
     @Test
     fun `a new link drops one that is still waiting, which then never applies`() {
-        val release = CompletableDeferred<Unit>()
-        walks.gate = release
+        val release = holdWalks()
         model.openLink(ViewLink(place.copy(route = route)))
         idle()
 

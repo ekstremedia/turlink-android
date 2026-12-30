@@ -90,6 +90,7 @@ import no.turlink.app.routes.RouteFinderState.Status
 import no.turlink.app.routes.RoutePart
 import no.turlink.app.routes.RoutePick
 import no.turlink.app.routes.RouteProblem
+import no.turlink.app.routes.RouteRow
 import no.turlink.app.routes.RouteWords
 import no.turlink.app.trips.Boxes
 import no.turlink.app.trips.LonLatPoint
@@ -434,8 +435,7 @@ private fun Rows(
                 .collect { if (it) near() }
         }
     }
-    // Where none is in the area the line over the list says that they are elsewhere.
-    val firstAway = rows.indexOfFirst { it.awayM != null }.takeIf { it > 0 }
+    val headed = remember(rows) { headings(rows) }
     LazyColumn(Modifier.fillMaxSize().testTag("route-results"), state = scroll) {
         if (rows.isEmpty() && state.status == Status.ANSWERED && state.canWiden && !state.widening && state.named && !state.everyActivity) {
             item(key = "every") {
@@ -447,12 +447,18 @@ private fun Rows(
         }
         itemsIndexed(rows, key = { _, row -> row.id }) { index, row ->
             Column {
-                if (index == firstAway) {
+                if (index in headed) {
+                    val away = row.awayM != null
+                    val inside = if (state.middle) R.string.routes_area_middle else R.string.routes_area_view
                     Text(
-                        stringResource(R.string.routes_elsewhere),
+                        stringResource(if (away) R.string.routes_elsewhere else inside),
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 12.dp, bottom = 4.dp).semantics { heading() }.testTag("route-elsewhere"),
+                        modifier =
+                            Modifier
+                                .padding(top = 12.dp, bottom = 4.dp)
+                                .semantics { heading() }
+                                .testTag(if (away) "route-elsewhere" else "route-inside"),
                     )
                 }
                 RouteRowView(
@@ -461,6 +467,7 @@ private fun Rows(
                     row.drawing,
                     "route-row-${row.id}",
                     starred = favourites.has(row.summary),
+                    walkers = row.id.takeIf { row.summary.byWalker },
                 ) { actions.onSelect(RoutePick.Listed(row)) }
                 HorizontalDivider()
             }
@@ -485,8 +492,20 @@ private fun Rows(
                 }
             }
         }
-        state.notice?.let { item(key = "credit") { Credit(it) } }
+        // A walker's row says itself whose it is.
+        val catalogue = rows.isEmpty() || rows.any { !it.summary.byWalker }
+        state.notice?.takeIf { catalogue && !it.byWalker }?.let { item(key = "credit") { Credit(it) } }
     }
+}
+
+/**
+ * The places in [rows] where those in the area give way to those elsewhere or the other way, which are told by a heading: walkers' routes
+ * come first wherever they are, and then the catalogue's. The line over the list tells of the first ones when they are in the area, and
+ * of them all when none is.
+ */
+private fun headings(rows: List<RouteRow>): Set<Int> {
+    if (rows.all { it.awayM != null }) return emptySet()
+    return rows.indices.filterTo(HashSet()) { at -> (rows[at].awayM != null) != (at > 0 && rows[at - 1].awayM != null) }
 }
 
 private const val NEAR_END = 20
@@ -494,7 +513,10 @@ private const val NEAR_END = 20
 // --------------------------------------------------------------------------------------------------------------------
 // A row, its facts and the source's credit
 
-/** A route, a part or a choice: the picture of its line, its name and its facts, and the small star of a favourite (R51). */
+/**
+ * A route, a part or a choice: the picture of its line, its name and its facts, and the small star of a favourite (R51). One that a walker
+ * has made says so, under its name.
+ */
 @Composable
 internal fun RouteRowView(
     title: String,
@@ -503,6 +525,8 @@ internal fun RouteRowView(
     tag: String,
     modifier: Modifier = Modifier,
     starred: Boolean = false,
+    /** The id of a walker's route; null of the catalogue's. */
+    walkers: String? = null,
     onPress: () -> Unit,
 ) {
     Row(
@@ -524,6 +548,14 @@ internal fun RouteRowView(
         }
         Column(Modifier.weight(1f)) {
             Text(title.breaksAtHyphens(), fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            walkers?.let {
+                Text(
+                    stringResource(R.string.routes_community_walkers),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.testTag("route-source-$it"),
+                )
+            }
             if (facts.isNotEmpty()) Facts(facts)
         }
         if (starred) {
@@ -676,6 +708,7 @@ private fun Choices(
                     row?.drawing.orEmpty(),
                     "route-choice-${pick.id}",
                     starred = row?.let { favourites.has(it.summary) } ?: favourites.has(pick.id),
+                    walkers = row?.id?.takeIf { row.summary.byWalker },
                 ) { actions.onSelect(pick) }
                 HorizontalDivider()
             }

@@ -59,7 +59,8 @@ class SealedSessionStoreTest {
 
     private val slot = MemorySlot()
     private val keystore = FakeKeystore()
-    private val store = SealedSessionStore(slot, SessionCipher(keystore::supply), keystore::discard)
+    private val mark = MemorySlot()
+    private val store = SealedSessionStore(slot, mark, SessionCipher(keystore::supply), keystore::discard)
 
     @Test
     fun `a written login is read back`() {
@@ -133,7 +134,7 @@ class SealedSessionStoreTest {
     fun `when even a new key fails the login is not stored at all`() {
         slot.value = "something old"
         val alwaysFails =
-            SealedSessionStore(slot, SessionCipher { throw ProviderException("no keystore") }, keystore::discard)
+            SealedSessionStore(slot, mark, SessionCipher { throw ProviderException("no keystore") }, keystore::discard)
 
         alwaysFails.write(session)
 
@@ -150,5 +151,32 @@ class SealedSessionStoreTest {
 
         assertNull(slot.value)
         assertNull(store.read())
+    }
+
+    @Test
+    fun `a login that ended by itself is forgotten, and whose it was is known until somebody logs in or out`() {
+        assertNull(store.ended())
+        val ways = listOf<Pair<String, () -> Unit>>("a login" to { store.write(session) }, "a log out" to { store.clear() })
+        for ((what, forgets) in ways) {
+            store.write(session)
+            store.end(42)
+
+            assertNull(store.read())
+            assertNull(slot.value)
+            assertEquals(42L, store.ended())
+
+            forgets()
+            assertNull(what, store.ended())
+        }
+    }
+
+    @Test
+    fun `a login that can no longer be read says nothing of whose it was`() {
+        store.write(session)
+        keystore.key = FakeKeystore.newKey()
+
+        assertNull(store.read())
+
+        assertNull(store.ended())
     }
 }

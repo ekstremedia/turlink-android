@@ -90,7 +90,11 @@ data class RouteSummary(
     val follow: Boolean,
     /** Why it cannot be followed: `catalogue.follow.{word}`. */
     val followReason: String? = null,
+    /** Of a route that a walker has made and published: its own version, in which it is asked for. Null of the catalogue's. */
+    val communityRevision: String? = null,
 ) {
+    val byWalker: Boolean get() = communityRevision != null
+
     /** Water from end to end: no walk, no length and no grade. */
     val boat: Boolean get() = crossing == "all"
 }
@@ -106,8 +110,21 @@ data class RouteRow(
     val drawing: List<List<Double>>,
     /** Of one elsewhere than the area asked about: metres from the middle of that area. */
     val awayM: Double? = null,
+    /** The line of a walker's route, simplified: the tiles have the catalogue's alone. */
+    val walkerPath: List<LonLatPoint> = emptyList(),
+    /** A walker's route outside the area. It stands before the catalogue's inside it, so its place in the list does not tell. */
+    val walkerElsewhere: Boolean = false,
 ) {
     val id: String get() = summary.id
+}
+
+/** The licences a route is given under, each with the only address of it that is opened. */
+enum class RouteLicence(
+    val label: String,
+    val url: String,
+) {
+    BY("CC BY 4.0", "https://creativecommons.org/licenses/by/4.0/"),
+    ZERO("CC0", "https://creativecommons.org/publicdomain/zero/1.0/"),
 }
 
 /** Whose data it is, told once for a whole answer. */
@@ -117,7 +134,23 @@ data class RouteNotice(
     val sourceUrl: String,
     /** The day of the source's publication, `YYYY-MM-DD`, when it said one. */
     val sourceDay: String?,
-)
+) {
+    /** A walker has made it, or nothing is credited at all: the catalogue always has the address of its source. */
+    val byWalker: Boolean get() = sourceUrl.isEmpty()
+
+    /** The walker, by the name they publish under; null for one who has chosen not to be named. */
+    val author: String? get() = attribution.takeIf { byWalker && it != UNNAMED }
+
+    val licence: RouteLicence? get() = RouteLicence.entries.firstOrNull { it.url == licenceUrl }
+
+    companion object {
+        /** What the server says in the place of a name. */
+        private const val UNNAMED = "TurLink"
+
+        /** Some walker's, where neither who nor under which licence is known. */
+        val WALKERS = RouteNotice(UNNAMED, "", "", null)
+    }
+}
 
 /** One answer to a search. */
 data class RoutePage(
@@ -151,6 +184,23 @@ data class RoutePart(
     val lines: List<List<LonLatPoint>>,
 )
 
+/** What a walker tells of the route they have made, each null where they have not. */
+data class WalkerNotes(
+    val description: String?,
+    /** How to get to the start. */
+    val access: String?,
+    /** What they have changed of [original]. */
+    val changes: String?,
+    val original: Original?,
+) {
+    /** The walker's route that this one was made from, whose licence asks for a credit of its own. */
+    data class Original(
+        val title: String,
+        val author: String?,
+        val licence: String,
+    )
+}
+
 /** One route or outing, to look at. [lines] is a simplified picture and is never navigated by. */
 data class RoutePreview(
     val revision: String,
@@ -171,6 +221,8 @@ data class RoutePreview(
     val roadM: Int? = null,
     /** A combined length for networks and disconnected or unclear routes. Boat crossings are already left out. */
     val mappedM: Int? = null,
+    /** Of a walker's route. */
+    val notes: WalkerNotes? = null,
 )
 
 /** What a walker has written about a route, once it has been looked over: their own words, and no official warning. */

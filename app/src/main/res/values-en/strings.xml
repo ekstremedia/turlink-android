@@ -423,6 +423,7 @@
         <item quantity="one">Trip cleaned: %1$d.</item>
         <item quantity="other">Trips cleaned: %1$d.</item>
     </plurals>
+    <string name="map_zone_clean_progress">Trips checked: %1$d of %2$d.</string>
     <string name="map_finish_too_short">At least two points are needed to save a track.</string>
     <string name="map_finish_discarded">The recording was discarded.</string>
     <string name="map_finish_discard_body_device">The trip is deleted from this device. This cannot be undone.</string>
@@ -594,6 +595,7 @@
     <string name="map_finder_own_none_nearby">None of your trips are nearby.</string>
     <string name="map_finder_none_shared">Nobody has shared a route with you yet.</string>
     <string name="map_finder_shared_failed">The routes shared with you could not be loaded.</string>
+    <string name="map_finder_unavailable">Route unavailable</string>
     <string name="map_finder_guest">Log in to see routes friends share with you.</string>
     <string name="map_finder_to_mine">See all your tracks</string>
     <string name="map_review_play">Play trip</string>
@@ -675,6 +677,7 @@
     <string name="friends_done_blocked">%1$s is blocked.</string>
     <string name="friends_done_unblocked">%1$s is no longer blocked.</string>
     <string name="friends_failed">That did not work. Try again.</string>
+    <string name="friends_uncertain">We could not confirm the change. Check the updated list.</string>
     <string name="friends_activity">Recent activity</string>
     <string name="friends_activity_request">%1$s sent you a friend request.</string>
     <string name="friends_activity_accepted">%1$s accepted your friend request.</string>
@@ -726,6 +729,7 @@
     <string name="share_sheet_friend_all">All your friends</string>
     <string name="share_sheet_friend_one">%1$s (@%2$s)</string>
     <string name="share_sheet_failed">The link could not be made. Try again.</string>
+    <string name="share_sheet_uncertain">We could not confirm the change. Check the list before trying again.</string>
     <string name="share_sheet_friend_not_made">The trip was not shared. Try again.</string>
     <string name="share_sheet_friend_not_changed">The sharing was not changed. Try again.</string>
     <string name="share_sheet_friend_not_withdrawn">The sharing was not withdrawn. Try again.</string>
@@ -761,23 +765,36 @@
     <string name="friends_live_failed">Could not verify sharing. Refresh to try again.</string>
     <!-- Sharing one's own walk live (D72). -->
     <string name="friends_live_consent">You share the trail from the start and your last location for up to eight hours. Hidden zones are excluded. Both ends may be visible.</string>
-    <string name="friends_live_hide_ends">The “Hide the start and end” setting does not apply here: friends see the walk from its first point.</string>
+    <string name="friends_live_hide_ends">“Hide the start and end” does not apply here.</string>
     <string name="friends_live_until">Sharing ends by %1$s</string>
     <string name="friends_live_pending">Awaiting a reply</string>
-    <string name="friends_live_unavailable">Sharing needs a connection, device storage and uploads during the walk. Wait for the first upload.</string>
+    <string name="friends_live_unavailable">Sharing needs a connection, device storage and uploads during the walk. Try again.</string>
     <string name="friends_live_upload">Sharing needs “Send the trip to the account” set to “While I record”, on a network you allow uploads on.</string>
     <string name="friends_live_never">This walk can\'t be shared. You can share your next one.</string>
     <string name="friends_live_zones">Your hidden zones changed after the walk started, so this walk can\'t be shared.</string>
+    <string name="friends_live_online_now">All friends online now</string>
+    <string name="friends_live_online_info">Friends whose map checked in within the last 30 seconds keep access even if they close it. Nobody joins later.</string>
+    <string name="friends_live_none_online">No friends are online now. Sharing is unchanged.</string>
+    <string name="friends_live_switch">Stop sharing before switching between friends and a link.</string>
+    <string name="friends_public_info">Anyone with the link can follow you and forward it. Set a password to restrict access.</string>
+    <string name="friends_public_protected">Require a password</string>
+    <string name="friends_public_password">Link password</string>
+    <string name="friends_public_password_help">Use at least 8 characters and at most 72 bytes, with no spaces at either end. Send the password separately.</string>
+    <string name="friends_public_create">Create live link</string>
+    <string name="friends_public_active">Anyone with the link can follow this walk.</string>
+    <string name="friends_public_private_active">This link requires a password. Send the password separately.</string>
+    <string name="friends_public_lost">The link still works. To send a new one, stop sharing and create another link.</string>
+    <string name="friends_public_error">Could not share the link. Try again.</string>
     <string name="friends_live_all">All current friends</string>
     <string name="friends_live_replace">Choose who can see this walk. This replaces the previous selection and withdraws pending offers.</string>
     <string name="friends_live_confirm">Share with selected friends</string>
     <string name="friends_changed">The list changed. Review it and choose again.</string>
-    <string name="map_live_share">Share this walk</string>
-    <string name="map_live_sharing">Sharing this walk</string>
+    <string name="map_live_share">Share live</string>
+    <string name="map_live_sharing">Sharing live</string>
     <string name="map_live_unverified">Sharing may still be active</string>
     <string name="map_live_stop">Stop sharing</string>
     <string name="map_live_stopping">Stop awaiting confirmation</string>
-    <string name="map_live_stopping_earlier">Stopping the sharing of your previous walk is not confirmed yet. Friends may still see it.</string>
+    <string name="map_live_stopping_earlier">Stopping the sharing of your previous walk is not confirmed yet. Others may still see it.</string>
     <string name="map_live_ended_zones">Sharing has stopped because your hidden zones changed. This walk can\'t be shared again.</string>
     <string name="map_live_ended_lapsed">Sharing has stopped because the phone did not reach TurLink in time. Share again if you like.</string>
     <string name="map_live_ended_expired">Sharing has stopped after eight hours. Share again if you like.</string>
@@ -821,9 +838,11 @@
     <string name="routes_activity_climbing">Climbing</string>
     <string name="routes_activity_other">Other</string>
     <string name="routes_zoom_in">Zoom in to see the routes</string>
+    <string name="routes_area_view">In this area</string>
     <string name="routes_area_view_count">%1$s routes in this area</string>
     <string name="routes_area_view_one">1 route in this area</string>
     <string name="routes_coming">loading more …</string>
+    <string name="routes_area_middle">In the middle of the map</string>
     <string name="routes_area_middle_count">%1$s routes in the middle of the map</string>
     <string name="routes_area_middle_one">1 route in the middle of the map</string>
     <string name="routes_elsewhere">Elsewhere</string>
@@ -914,6 +933,7 @@
     <string name="routes_details_all">This is the combined length of all the mapped segments.</string>
     <string name="routes_details_source">Source</string>
     <string name="routes_details_updated">Map data from</string>
+    <string name="routes_preview_walker">walker</string>
     <string name="routes_preview_loading">Fetching the route …</string>
     <string name="routes_preview_sections">The route has %1$s parts that do not connect.</string>
     <string name="routes_preview_network">A network of paths, with no one way through.</string>
@@ -924,6 +944,10 @@
     <string name="routes_parts_back">Back to the whole route</string>
     <string name="routes_community_all">All routes</string>
     <string name="routes_preview_no_messages">No messages from walkers</string>
+    <string name="routes_community_walkers">From walkers</string>
+    <string name="routes_community_anonymous">Anonymous</string>
+    <string name="routes_community_original">Based on “%1$s”</string>
+    <string name="routes_community_access">Getting there</string>
     <string name="routes_community_updates">Walker reports</string>
     <string name="routes_community_note">These are observations from walkers. Conditions may have changed.</string>
     <string name="routes_community_load_error">Could not load walker reports.</string>

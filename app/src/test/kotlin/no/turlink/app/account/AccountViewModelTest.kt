@@ -18,6 +18,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
 
 /**
  * The account flows end to end against a fake of the contract and a fake device: registering and
@@ -853,6 +854,37 @@ class AccountViewModelTest {
         }
 
     @Test
+    fun `an account whose data could not be erased here is not said to have left the device`() =
+        runTest(dispatcher) {
+            local.accountErase = { false }
+            val deleted = signedIn()
+            deleted.deleteAccount(MARI_PASSWORD)
+            advanceUntilIdle()
+            assertEquals(AccountUiState.SignedOut(message = AccountMessage.DeviceEraseFailed), deleted.state.value)
+            assertNull(store.stored)
+
+            // One that this device had left already, deleted elsewhere since.
+            val left = signedIn()
+            api.deleteAccountElsewhere()
+            left.signOut()
+            advanceUntilIdle()
+            assertEquals(AccountUiState.SignedOut(message = AccountMessage.DeviceEraseFailed), left.state.value)
+        }
+
+    @Test
+    fun `a storage that fails under the account's own work ends that work and never the app`() =
+        runTest(dispatcher) {
+            local.accountErase = { throw IOException("disk full") }
+            val viewModel = signedIn()
+
+            viewModel.deleteAccount(MARI_PASSWORD)
+            // A failure that nobody took would fail this test as it would end the app.
+            advanceUntilIdle()
+
+            assertTrue(viewModel.state.value is AccountUiState.SignedOut)
+        }
+
+    @Test
     fun `a wrong password deletes nothing and the login stays`() =
         runTest(dispatcher) {
             val viewModel = signedIn()
@@ -1407,6 +1439,46 @@ class AccountViewModelTest {
             assertNull(store.stored)
             // Locked to the account, not erased (R23).
             assertEquals(0, local.accountDataErased)
+            assertEquals("what it was in the middle of goes on", MARI.id, store.ended)
+        }
+
+    @Test
+    fun `whose login ended is known after any plain 401, until the next account logs in`() =
+        runTest(dispatcher) {
+            val viewModel = signedIn()
+            api.tokens.clear()
+
+            viewModel.loadPasskeys()
+            advanceUntilIdle()
+
+            assertEquals(AccountUiState.SignedOut(message = AccountMessage.SessionExpired), viewModel.state.value)
+            assertEquals(MARI.id, store.ended)
+
+            signInAsOla(viewModel)
+            assertNull(store.ended)
+        }
+
+    @Test
+    fun `nobody is left behind by a log out, not even when the login ends while it sends, nor by a deleted account`() =
+        runTest(dispatcher) {
+            lateinit var leaving: AccountViewModel
+            leaving =
+                signedInSending {
+                    leaving.uploadRefused(mari)
+                    delay(1)
+                    assertEquals(MARI.id, store.ended)
+                }
+            leaving.signOut()
+            advanceUntilIdle()
+            assertTrue(leaving.state.value is AccountUiState.SignedOut)
+            assertNull(store.stored)
+            assertNull(store.ended)
+
+            val deleted = signedIn()
+            deleted.uploadSawAccountDeleted(mari)
+            advanceUntilIdle()
+            assertNull(store.stored)
+            assertNull(store.ended)
         }
 
     @Test

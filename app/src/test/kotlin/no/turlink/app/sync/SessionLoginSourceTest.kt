@@ -45,4 +45,15 @@ class SessionLoginSourceTest {
         runTest {
             assertNull(SessionLoginSource(InMemorySessionStore(null), Dispatchers.Unconfined).current())
         }
+
+    @Test
+    fun `the account whose login ended by itself is named as the owner of its walks`() =
+        runTest {
+            val store = InMemorySessionStore(Session("tok", MARI))
+            val source = SessionLoginSource(store, Dispatchers.Unconfined)
+            assertNull(source.ended())
+            store.end(MARI.id)
+            assertNull(source.current())
+            assertEquals("a${MARI.id}", source.ended())
+        }
 }

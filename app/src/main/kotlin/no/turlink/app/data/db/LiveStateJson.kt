@@ -1,6 +1,7 @@
 package no.turlink.app.data.db
 
 import no.turlink.app.recording.LiveEnd
+import no.turlink.app.recording.LiveLinkAccess
 import no.turlink.app.recording.LiveShare
 import no.turlink.app.recording.LiveState
 import org.json.JSONArray
@@ -27,6 +28,7 @@ internal fun LiveState.toJson(): String =
                     .put("friends", JSONArray(it.friends))
                     .put("until", it.untilMs)
                     .put("pending", it.pending)
+                    .put("link", it.link?.name)
             },
         ).toString()
 
@@ -51,6 +53,7 @@ internal fun liveStateOfJson(text: String): LiveState? =
                         friends = (0 until friends.length()).map { friends.getInt(it) },
                         untilMs = share.getLong("until"),
                         pending = share.getBoolean("pending"),
+                        link = if (share.has("link")) LiveLinkAccess.valueOf(share.getString("link")) else null,
                     )
                 },
             stop = json.getBoolean("stop"),

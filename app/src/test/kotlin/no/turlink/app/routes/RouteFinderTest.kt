@@ -204,6 +204,44 @@ class RouteFinderTest {
         }
 
     @Test
+    fun `a walker's route stands first wherever it is, and says itself that it is elsewhere`() =
+        test { finder ->
+            // As the server orders them: walkers' in the area, walkers' elsewhere, the catalogue's in the area, the catalogue's elsewhere.
+            api.searchReply = {
+                val rows = listOf(walkerBody("w1"), walkerBody("w2", elsewhere = true), routeBody("a"), routeBody("b"))
+                Reply(200, searchBody(rows, inArea = 2))
+            }
+            finder.show(Shown.SHOWN)
+            runCurrent()
+            assertEquals(listOf("w2", "b"), elsewhere(finder))
+        }
+
+    @Test
+    fun `where the first answer ends does not change which are elsewhere`() =
+        test { finder ->
+            val rows = listOf(walkerBody("w1"), walkerBody("w2", elsewhere = true), routeBody("a"), routeBody("b"), routeBody("c"))
+            for (first in 1 until rows.size) {
+                api.searchReply = {
+                    if (it.cursor == null) {
+                        Reply(200, searchBody(rows.take(first), total = 5, inArea = 3, cursor = "next"))
+                    } else {
+                        Reply(200, searchBody(rows.drop(first), total = 5, inArea = 3))
+                    }
+                }
+                finder.restart()
+                finder.show(Shown.SHOWN)
+                advanceTimeBy(5_000)
+                assertEquals("cut after $first", listOf("w1", "w2", "a", "b", "c"), ids(finder))
+                assertEquals("cut after $first", listOf("w2", "c"), elsewhere(finder))
+            }
+        }
+
+    private fun elsewhere(finder: RouteFinder) =
+        finder.state.value.rows!!
+            .filter { it.awayM != null }
+            .map { it.id }
+
+    @Test
     fun `the rest come by themselves, each route once`() =
         test { finder ->
             api.searchReply = {
@@ -259,6 +297,40 @@ class RouteFinderTest {
             assertEquals(3, api.searches.size)
             assertEquals(listOf("a", "b", "c"), ids(finder))
             assertEquals(Rest.DONE, finder.state.value.rest)
+        }
+
+    @Test
+    fun `a list with a walker's route past the first answer is fetched anew after a move, as it may have been taken back`() =
+        test { finder ->
+            api.searchReply = {
+                if (it.cursor == null) {
+                    Reply(200, searchBody(rows("a"), total = 2, cursor = "next"))
+                } else {
+                    Reply(200, searchBody(listOf(walkerBody("w")), total = 2))
+                }
+            }
+            finder.show(Shown.SHOWN)
+            runCurrent()
+            view = THERE
+            finder.viewChanged()
+            advanceTimeBy(10_000)
+            assertEquals(listOf(null, "next", null, "next"), api.searches.map { it.cursor })
+            assertEquals(listOf("a", "w"), ids(finder))
+        }
+
+    @Test
+    fun `a walker's route that a move leaves outside the area is told as elsewhere`() =
+        test { finder ->
+            var outside = false
+            api.searchReply = { Reply(200, searchBody(listOf(walkerBody("w", elsewhere = outside), routeBody("a")), inArea = 1)) }
+            finder.show(Shown.SHOWN)
+            runCurrent()
+            assertEquals(listOf("a"), elsewhere(finder))
+            outside = true
+            view = THERE
+            finder.viewChanged()
+            advanceTimeBy(5_000)
+            assertEquals(listOf("w"), elsewhere(finder))
         }
 
     @Test
@@ -425,6 +497,70 @@ class RouteFinderTest {
                     ?.revision,
             )
         }
+
+    @Test
+    fun `a walker's route is opened in its own version, and has no part`() =
+        test { finder ->
+            api.searchReply = { Reply(200, searchBody(listOf(walkerBody("w", version = "41")))) }
+            api.previewReply = { Reply(200, walkerPreviewBody(it, version = "41")) }
+            finder.show(Shown.SHOWN)
+            runCurrent()
+            select(finder)
+            runCurrent()
+            assertEquals(listOf<Triple<String, String?, Int?>>(Triple("w", "41", null)), api.previews.toList())
+            assertEquals(listOf("w" to "41"), api.reports.toList())
+        }
+
+    @Test
+    fun `a walker's route with a new version meanwhile is asked for once more, as what it is now`() =
+        test { finder ->
+            api.searchReply = { Reply(200, searchBody(listOf(walkerBody("w", version = "41")))) }
+            api.previewReply = {
+                if (api.previews.size == 1) refusal(409, "api.error.search_stale") else Reply(200, walkerPreviewBody(it, version = "42"))
+            }
+            finder.show(Shown.SHOWN)
+            runCurrent()
+            select(finder)
+            runCurrent()
+            assertEquals(listOf("41", null), api.previews.map { it.second })
+            assertEquals(
+                "42",
+                finder.state.value.open
+                    ?.preview
+                    ?.revision,
+            )
+        }
+
+    @Test
+    fun `a walker's route whose answer is lost is asked for again in the same version`() =
+        test { finder ->
+            api.searchReply = { Reply(200, searchBody(listOf(walkerBody("w", version = "41")))) }
+            api.previewReply = { if (api.previews.size == 1) Reply(0) else Reply(200, walkerPreviewBody(it, version = "41")) }
+            finder.show(Shown.SHOWN)
+            runCurrent()
+            select(finder)
+            runCurrent()
+            assertEquals(
+                RouteProblem.NO_NETWORK,
+                finder.state.value.open
+                    ?.problem,
+            )
+            finder.retry()
+            runCurrent()
+            assertEquals(listOf("41", "41"), api.previews.map { it.second })
+            assertNotNull(
+                finder.state.value.open
+                    ?.preview,
+            )
+        }
+
+    private fun select(finder: RouteFinder) =
+        finder.select(
+            RoutePick.Listed(
+                finder.state.value.rows!!
+                    .first(),
+            ),
+        )
 
     @Test
     fun `a route that is gone leaves the list`() =
@@ -662,6 +798,23 @@ class RouteFinderTest {
             assertEquals(lines, start.line.lines)
             assertTrue(start.marked.ways)
             assertEquals("route-a", start.marked.key)
+        }
+
+    @Test
+    fun `a walker's route is followed in its own version, and what is kept of it says whose it is`() =
+        test { finder ->
+            api.searchReply = { Reply(200, searchBody(listOf(walkerBody("w", version = "41")))) }
+            api.previewReply = { Reply(200, walkerPreviewBody(it, version = "41")) }
+            api.geometryReply = { Reply(200, walkerLineBody(it, version = "41")) }
+            finder.show(Shown.SHOWN)
+            runCurrent()
+            select(finder)
+            runCurrent()
+            finder.follow()
+            runCurrent()
+            assertEquals(listOf(Triple("w", "41", null)), api.geometries)
+            val kept = starts.single().marked.toJson()
+            assertTrue(kept, kept.contains("Kari Eksempel") && kept.contains("licenses\\/by\\/4.0"))
         }
 
     @Test

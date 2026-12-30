@@ -33,8 +33,17 @@ interface SessionStore {
     /** Replaces the stored login. */
     fun write(session: Session)
 
-    /** Forgets the login. */
+    /** Forgets the login, and whose the last one was. */
     fun clear()
+
+    /**
+     * Forgets the login of the account [userId], which ended without the person asking for it. Whose it was stays ([ended]) until a
+     * login is written or cleared: what the person is in the middle of is found again by that alone (R23).
+     */
+    fun end(userId: Long)
+
+    /** The account whose login ended by itself, when nobody has logged in or out since. */
+    fun ended(): Long?
 }
 
 /**
@@ -145,9 +154,12 @@ internal interface EnvelopeSlot {
  * - what could not be read *this time* is left alone, so that a busy keystore does not cost the login;
  * - a key that fails to encrypt is thrown away with [discardKey] and made again, once;
  * - a login that cannot be sealed is not stored, never in plain text.
+ *
+ * [mark] holds the number of the account whose login ended by itself. It opens nothing, so it is not sealed.
  */
 internal class SealedSessionStore(
     private val slot: EnvelopeSlot,
+    private val mark: EnvelopeSlot,
     private val cipher: SessionCipher,
     private val discardKey: () -> Unit,
 ) : SessionStore {
@@ -178,9 +190,21 @@ internal class SealedSessionStore(
                 seal(plain)
             }
         if (envelope == null) slot.remove() else slot.put(envelope)
+        mark.remove()
     }
 
-    override fun clear() = slot.remove()
+    // The mark first: a process that ends in between must not leave one with nobody logged in.
+    override fun clear() {
+        mark.remove()
+        slot.remove()
+    }
+
+    override fun end(userId: Long) {
+        mark.put(userId.toString())
+        slot.remove()
+    }
+
+    override fun ended(): Long? = mark.get()?.toLongOrNull()
 
     private fun seal(plain: String): String? =
         try {
@@ -201,29 +225,34 @@ internal class SealedSessionStore(
 class KeystoreSessionStore(
     context: Context,
 ) : SessionStore by SealedSessionStore(
-        PreferencesSlot(context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)),
+        PreferencesSlot(preferences(context), KEY_SESSION),
+        PreferencesSlot(preferences(context), KEY_ENDED),
         SessionCipher(::keystoreKey),
         ::deleteKey,
     ) {
-    /** The login's string in the preferences file. */
+    /** The string under [key] in the preferences file. */
     private class PreferencesSlot(
         private val preferences: SharedPreferences,
+        private val key: String,
     ) : EnvelopeSlot {
-        override fun get(): String? = preferences.getString(KEY_SESSION, null)
+        override fun get(): String? = preferences.getString(key, null)
 
-        override fun put(value: String) = preferences.edit(commit = true) { putString(KEY_SESSION, value) }
+        override fun put(value: String) = preferences.edit(commit = true) { putString(key, value) }
 
         // Written at once, not later in the background: "Remove everything" deletes the file right
         // after, and a late write would bring an (empty) file back. The callers are off the main thread.
-        override fun remove() = preferences.edit(commit = true) { remove(KEY_SESSION) }
+        override fun remove() = preferences.edit(commit = true) { remove(key) }
     }
 
     companion object {
         private const val PREFS_NAME = "turlink_account"
         private const val KEY_SESSION = "session"
+        private const val KEY_ENDED = "ended"
         private const val KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "turlink_session_v1"
         private const val KEY_BITS = 256
+
+        private fun preferences(context: Context) = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
         /** One thread makes or destroys the key at a time: two first uses must not make two keys. */
         private val keyLock = Any()

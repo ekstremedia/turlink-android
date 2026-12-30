@@ -76,7 +76,10 @@ enum class AccountMessage(
     AccountDeletedElsewhere(R.string.map_trips_account_deleted, isError = false),
     DeviceErased(R.string.account_notice_device_erased, isError = false),
 
-    /** "Remove everything" did not finish (the database could not be read, so the pending discards could not be kept): ask again. */
+    /**
+     * "Remove everything" did not finish (the database could not be read, so the pending discards could not be kept): ask again. Or a
+     * deleted account's data had to stay because the storage is full.
+     */
     DeviceEraseFailed(R.string.account_error_device_erase_failed),
     ;
 

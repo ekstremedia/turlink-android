@@ -114,6 +114,7 @@ import no.turlink.app.map.Heading
 import no.turlink.app.map.LocateMode
 import no.turlink.app.map.MapDetails
 import no.turlink.app.map.OwnPosition
+import no.turlink.app.map.PatientCalls
 import no.turlink.app.map.Questions
 import no.turlink.app.map.StyleLoader
 import no.turlink.app.map.ZoneDrawing
@@ -306,9 +307,18 @@ fun MapScreen(
         onDispose { view.keepScreenOn = false }
     }
 
-    // ---- The late note (R46): back from the background, the time the phone slept through counts too
+    // ---- The upload: what waits is sent while the map is seen (R11), and for the late note (R46) the time the phone slept through
+    // counts too
     LaunchedEffect(lifecycleOwner) {
-        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { model.lookAtUploads() }
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            model.lookAtUploads()
+            model.setInView(true)
+            try {
+                awaitCancellation()
+            } finally {
+                model.setInView(false)
+            }
+        }
     }
 
     // ---- The compass, only while the map turns with the person and is in front (D49)
@@ -347,19 +357,18 @@ fun MapScreen(
             reload,
             cache = { offlineTileCache(context) },
             load = { StyleLoader.load(BuildConfig.API_BASE_URL, it) },
-            onFailed = { model.setTilesFailed(true) },
+            onFailed = model::setTilesFailed,
         )
     val contours =
         rememberContours(wanted = settings.contours && style?.fallback == false) {
             StyleLoader.load(BuildConfig.API_BASE_URL, MapLayer.OUTDOOR)
         }
-    // A map that did not load is tried again when it comes back in front.
-    LaunchedEffect(inFront) {
-        if (inFront && model.ui.value.tilesFailed && style?.fallback == true) {
-            model.setTilesFailed(false)
-            reload++
+    val calls =
+        remember {
+            // As it is chosen when a piece is to be asked for again, also before the screen has heard of a change.
+            val chosen = model.settings
+            PatientCalls.shared.apply { imagery = { chosen.value.layer == MapLayer.SATELLITE } }
         }
-    }
 
     // ---- Permissions, and what each answer goes on to
     val permissions = rememberPermissionFlow(model, settings.sensors, ui.walkAsk)
@@ -572,6 +581,7 @@ fun MapScreen(
             Box(Modifier.fillMaxSize().closingTaps(taps, model)) {
                 MapCanvas(
                     styleJson = style?.json,
+                    calls = calls,
                     satellite = photo,
                     details = settings.details,
                     contours = contours,
@@ -582,7 +592,6 @@ fun MapScreen(
                     commands = model.commands,
                     onCamera = model::cameraMoved,
                     onGesture = model::gesture,
-                    onTilesFailed = model::setTilesFailed,
                     onSettled = model::viewSettled,
                     onTrip = model::openReview,
                     paths = paths,
@@ -637,7 +646,7 @@ fun MapScreen(
                     warnings = warnings,
                     actions =
                         PaneActions(
-                            onLocate = { if (hasFine(context)) model.locate() else permissions.press(AfterPermission.LOCATE) },
+                            onLocate = { permissions.press(AfterPermission.LOCATE) },
                             onRecord = { permissions.press(AfterPermission.RECORD) },
                             onFollow = { permissions.press(AfterPermission.FOLLOW) },
                             onFollowRoute = { permissions.press(AfterPermission.FOLLOW_ROUTE) },
@@ -1057,7 +1066,7 @@ internal fun MapPaneLayer(
         ui.finder &&
             ui.finderTab == FinderTab.PUBLIC &&
             !recording &&
-            found.tiles != null &&
+            found.hasPaths &&
             found.open == null &&
             !RoutesOnMap.near(camera)
     val menuAlone = bare && !full
@@ -1700,7 +1709,13 @@ internal fun MapPaneLayer(
                         ).padding(horizontal = PaneInset)
                             .onSizeChanged { creditsPx = it.height }
                             .onGloballyPositioned { creditsFoot.intValue = it.boundsInRoot().bottom.roundToInt() },
-                    routes = catalogueShown(found, following, !recording && ui.showsCatalogue(found.open?.favourite == true)),
+                    routes =
+                        catalogueShown(
+                            found,
+                            following,
+                            !recording && ui.showsCatalogue(found.open?.favourite == true),
+                            ui.routeSelected,
+                        ),
                     contours = settings.contours,
                     warned = warnings?.credited.orEmpty(),
                     radar = model.radar.showing,
@@ -2462,13 +2477,21 @@ private fun NoteHost(
         delay(NOTE_MS)
         onSeen(note.key)
     }
-    val text =
-        when (note) {
-            is Note.Text -> stringResource(note.res, *note.args.toTypedArray())
-            is Note.Plural -> pluralStringResource(note.res, note.count, note.count)
-        }
-    NoteBar(text, note.tag, NoteInset)
+    NoteBar(noteText(note), note.tag, NoteInset)
 }
+
+@Composable
+internal fun noteText(note: Note): String =
+    when (note) {
+        is Note.Text -> stringResource(note.res, *note.args.toTypedArray())
+        is Note.Plural -> pluralStringResource(note.res, note.count, note.count)
+        is Note.CleaningStopped ->
+            listOfNotNull(
+                pluralStringResource(R.plurals.map_zone_clean_done, note.done.cleaned, note.done.cleaned),
+                stringResource(R.string.map_zone_clean_progress, note.done.trips, note.done.total),
+                note.why?.let { stringResource(it) },
+            ).joinToString(" ")
+    }
 
 @Composable
 private fun PermissionPane(

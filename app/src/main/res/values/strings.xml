@@ -431,6 +431,7 @@
         <item quantity="one">Tur renset: %1$d.</item>
         <item quantity="other">Turer renset: %1$d.</item>
     </plurals>
+    <string name="map_zone_clean_progress">Turer sjekket: %1$d av %2$d.</string>
     <string name="map_finish_too_short">Du trenger minst to punkter for å lagre et spor.</string>
     <string name="map_finish_discarded">Opptaket er forkastet.</string>
     <string name="map_finish_discard_body_device">Turen slettes fra denne enheten. Det kan ikke angres.</string>
@@ -608,6 +609,7 @@
     <string name="map_finder_own_none_nearby">Ingen av turene dine er i nærheten.</string>
     <string name="map_finder_none_shared">Ingen har delt en rute med deg ennå.</string>
     <string name="map_finder_shared_failed">Rutene som er delt med deg, kunne ikke hentes.</string>
+    <string name="map_finder_unavailable">Ruten er ikke tilgjengelig</string>
     <string name="map_finder_guest">Logg inn for å se ruter venner deler med deg.</string>
     <string name="map_finder_to_mine">Se alle sporene dine</string>
     <string name="map_review_play">Spill av tur</string>
@@ -689,6 +691,7 @@
     <string name="friends_done_blocked">%1$s er blokkert.</string>
     <string name="friends_done_unblocked">Blokkeringen av %1$s er opphevet.</string>
     <string name="friends_failed">Det gikk ikke. Prøv igjen.</string>
+    <string name="friends_uncertain">Vi fikk ikke bekreftet endringen. Sjekk den oppdaterte listen.</string>
     <string name="friends_activity">Siste aktivitet</string>
     <string name="friends_activity_request">%1$s sendte deg en venneforespørsel.</string>
     <string name="friends_activity_accepted">%1$s godtok venneforespørselen din.</string>
@@ -741,6 +744,7 @@
     <string name="share_sheet_friend_all">Alle vennene dine</string>
     <string name="share_sheet_friend_one">%1$s (@%2$s)</string>
     <string name="share_sheet_failed">Lenken kunne ikke lages. Prøv igjen.</string>
+    <string name="share_sheet_uncertain">Vi fikk ikke bekreftet endringen. Sjekk listen før du prøver igjen.</string>
     <string name="share_sheet_friend_not_made">Turen ble ikke delt. Prøv igjen.</string>
     <string name="share_sheet_friend_not_changed">Delingen ble ikke endret. Prøv igjen.</string>
     <string name="share_sheet_friend_not_withdrawn">Delingen ble ikke trukket tilbake. Prøv igjen.</string>
@@ -776,23 +780,36 @@
     <string name="friends_live_failed">Kunne ikke bekrefte delingen. Oppdater for å prøve igjen.</string>
     <!-- Sharing one's own walk live (D72). -->
     <string name="friends_live_consent">Du deler sporet fra starten og siste posisjon i opptil åtte timer. Skjulte soner er utelatt. Begge ender kan være synlige.</string>
-    <string name="friends_live_hide_ends">Innstillingen «Skjul start og slutt» gjelder ikke her: venner ser turen fra det første punktet.</string>
+    <string name="friends_live_hide_ends">«Skjul start og slutt» gjelder ikke her.</string>
     <string name="friends_live_until">Deles senest til %1$s</string>
     <string name="friends_live_pending">Venter på svar</string>
-    <string name="friends_live_unavailable">Du må være på nett, ha lagring på enheten og laste opp underveis. Vent på første opplasting.</string>
+    <string name="friends_live_unavailable">Du må være på nett, ha lagring på enheten og kunne laste opp underveis. Prøv igjen.</string>
     <string name="friends_live_upload">Deling krever «Send turen til kontoen: Mens jeg tar opp», på et nett du tillater opplasting på.</string>
     <string name="friends_live_never">Denne turen kan ikke deles. Neste tur kan du dele.</string>
     <string name="friends_live_zones">De skjulte områdene er endret etter at turen startet, så denne turen kan ikke deles.</string>
+    <string name="friends_live_online_now">Alle venner som er på nett nå</string>
+    <string name="friends_live_online_info">Du deler med venner som har hatt kartet åpent de siste 30 sekundene. De beholder tilgangen selv om de lukker kartet. Nye seere legges ikke til.</string>
+    <string name="friends_live_none_online">Ingen venner er på nett nå. Delingen er uendret.</string>
+    <string name="friends_live_switch">Stopp delingen før du bytter mellom venner og lenke.</string>
+    <string name="friends_public_info">Alle med lenken kan følge deg og sende den videre. Velg et passord for å begrense tilgangen.</string>
+    <string name="friends_public_protected">Krev passord</string>
+    <string name="friends_public_password">Passord for lenken</string>
+    <string name="friends_public_password_help">Bruk minst 8 tegn og maks 72 byte, uten mellomrom først eller sist. Send passordet separat.</string>
+    <string name="friends_public_create">Lag direktelenke</string>
+    <string name="friends_public_active">Alle med lenken kan følge turen.</string>
+    <string name="friends_public_private_active">Lenken krever passord. Send passordet separat.</string>
+    <string name="friends_public_lost">Lenken virker fortsatt. Stopp delingen og lag en ny lenke for å sende den igjen.</string>
+    <string name="friends_public_error">Kunne ikke dele lenken. Prøv igjen.</string>
     <string name="friends_live_all">Alle jeg er venn med nå</string>
     <string name="friends_live_replace">Velg hvem du vil dele med. Dette erstatter tidligere valg og trekker tilbake ubesvarte tilbud.</string>
     <string name="friends_live_confirm">Del med valgte venner</string>
     <string name="friends_changed">Listen har endret seg. Se gjennom den og velg på nytt.</string>
-    <string name="map_live_share">Del denne turen</string>
-    <string name="map_live_sharing">Deler turen</string>
+    <string name="map_live_share">Del turen direkte</string>
+    <string name="map_live_sharing">Deler direkte</string>
     <string name="map_live_unverified">Turen kan fortsatt være delt</string>
     <string name="map_live_stop">Stopp deling</string>
     <string name="map_live_stopping">Venter på bekreftelse på stopp</string>
-    <string name="map_live_stopping_earlier">Stopp av delingen av forrige tur er ikke bekreftet ennå. Vennene dine kan fortsatt se den.</string>
+    <string name="map_live_stopping_earlier">Stopp av delingen av forrige tur er ikke bekreftet ennå. Andre kan fortsatt se den.</string>
     <string name="map_live_ended_zones">Delingen har stoppet fordi de skjulte områdene er endret. Denne turen kan ikke deles igjen.</string>
     <string name="map_live_ended_lapsed">Delingen har stoppet fordi telefonen ikke fikk kontakt med TurLink i tide. Del på nytt hvis du vil.</string>
     <string name="map_live_ended_expired">Delingen har stoppet etter åtte timer. Del på nytt hvis du vil.</string>
@@ -836,9 +853,11 @@
     <string name="routes_activity_climbing">Klatring</string>
     <string name="routes_activity_other">Annet</string>
     <string name="routes_zoom_in">Zoom inn for å se rutene</string>
+    <string name="routes_area_view">I dette området</string>
     <string name="routes_area_view_count">%1$s ruter i dette området</string>
     <string name="routes_area_view_one">1 rute i dette området</string>
     <string name="routes_coming">henter flere …</string>
+    <string name="routes_area_middle">Midt på kartet</string>
     <string name="routes_area_middle_count">%1$s ruter midt på kartet</string>
     <string name="routes_area_middle_one">1 rute midt på kartet</string>
     <string name="routes_elsewhere">Andre steder</string>
@@ -929,6 +948,7 @@
     <string name="routes_details_all">Lengden gjelder alle strekningene til sammen.</string>
     <string name="routes_details_source">Kilde</string>
     <string name="routes_details_updated">Kartdata fra</string>
+    <string name="routes_preview_walker">turgåer</string>
     <string name="routes_preview_loading">Henter ruten …</string>
     <string name="routes_preview_sections">Ruten har %1$s deler som ikke henger sammen.</string>
     <string name="routes_preview_network">Et nett av stier, uten én bestemt vei.</string>
@@ -939,6 +959,10 @@
     <string name="routes_parts_back">Tilbake til hele ruten</string>
     <string name="routes_community_all">Alle ruter</string>
     <string name="routes_preview_no_messages">Ingen meldinger fra turgåere</string>
+    <string name="routes_community_walkers">Fra turgåere</string>
+    <string name="routes_community_anonymous">Anonym</string>
+    <string name="routes_community_original">Basert på «%1$s»</string>
+    <string name="routes_community_access">Adkomst</string>
     <string name="routes_community_updates">Meldinger fra turgåere</string>
     <string name="routes_community_note">Dette er observasjoner fra turgåere. Forholdene kan ha endret seg.</string>
     <string name="routes_community_load_error">Fikk ikke hentet meldinger fra turgåere.</string>

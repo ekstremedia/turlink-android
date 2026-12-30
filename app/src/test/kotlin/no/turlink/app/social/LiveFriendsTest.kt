@@ -273,6 +273,134 @@ class LiveFriendsTest {
             assertFalse(model.state.value.failed)
         }
 
+    /** What the person sees of a friend they follow: the dots, the trail that is drawn, the card that is open, and that it failed. */
+    private fun LiveFriends.seen() = listOf(onMap(), drawn(), card, state.value.failed)
+
+    @Test
+    fun `one lost answer takes nobody off the map, and the list is asked again after 1 s and 2 s`() =
+        runTest {
+            listOf(Reply(0), Reply(503)).forEach { lost ->
+                val model = secondPicked()
+                val before = model.seen()
+                assertEquals(listOf(listOf(liveSource(1), liveSource(2)), liveSource(2), liveSource(2), false), before)
+
+                api.list = { lost }
+                after(10_000)
+                val asked = lists
+                assertEquals("lost once", before, model.seen())
+                after(1_000)
+                assertEquals("lost twice", before, model.seen())
+                assertEquals(asked + 1, lists)
+                api.list = { liveList(liveWalk(1), liveWalk(2)) }
+                after(2_000)
+                assertEquals("and answered at last", before, model.seen())
+                assertEquals(asked + 2, lists)
+                model.use(false)
+            }
+        }
+
+    @Test
+    fun `friends leave the map when the two quick tries are lost too, and come back with the next answer`() =
+        runTest {
+            val model = secondPicked()
+            val cuts = model.state.value.cuts
+            api.list = { Reply(0) }
+            after(12_999)
+            assertEquals(listOf(liveSource(1), liveSource(2)), model.onMap())
+            after(1)
+            assertEquals(listOf(emptyList<String>(), null, null, true), model.seen())
+            assertEquals("they fade, as what is withdrawn does", cuts, model.state.value.cuts)
+
+            api.list = { liveList(liveWalk(1), liveWalk(2)) }
+            after(10_000)
+            assertEquals(listOf(liveSource(1), liveSource(2)), model.onMap())
+            assertFalse(model.state.value.failed)
+        }
+
+    @Test
+    fun `a lost answer never keeps a friend longer than the lease`() =
+        runTest {
+            // 11 s are left of the lease when the answer to the next list is lost.
+            api.list = { liveList(liveWalk(age = null, lease = 11_000)) }
+            val model = shown()
+            api.list = { Reply(0) }
+            after(10_999)
+            assertEquals(listOf(liveSource(1)), model.onMap())
+            after(1)
+            assertEquals(emptyList<String>(), model.onMap())
+        }
+
+    @Test
+    fun `an answer that is no lost one still takes the friends off at once`() =
+        runTest {
+            listOf(Reply(429, retryAfterS = 45), Reply(404), Reply(200)).forEach { answer ->
+                api.list = { liveList(liveWalk()) }
+                val model = shown()
+                assertEquals(listOf(liveSource(1)), model.onMap())
+                api.list = { answer }
+                after(10_000)
+                assertEquals("${answer.status}", emptyList<String>(), model.onMap())
+                assertTrue("${answer.status}", model.state.value.failed)
+                model.use(false)
+            }
+        }
+
+    @Test
+    fun `with nobody on the map a lost answer is said at once`() =
+        runTest {
+            api.list = { Reply(0) }
+            assertTrue(shown().state.value.failed)
+        }
+
+    @Test
+    fun `another account or a log out between the tries takes the friends at once`() =
+        runTest {
+            listOf<Pair<String, (LiveFriends) -> Unit>>(
+                "another account" to {
+                    login = Login("tok-2", Owners.account(2))
+                    it.setOwner(Owners.account(2))
+                },
+                "a log out" to {
+                    login = null
+                    it.setOwner(Owners.GUEST)
+                },
+            ).forEach { (what, change) ->
+                login = Login("tok", account)
+                api.list = { liveList(liveWalk()) }
+                val model = shown()
+                api.list = { Reply(0) }
+                after(10_000)
+                assertEquals(what, listOf(liveSource(1)), model.onMap())
+                change(model)
+                assertEquals(what, emptyList<String>(), model.onMap())
+                after(3_000)
+                assertEquals("$what, also after the tries", emptyList<String>(), model.onMap())
+                model.use(false)
+            }
+        }
+
+    @Test
+    fun `a press on Show outlives a lost answer and is given up with the friends`() =
+        runTest {
+            val model = secondPicked()
+            api.list = { Reply(0) }
+            val held = backgroundScope.async { model.show(liveSource(1)) }
+            runCurrent()
+            assertFalse(held.isCompleted)
+            api.list = { liveList(liveWalk(1), liveWalk(2)) }
+            after(1_000)
+            assertTrue(held.await())
+            assertEquals(1, framed.size)
+
+            api.list = { Reply(0) }
+            val lost = backgroundScope.async { model.show(liveSource(1)) }
+            after(2_999)
+            assertFalse(lost.isCompleted)
+            after(1)
+            assertFalse(lost.await())
+            assertEquals(1, framed.size)
+        }
+
     @Test
     fun `the two reads stay under sixty a minute however often the person presses`() =
         runTest {
@@ -637,7 +765,7 @@ class LiveFriendsTest {
                 0,
                 cutBy {
                     api.list = { Reply(503) }
-                    after(10_000)
+                    after(13_000)
                 },
             )
         }
@@ -684,15 +812,13 @@ class LiveFriendsTest {
     }
 
     @Test
-    fun `a trail that cannot be read takes its walk off, keeps the selection and is read again after 1 s and 2 s`() =
+    fun `a trail that was lost stays as it was, with its walk, and is read again after 1 s and 2 s`() =
         runTest {
             val model = secondPicked()
+            val before = model.seen()
             secondMovesOn(Reply(500))
-            api.detail = { Reply(0) }
             after(10_000)
-            assertEquals(listOf(liveSource(1)), model.onMap())
-            assertNull(model.drawn())
-            assertTrue(model.state.value.failed)
+            assertEquals("the friend moved on, and the trail to there was lost", before, model.seen())
 
             val asked = lists
             after(999)
@@ -701,12 +827,46 @@ class LiveFriendsTest {
             assertEquals("after 1 s", asked + 1, lists)
             after(1_999)
             assertEquals(asked + 1, lists)
-            secondAnswers()
+            assertEquals(before, model.seen())
+            api.news = { liveDetail(liveWalk(2, version = 2)) }
             after(1)
             assertEquals("after 2 s more", asked + 2, lists)
-            assertEquals(liveSource(2), model.drawn())
+            assertEquals(before, model.seen())
+            assertEquals(
+                2L,
+                model.state.value.trail!!
+                    .walk.projectionVersion,
+            )
+        }
+
+    @Test
+    fun `a trail that is lost three times takes its walk off and keeps the selection`() =
+        runTest {
+            val model = secondPicked()
+            secondMovesOn(Reply(500))
+            after(12_999)
             assertEquals(listOf(liveSource(1), liveSource(2)), model.onMap())
+            after(1)
+            assertEquals(listOf(liveSource(1)), model.onMap())
+            assertNull(model.drawn())
+            assertTrue(model.state.value.failed)
+
+            secondAnswers()
+            after(10_000)
+            assertEquals(liveSource(2), model.drawn())
+            assertEquals(liveSource(2), model.card)
             assertFalse(model.state.value.failed)
+        }
+
+    @Test
+    fun `a first look whose trail is lost keeps the dot that the list allows`() =
+        runTest {
+            api.detail = { Reply(0) }
+            val model = shown()
+            assertEquals(listOf(listOf(liveSource(1)), null, null, false), model.seen())
+            api.detail = { liveDetail() }
+            after(1_000)
+            assertEquals(liveSource(1), model.drawn())
         }
 
     private val LiveFriends.card get() =
@@ -741,19 +901,21 @@ class LiveFriendsTest {
         runTest {
             val model = secondPicked()
             secondMovesOn(Reply(503))
-            after(10_000)
+            after(13_000)
+            assertEquals(listOf(liveSource(1)), model.onMap())
             model.dismiss()
             secondAnswers()
-            after(1_000)
+            after(10_000)
             assertEquals(liveSource(2), model.drawn())
             assertNull(model.card)
 
             model.pick(liveSource(2))
             secondMovesOn(Reply(503))
             api.list = { liveList(liveWalk(1), liveWalk(2, version = 3)) }
-            after(10_000)
+            after(13_000)
+            assertEquals(listOf(liveSource(1)), model.onMap())
             api.list = { liveList(liveWalk(1)) }
-            after(1_000)
+            after(10_000)
             assertNull(model.state.value.focused)
         }
 
@@ -801,7 +963,7 @@ class LiveFriendsTest {
             api.detail = { Reply(503) }
             val model = shown()
             val shown = backgroundScope.async { model.show(liveSource(1)) }
-            runCurrent()
+            after(3_000)
             assertFalse(shown.await())
             assertEquals(emptyList<Any>(), framed)
             assertEquals(emptyList<String>(), model.onMap())

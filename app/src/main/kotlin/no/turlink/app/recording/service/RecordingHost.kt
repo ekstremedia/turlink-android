@@ -4,8 +4,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -29,6 +32,18 @@ object RecordingHost {
     /** What the recorder shows; the idle state while no service runs. */
     @OptIn(ExperimentalCoroutinesApi::class)
     val state: Flow<RecorderState> = current.flatMapLatest { it?.state ?: flowOf(RecorderState()) }
+
+    private val refusals = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    /**
+     * The service could not write the walk that it was to begin or take up (the storage is full), and has ended. The map says so: no
+     * recorder is left whose state could.
+     */
+    val noRoom: SharedFlow<Unit> = refusals.asSharedFlow()
+
+    internal fun tellNoRoom() {
+        refusals.tryEmit(Unit)
+    }
 
     private val onScreen = MutableStateFlow(false)
 

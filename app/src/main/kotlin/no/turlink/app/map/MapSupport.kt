@@ -1,6 +1,10 @@
 package no.turlink.app.map
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import no.turlink.app.network.ApiEndpoint
 import no.turlink.app.network.ApiHttp
@@ -69,9 +73,29 @@ object Circles {
     private const val MIN_COS = 0.01
 }
 
-/** The server's styles, fetched with the app's own client (no cookies, no redirects) and kept in memory for the process. */
+/**
+ * The server's styles, fetched with the app's own client (no cookies, no redirects) and kept in memory for the process, or until the
+ * archive they name is [gone].
+ */
 object StyleLoader {
     private val cache = mutableMapOf<String, String>()
+    private val goneArchives = mutableSetOf<String>()
+    private val mutableEdition = MutableStateFlow(0)
+
+    /** Moves when the styles held are to be read again, since they name a map that is not there any more. */
+    val edition: StateFlow<Int> = mutableEdition.asStateFlow()
+
+    /**
+     * The map file at [archive] answered `404`: a new edition of the map has taken its place, and the styles held are of the old one.
+     * Once for each file: should the server go on naming one that it does not have, it is not asked over and over.
+     */
+    fun gone(archive: String) {
+        synchronized(cache) {
+            if (!goneArchives.add(archive)) return
+            cache.clear()
+        }
+        mutableEdition.update { it + 1 }
+    }
 
     /** The style of [layer] with every address made absolute, or null when it could not be read. Satellite is fetched only when asked for. */
     suspend fun load(

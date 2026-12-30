@@ -15,6 +15,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.core.app.ActivityOptionsCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
@@ -537,6 +538,83 @@ class PermissionFlowTest {
         assertFalse(recordWentOn())
         assertTrue(model.ui.value.locate != LocateMode.OFF)
         assertEquals(null, model.ui.value.permission)
+    }
+
+    /** The start's question was refused, and Android asks no more. */
+    private fun blocked() {
+        answerLocation(granted = false)
+        on { model.setPermission(null) }
+        shadowOf(app.packageManager).setShouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION, false)
+        asked.clear()
+    }
+
+    /** The pane that sends the person to the phone's settings is up. */
+    private fun pressWhenBlocked(what: AfterPermission) {
+        blocked()
+        on { flow.press(what) }
+        assertEquals(PermissionNote.SETTINGS, model.ui.value.permission)
+        assertFalse(flow.granted)
+        asked.clear()
+    }
+
+    /** The phone's settings lie over the app, the location is given there, and the person comes back. */
+    private fun allowInSettings() {
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        shadowOf(app).grantPermissions(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun `a location given in the phone's settings is seen on the way back, and the pane goes`() {
+        pressWhenBlocked(AfterPermission.LOCATE)
+
+        allowInSettings()
+
+        assertTrue("the position may be read", flow.granted)
+        assertEquals(null, model.ui.value.permission)
+        assertEquals("nothing is asked", emptyList<List<String>>(), questions)
+    }
+
+    @Test
+    fun `nothing is recorded by coming back from the phone's settings`() {
+        pressWhenBlocked(AfterPermission.RECORD)
+
+        allowInSettings()
+
+        assertTrue(flow.granted)
+        assertEquals(null, model.ui.value.permission)
+        assertFalse(recordWentOn())
+        on { flow.again(false) }
+        assertFalse("nor later", recordWentOn())
+    }
+
+    @Test
+    fun `a shared trip whose walk waited for the phone's settings is gone on with`() {
+        blocked()
+        on {
+            model.askWalkShared("syntheticSyntheticCode1")
+            walkAsk = true
+        }
+        assertEquals(PermissionNote.SETTINGS, model.ui.value.permission)
+        asked.clear()
+
+        allowInSettings()
+
+        assertEquals(null, model.ui.value.permission)
+        assertEquals(listOf(listOf(Manifest.permission.POST_NOTIFICATIONS)), questions)
+    }
+
+    @Test
+    fun `the pane stays when the location was not given in the phone's settings`() {
+        pressWhenBlocked(AfterPermission.LOCATE)
+
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.waitForIdle()
+
+        assertFalse(flow.granted)
+        assertEquals(PermissionNote.SETTINGS, model.ui.value.permission)
     }
 
     @Test
