@@ -94,6 +94,8 @@ class HttpRoutesApi(
             JSONObject()
                 .put("box", JSONArray(listOf(west, south, east, north)))
                 .put("activities", JSONArray(query.activities.map { it.code }))
+                // Walkers' own too, which the server leaves out unless it is asked for them.
+                .put("source", "all")
                 .put("limit", query.limit)
         query.text?.let { body.put("text", it) }
         query.cursor?.let { body.put("cursor", it) }

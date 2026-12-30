@@ -41,6 +41,12 @@ class Login(
  */
 fun interface LoginSource {
     suspend fun current(): Login?
+
+    /**
+     * With nobody signed in: the account whose login ended by itself on this device, until somebody logs in or out. What it was in
+     * the middle of, a walk or a followed route, goes on for whoever holds the phone (R23); nobody else's does.
+     */
+    suspend fun ended(): Owner? = null
 }
 
 /** One point on the wire: its number in the upload and the queued fix. */
@@ -108,6 +114,21 @@ interface TripApi {
 
     /** `GET trips/{uuid}?fields=seq`: the points of a trip as parallel arrays with their `seq`, never thinned. */
     suspend fun seqTrack(
+        token: String,
+        uuid: String,
+    ): Reply
+
+    /** `GET trips/{uuid}/corrections?original=1`: the points as [seqTrack] gives them, before anything was corrected. */
+    suspend fun originalTrack(
+        token: String,
+        uuid: String,
+    ): Reply
+
+    /**
+     * `GET trips/{uuid}/corrections?cleanup=1`: every position that is still stored of a corrected trip, as [seqTrack] gives the line it
+     * has now. What was taken out and the old places of moved points are among them, so that one `seq` can come more than once.
+     */
+    suspend fun storedTrack(
         token: String,
         uuid: String,
     ): Reply

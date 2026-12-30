@@ -17,6 +17,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import no.turlink.app.map.ExtraPermissions
 import no.turlink.app.map.LocationAccess
 import no.turlink.app.map.PermissionStep
@@ -230,6 +233,23 @@ internal fun rememberPermissionFlow(
         if (!asking && LocationAccess.shouldAskAtStart(access(), prefs.getBoolean(ASKED_LOCATION, false))) {
             after = null
             askLocation()
+        }
+    }
+
+    // The phone's own settings, where the pane sends the person, lie over the whole app and not over the map alone: what was given
+    // there is seen on the way back.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            // A question of the system pauses the app too, and its own answer is gone on with above.
+            if (asking || waiting != null) return@repeatOnLifecycle
+            granted = hasFine(context)
+            if (!granted || model.ui.value.permission == null) return@repeatOnLifecycle
+            model.setPermission(null)
+            // Nothing is recorded, located or followed because the person came back. Only the walk of a shared trip still waits
+            // on the screen, and goes on.
+            after = null
+            if (model.ui.value.walkAsk) press(AfterPermission.FOLLOW_SHARED)
         }
     }
 

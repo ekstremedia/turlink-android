@@ -46,8 +46,9 @@ class UploadLateNoteTest : MapPaneHarness() {
             stores.queue.append(uuid, QueueEntry(0, Fix(t = TestClock.START, lat = 61.6, lon = 8.3)))
         }
 
-    /** Signed in, on [network], with the map in front and the finished trip just saved. */
+    /** Signed in, on [network], with the map in front and the finished trip just saved; the server gives no answer until [send]. */
     private fun saved(network: Connection = wifi) {
+        nothingGoesUp()
         login = Login("tok-a1", "a1")
         connection.value = network
         finished()
@@ -62,6 +63,7 @@ class UploadLateNoteTest : MapPaneHarness() {
     }
 
     private fun send() {
+        server.clearFailures()
         runBlocking { RecordingGraph.current()!!.uploader.flush() }
         compose.waitForIdle()
     }

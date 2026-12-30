@@ -5,6 +5,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import no.turlink.app.sharedText
 import org.altcha.altcha.v2.Altcha
 import org.json.JSONObject
 import org.junit.After
@@ -84,7 +85,7 @@ class RegistrationTest {
     @Test
     fun `acceptance without a challenge sends the selected language and version alone`() =
         runBlocking {
-            server.answer = ScriptedAnswer(422, """{"message":"account.error.terms"}""")
+            server.answer = ScriptedAnswer(422, sharedText("register-terms.json"))
             assertEquals(ApiResult.Refused("account.error.terms"), submit(required.copy(altchaRequired = false)))
             val body = JSONObject(server.requests.single().body)
             assertEquals("nn", body.getString("terms_locale"))

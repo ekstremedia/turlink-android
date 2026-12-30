@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import no.turlink.app.R
+import no.turlink.app.data.db.storageNet
 import no.turlink.app.i18n.AppLocale
 import no.turlink.app.recording.NumbersFormat
 import no.turlink.app.recording.Owner
@@ -61,7 +62,7 @@ import no.turlink.app.trips.TripsCache
  * `startForegroundService`, and a service that skipped it would be killed with a "did not start in time" error.
  */
 class FollowService : Service() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + storageNet())
     private var watching: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -148,17 +149,23 @@ class FollowService : Service() {
         }
     }
 
-    private suspend fun owner(): Owner =
-        RecordingGraph
-            .get(this)
-            .login
-            .current()
-            ?.owner ?: Owners.GUEST
+    /**
+     * Whose route is followed: the signed-in account's or, with nobody signed in, the guest's. Where the guest follows none it is that
+     * of the account whose login ended by itself on the way, as with a walk ([no.turlink.app.recording.runningWalk]).
+     */
+    private suspend fun owner(): Owner {
+        val graph = RecordingGraph.get(this)
+        graph.login.current()?.let { return it.owner }
+        val ended = graph.login.ended() ?: return Owners.GUEST
+        return if (graph.tripsCache.followed(Owners.GUEST) == null && graph.tripsCache.followed(ended) != null) ended else Owners.GUEST
+    }
 
     /** The route is no longer "the followed": a service started again by the system must not take it up. A closed database is a no-op. */
     private suspend fun clearFlag() {
-        val owners = setOfNotNull(following, owner())
-        runCatching { owners.forEach { RecordingGraph.get(this).tripsCache.stopFollowing(it) } }
+        runCatching {
+            val graph = RecordingGraph.get(this)
+            setOfNotNull(following, owner(), graph.login.ended()).forEach { graph.tripsCache.stopFollowing(it) }
+        }
     }
 
     /** Whose route is followed: another account may have logged in since. */
@@ -169,12 +176,18 @@ class FollowService : Service() {
         val graph = RecordingGraph.get(this)
         val owner = owner()
         following = owner
-        val session = FollowSession.resume(graph.tripsCache, owner, graph.io)
-        if (session == null) {
-            // A flagged route that cannot be followed is a failure the person is told of; no flag at all is a Stop that came first.
-            if (graph.tripsCache.followed(owner) != null) fail(startId) else finish(startId)
-            return
-        }
+        FollowHost.owner = owner
+        // A flagged route that cannot be followed is a failure the person is told of, and so is one that cannot be read (the storage is
+        // full, and the database does not open). No flag at all is a Stop that came first.
+        val session =
+            try {
+                FollowSession.resume(graph.tripsCache, owner, graph.io)
+                    ?: if (graph.tripsCache.followed(owner) == null) return finish(startId) else null
+            } catch (error: CancellationException) {
+                throw error
+            } catch (_: Exception) {
+                null
+            } ?: return fail(startId)
         // Another route may have been followed until now: nothing is known of this one before its first position.
         show(session.state)
         coroutineScope {

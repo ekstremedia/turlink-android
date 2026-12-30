@@ -22,15 +22,24 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.runBlocking
 import no.turlink.app.R
 import no.turlink.app.recording.TrackVisibility
+import no.turlink.app.serverAnswer
+import no.turlink.app.sync.Reply
+import no.turlink.app.trips.FakeBrowseApi
+import no.turlink.app.trips.FakeTripsDeps
 import no.turlink.app.trips.FinderGroups
 import no.turlink.app.trips.FinderRow
 import no.turlink.app.trips.FinderStatus
 import no.turlink.app.trips.LonLatPoint
+import no.turlink.app.trips.TripsModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -261,7 +270,8 @@ class TripListsTest {
 
     @Test
     fun `a named nearby walk shows its local recording date and both distances and is searchable by year`() {
-        val saved = near.copy(startedAtMs = 1_797_636_600_000, utcOffsetS = 3600)
+        val startedAtMs = 1_797_636_600_000
+        val saved = near.copy(startedAtMs = startedAtMs, utcOffsetS = 3600)
         finder(FinderGroups(listOf(saved), listOf(saved), emptyList(), hasPosition = true))
         val details =
             compose
@@ -270,7 +280,7 @@ class TripListsTest {
                 ).fetchSemanticsNode()
                 .config[SemanticsProperties.Text]
                 .joinToString(" ") { it.text }
-        val day = FinderDates.format(saved.startedAtMs, saved.utcOffsetS, "nb")
+        val day = FinderDates.format(startedAtMs, saved.utcOffsetS, "nb")
         assertTrue(details, day in details && "19" in day && "2026" in day)
         val spaced = details.replace('\u00a0', ' ')
         assertTrue(details, "800 m fra deg" in spaced && "4,2 km" in spaced)
@@ -278,6 +288,33 @@ class TripListsTest {
         node("map-trip-near").assertIsDisplayed()
         node("map-finder-search").performTextReplacement("2025")
         node("map-trip-near").assertDoesNotExist()
+    }
+
+    @Test
+    fun `a shared trip that is too short to show says that it is not available, opens nothing and is not counted as new again`() {
+        val deps = FakeTripsDeps(FakeBrowseApi().apply { sharedTripsReply = { Reply(200, serverAnswer("shared-list-empty")) } })
+        val model = TripsModel(deps, MainScope(), Dispatchers.Unconfined)
+        val short =
+            runBlocking {
+                model.loadFinder()
+                model.finderRows().shared.single()
+            }
+        assertEquals("its badge goes", 1, deps.sharedSeenCount)
+        val unnamed = short.copy(uuid = "unnamed", name = null)
+        finder(FinderGroups(emptyList(), emptyList(), listOf(short, unnamed), hasPosition = false))
+        val texts = { uuid: String ->
+            compose
+                .onNodeWithTag("map-trip-$uuid")
+                .fetchSemanticsNode()
+                .config[SemanticsProperties.Text]
+                .map { it.text }
+        }
+        assertEquals(listOf("18. des.", "Delt av MARI Eksempel · Ruten er ikke tilgjengelig"), texts(short.uuid))
+        val calledBySharer = listOf("MARI Eksempel", "Ruten er ikke tilgjengelig")
+        assertEquals("without a name or a day it is called by its sharer", calledBySharer, texts("unnamed"))
+        node("map-trip-${short.uuid}").assertIsNotEnabled()
+        node("map-finder-search").performImeAction()
+        assertEquals(emptyList<String>(), opened)
     }
 
     private val nothing = FinderGroups(emptyList(), listOf(far), emptyList(), hasPosition = true)

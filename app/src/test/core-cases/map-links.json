@@ -1,0 +1,26 @@
+[
+    {
+        "about": "a walk of a kilometre",
+        "route": "5f0c1a52-3f0e-4c57-9d0a-1b2c3d4e5f60",
+        "bounds": [10.0, 60.0, 10.01, 60.01],
+        "link": "/map#13.2/60.005/10.005&r=2tLnj8yF2WwfWvQ8pw8Go4"
+    },
+    {
+        "about": "far from west to east",
+        "route": "00000000-0000-4000-8000-00000000000a",
+        "bounds": [9.0, 61.0, 10.5, 61.1],
+        "link": "/map#7/61.05/9.75&r=000000001VgEh72lXvTXkQ"
+    },
+    {
+        "about": "far from south to north",
+        "route": "ffffffff-ffff-4fff-bfff-ffffffffffff",
+        "bounds": [18.9, 69.5, 19.0, 70.6],
+        "link": "/map#5.9/70.05/18.95&r=7n42DGM5PW9UTFKxP3NWYh"
+    },
+    {
+        "about": "hardly longer than a point",
+        "route": "0b6f6c2e-6a3b-4a43-9a53-6f3b2a1c9d11",
+        "bounds": [5.0, 59.0, 5.00002, 59.00002],
+        "link": "/map#15/59.00001/5.00001&r=0LZpp2lwbfJj8nmbrdTynR"
+    }
+]

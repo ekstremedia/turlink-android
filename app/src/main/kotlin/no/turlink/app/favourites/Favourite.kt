@@ -24,6 +24,12 @@ data class Favourite(
     /** What a press on the row opens; null of one that cannot be opened. */
     val opens: RouteSummary? get() = result?.takeUnless { gone }
 
+    /** A walker has made it. What was kept before a row said so has it in its notice alone. */
+    val byWalker: Boolean get() = result?.byWalker == true || notice?.byWalker == true
+
+    /** The catalogue's data is shown of it. A walker's that is gone has neither name nor number, and says nothing at all. */
+    val ofCatalogue: Boolean get() = !byWalker && (result != null || name != null || number != null)
+
     /** Whether it is what is under one of [ids], or shows it. */
     fun isOf(ids: Collection<String>): Boolean = id in ids || result?.id in ids
 }

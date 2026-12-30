@@ -217,10 +217,14 @@ class RouteLinesTest {
         val loop = MarkedRoute("a", 2, closed = true, sourceDay = "2026-12-15")
         val outing = MarkedRoute("b", finish = RouteFinish.RETURN_SAME_WAY, turnsAt = 7)
         val ways = MarkedRoute("c", ways = true)
-        listOf(loop, outing, ways).forEach { assertEquals(it, MarkedRoute.ofJson(it.toJson())) }
+        val named = MarkedRoute("d", finish = RouteFinish.ONE_WAY, walker = RouteNotice("Kari Eksempel", BY, "", null))
+        val untold = MarkedRoute("e", finish = RouteFinish.ONE_WAY, walker = RouteNotice.WALKERS)
+        listOf(loop, outing, ways, named, untold).forEach { assertEquals(it, MarkedRoute.ofJson(it.toJson())) }
         assertEquals("route-a#2", loop.key)
         // As a build before D89 kept it, with the way it was gone.
         assertEquals(MarkedRoute("a"), MarkedRoute.ofJson("""{"id":"a","closed":false,"way":{"back":true,"settle":"done"}}"""))
+        // As a build before this kept a walker's: the way it ends, and no day of any source.
+        assertEquals(untold, MarkedRoute.ofJson("""{"id":"e","finish":"one_way","closed":false,"ways":false}"""))
         assertNotNull(runCatching { MarkedRoute.ofJson("{}") }.exceptionOrNull())
         assertTrue("it has no ends to name", ways.marks(line).isEmpty())
     }

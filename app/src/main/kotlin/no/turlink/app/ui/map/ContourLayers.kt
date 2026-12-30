@@ -3,17 +3,18 @@ package no.turlink.app.ui.map
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import no.turlink.app.map.StyleLoader
 import no.turlink.app.map.contours.CachedRanges
 import no.turlink.app.map.contours.ContourTile
 import no.turlink.app.map.contours.DemContours
 import no.turlink.app.map.contours.HttpRanges
+import no.turlink.app.map.contours.RangeReader
 import org.json.JSONObject
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
@@ -24,10 +25,12 @@ import org.maplibre.android.style.layers.PropertyFactory
 import org.maplibre.android.style.layers.SymbolLayer
 import org.maplibre.android.style.sources.CustomVectorSource
 import java.io.File
+import java.io.IOException
 
 /**
- * The maker of the contour tiles, from the first time the lines are [wanted] (null before, and without the server's style). It reads
- * the terrain archive that the Outdoor style ([outdoor]) names for its hillshade, also under Satellite, whose style names none.
+ * The maker of the contour tiles, from the first time the lines are [wanted] (null before). It reads the terrain archive that the
+ * Outdoor style ([outdoor]) names for its hillshade, also under Satellite, whose style names none. A style that could not be read is
+ * asked for again with the tiles that wait for it, and so is the one of a new edition of the map.
  */
 @Composable
 internal fun rememberContours(
@@ -37,13 +40,14 @@ internal fun rememberContours(
     val context = LocalContext.current
     val load by rememberUpdatedState(outdoor)
     val made = remember { arrayOfNulls<DemContours>(1) }
-    val tiles by produceState(made[0], wanted) {
-        if (wanted && made[0] == null) {
-            made[0] = load()?.let(::terrainOf)?.let { url -> withContext(Dispatchers.IO) { contoursOf(context, url) } }
-        }
-        value = made[0]
+    if (wanted && made[0] == null) {
+        made[0] =
+            DemContours({
+                val url = load()?.let(::terrainOf) ?: throw IOException("no style that names the terrain")
+                withContext(Dispatchers.IO) { terrainAt(context, url) }
+            })
     }
-    return tiles
+    return made[0]
 }
 
 /** The terrain archive a style's hillshade reads, as an address the app can ask for itself. */
@@ -52,15 +56,15 @@ internal fun terrainOf(styleJson: String): String? {
     return terrain?.optString("url")?.removePrefix("pmtiles://")?.ifEmpty { null }
 }
 
-/** The tiles of the archive at [url], with what is read of it kept on the disk. An older archive's parts are dropped. */
-private fun contoursOf(
+/** The archive at [url], with what is read of it kept on the disk. An older archive's parts are dropped. */
+private fun terrainAt(
     context: Context,
     url: String,
-): DemContours {
+): RangeReader {
     val all = File(context.cacheDir, CACHE_FOLDER)
     val folder = File(all, url.substringAfterLast('/'))
     all.listFiles()?.filter { it != folder }?.forEach { it.deleteRecursively() }
-    return DemContours(CachedRanges(folder, CACHE_BYTES, HttpRanges(url)))
+    return CachedRanges(folder, CACHE_BYTES, HttpRanges(url, gone = StyleLoader::gone))
 }
 
 /**

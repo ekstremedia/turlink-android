@@ -17,6 +17,8 @@ import no.turlink.app.routes.RoutesJson
 import no.turlink.app.routes.previewBody
 import no.turlink.app.routes.refusal
 import no.turlink.app.routes.routeBody
+import no.turlink.app.routes.walkerNotice
+import no.turlink.app.routes.walkerPreviewBody
 import no.turlink.app.sync.Login
 import org.json.JSONArray
 import org.json.JSONObject
@@ -234,6 +236,122 @@ class FavouritesTest {
                     .result
                     ?.id,
             )
+        }
+
+    private fun walkers(id: String) = RoutesJson.preview(walkerPreviewBody(id))!!
+
+    private suspend fun TestScope.guest(vararg saved: RoutePreview): Favourites {
+        val model = model()
+        model.signIn(Owners.GUEST)
+        saved.forEach { assertNull(model.set(it, true)) }
+        return model
+    }
+
+    @Test
+    fun `a guest's marked routes are not credited to the walker whose route was saved last`() =
+        runTest {
+            val model = guest(preview("a"), walkers("w"))
+            assertEquals(listOf("w", "a"), model.ids())
+            assertEquals(
+                "© Kartverket",
+                model.state.value.notice
+                    ?.attribution,
+            )
+            // Read again from the phone, and with none of the catalogue's left.
+            val again = guest()
+            again.load()
+            assertEquals(
+                "© Kartverket",
+                again.state.value.notice
+                    ?.attribution,
+            )
+            again.set(preview("a"), false)
+            assertNull("walkers' alone have no source to credit", again.state.value.notice)
+        }
+
+    @Test
+    fun `an account's list credits the catalogue only for what is of it`() =
+        runTest {
+            val model = model()
+            model.signIn(mari)
+            api.walkers += "w"
+            api.of("mari") += listOf("w", "a")
+            model.load()
+            assertEquals(
+                "© Kartverket",
+                model.state.value.notice
+                    ?.attribution,
+            )
+            api.of("mari") -= "a"
+            model.load()
+            assertEquals(listOf("w"), model.ids())
+            assertNull(model.state.value.notice)
+
+            // Nothing national is published: the server's one notice is then of nobody's.
+            api.notice = walkerNotice(author = null, licence = "").toString()
+            model.load()
+            assertNull(model.state.value.notice)
+        }
+
+    @Test
+    fun `a walker's favourite never gives way to itself, whatever the preview says it covers`() =
+        runTest {
+            val model = guest(walkers("w"))
+            // As the server said it until it learned to say `covers_route`: the same id was then opened in its place without end.
+            val unsaid = RoutesJson.preview(walkerPreviewBody("w").apply { getJSONObject("result").remove("covers_route") })!!
+            assertNull(model.outlived(unsaid.summary))
+            model.signIn(mari)
+            api.walkers += "w"
+            api.of("mari") += "w"
+            model.load()
+            api.calls.clear()
+            assertNull(model.outlived(unsaid.summary))
+            assertTrue("nor is the list read anew for it", api.calls.isEmpty())
+        }
+
+    @Test
+    fun `a walker's route that has been taken back leaves neither its name nor its line on the phone`() =
+        runTest {
+            val model = guest(walkers("w"))
+            assertTrue(store.read()!!.contains("Turen w"))
+            assertNull(model.lost("w"))
+            val lost =
+                model.state.value.list!!
+                    .single()
+            assertTrue(lost.gone)
+            assertNull(lost.name)
+            val kept = store.read()!!
+            assertFalse(kept, kept.contains("Turen w") || kept.contains("Kari Eksempel") || kept.contains("bounds"))
+            // Published again and looked at: the row is made anew.
+            model.renew(walkers("w"))
+            assertEquals(
+                "Turen w",
+                model.state.value.list!!
+                    .single()
+                    .opens
+                    ?.name,
+            )
+        }
+
+    /** An older app kept the row of every favourite that was lost, also a walker's. */
+    @Test
+    fun `a walker's route that an older app marked as gone is emptied when the list is read`() =
+        runTest {
+            guest(preview("a"), walkers("w"))
+            val rows = JSONArray(store.read())
+            for (at in 0 until rows.length()) {
+                val row = rows.getJSONObject(at)
+                row.put("gone", true).put("name", row.getJSONObject("result").getString("name"))
+            }
+            store.write(rows.toString())
+
+            val model = guest()
+            model.load()
+            val (walker, marked) = model.state.value.list!!
+            assertEquals(Favourite("w", walker.savedAtMs, gone = true), walker)
+            assertTrue("the catalogue's own may come back", marked.gone && marked.result != null)
+            val kept = store.read()!!
+            assertFalse(kept, kept.contains("Turen w") || kept.contains("Kari Eksempel"))
         }
 
     /** A model whose reading and writing wait for the test's clock, with the guest's list read. */

@@ -7,7 +7,10 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import no.turlink.app.map.MapRetry
 import org.maplibre.android.style.sources.CustomVectorTileProvider
 import org.maplibre.android.style.sources.TileData
 import java.io.IOException
@@ -17,21 +20,57 @@ import java.io.IOException
  * contour source of its own, and the web's (`maplibre-contour`) is JavaScript. A tile at zoom z is read from the terrain at z-1, as
  * the web's `overzoom: 1` does, and past the archive's deepest zoom from an ever smaller square of it. The few terrain tiles read
  * last are kept decoded, since neighbouring contour tiles share them.
+ *
+ * [terrain] opens the archive when the first tile is wanted, and once more when the one that was open is gone.
  */
 class DemContours(
-    terrain: RangeReader,
+    private val terrain: suspend () -> RangeReader,
     private val heightsOf: (ByteArray) -> FloatArray = ::terrariumHeights,
     private val work: CoroutineDispatcher = Dispatchers.Default.limitedParallelism(THREADS),
+    private val retry: MapRetry = MapRetry.shared,
 ) : CustomVectorTileProvider {
-    private val archive = PmtilesArchive(terrain)
+    private val opening = Mutex()
+    private var opened: PmtilesArchive? = null
     private val scope = CoroutineScope(SupervisorJob() + work)
     private val kept = LinkedHashMap<Long, Deferred<FloatArray?>>(KEPT * 2, 0.75f, true)
 
+    /**
+     * The tile, however long it takes: MapLibre asks once for as long as the tile stays in view, and cancels this when it leaves. One
+     * whose terrain could not be read is tried again when [retry] says. An archive that is gone is opened anew once, by the address the
+     * map's style has then, and is not asked for again if that is no better.
+     */
     override suspend fun fetchTile(
         z: Int,
         x: Int,
         y: Int,
-    ): TileData = TileData.Mvt(tile(z, x, y))
+    ): TileData {
+        var tries = 0
+        var reopened = false
+        while (true) {
+            val since = retry.mark()
+            try {
+                return TileData.Mvt(tile(z, x, y))
+            } catch (error: ArchiveGone) {
+                if (reopened) throw error
+                reopened = true
+            } catch (_: IOException) {
+                retry.pause(tries++, since)
+            }
+        }
+    }
+
+    private suspend fun archive(): PmtilesArchive = opening.withLock { opened ?: PmtilesArchive(terrain()).also { opened = it } }
+
+    /** What [read] has of the open archive. One that is gone is closed. */
+    private suspend fun <T> reading(read: suspend (PmtilesArchive) -> T): T {
+        val from = archive()
+        return try {
+            read(from)
+        } catch (error: ArchiveGone) {
+            opening.withLock { if (opened === from) opened = null }
+            throw error
+        }
+    }
 
     /** The vector tile at [z]/[x]/[y]: empty where no line crosses it or the terrain has nothing. */
     suspend fun tile(
@@ -40,7 +79,7 @@ class DemContours(
         y: Int,
     ): ByteArray =
         withContext(work) {
-            val demZoom = minOf(z - 1, archive.maxZoom())
+            val demZoom = minOf(z - 1, reading { it.maxZoom() })
             val cells = TILE shr (z - demZoom)
             val (minor, major) = INTERVALS.getValue(z.coerceIn(FIRST_ZOOM, LAST_ZOOM))
             val grid = grid(demZoom, x.toLong() * cells, y.toLong() * cells, cells)
@@ -110,7 +149,7 @@ class DemContours(
         x: Int,
         y: Int,
     ): FloatArray? {
-        val bytes = archive.tile(z, x, y) ?: return null
+        val bytes = reading { it.tile(z, x, y) } ?: return null
         val metres = heightsOf(bytes)
         if (metres.size != TILE * TILE) throw IOException("a terrain tile of ${metres.size} heights")
         return metres

@@ -1,8 +1,11 @@
 package no.turlink.app.links
 
+import no.turlink.app.sharedText
+import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -101,6 +104,70 @@ class AppLinksTest {
         ).forEach { assertNotNull(it, release.viewOf(it)) }
         assertEquals(14.2, release.viewOf("https://turlink.no/map#14.2/61.5/8.8")?.view?.zoom)
         assertEquals("a query is no fragment", null, release.viewOf("https://turlink.no/map?14.2/61.5/8.8")?.view)
+    }
+
+    /** A made-up route, as the button of the mail "Your route is live" names it. */
+    private val route = "0192e0a0-1111-7222-8333-0123456789ab"
+
+    private fun mailed(address: String) = release.viewOf("https://turlink.no$address")
+
+    @Test
+    fun `the button of a mail names its route in the query, in any language`() {
+        listOf(
+            "/map?r=$route",
+            "/nn/map?r=$route",
+            "/es/map?r=${route.uppercase()}",
+            "/map?utm_source=mail&r=$route&utm_medium=x",
+            "/map?r=$route#",
+            "/map?r=$route#satellite",
+        ).forEach { assertEquals(it, ViewLink(route = route), mailed(it)) }
+        assertEquals(ViewLink(route = route), debug.viewOf("http://10.0.2.2:8140/map?r=$route"))
+    }
+
+    /** The addresses of the newer mails, with the view that shows the whole route: the website's `tests/fixtures/map-links.json`. */
+    @Test
+    fun `the button of a newer mail names its route and the view that shows it`() {
+        val links = JSONArray(sharedText("map-links.json"))
+        assertTrue(links.length() > 0)
+        for (at in 0 until links.length()) {
+            val link = links.getJSONObject(at).getString("link")
+            val route = links.getJSONObject(at).getString("route")
+            val (zoom, lat, lon) =
+                link
+                    .substringAfter('#')
+                    .substringBefore('&')
+                    .split('/')
+                    .map(String::toDouble)
+            for (address in listOf(link, "/nn$link")) {
+                assertEquals(address, ViewLink(view = LinkedView(zoom, lat, lon, route = route)), mailed(address))
+            }
+        }
+    }
+
+    @Test
+    fun `a query that does not name exactly one route names none, and the map opens`() {
+        listOf(
+            "/map",
+            "/map?r=",
+            "/map?r=$route&r=$route",
+            "/map?r=${route.drop(1)}",
+            "/map?r=${route}0",
+            "/map?r=$route/line",
+            "/map?r=${route.replace('0', 'g')}",
+            "/map?r=${route.replace("-", "%2D")}",
+            "/map?R=$route",
+            "/map?for=$route",
+            "/map#?r=$route",
+        ).forEach { assertEquals(it, ViewLink(), mailed(it)) }
+    }
+
+    @Test
+    fun `a view, a walk or the finder in the fragment goes before a route in the query`() {
+        val walk = "ExampleCode0000000000x"
+        assertEquals(ViewLink.read("14.2/61.5/8.8"), mailed("/map?r=$route#14.2/61.5/8.8"))
+        assertEquals(ViewLink(walk = walk), mailed("/map?r=$route#walk=$walk"))
+        assertEquals(ViewLink(find = true), mailed("/map?r=$route#find"))
+        assertNull("a route on the site's other pages opens nothing", mailed("/ruter?r=$route"))
     }
 
     @Test

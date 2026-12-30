@@ -2,6 +2,7 @@ package no.turlink.app.trips
 
 import kotlinx.coroutines.test.runTest
 import no.turlink.app.recording.Numbers
+import no.turlink.app.serverAnswer
 import no.turlink.app.sync.Reply
 import no.turlink.app.ui.social.sharedProfile
 import org.json.JSONArray
@@ -55,8 +56,10 @@ class SharedTripLoaderTest {
     @Test
     fun `a trip with nothing left after the cut is too short, and one that hides nothing has no note`() =
         runTest {
-            api.sharedReply = { Reply(200, sharedTripBody("u1", access = "link", hide = 2000, empty = true, points = 2)) }
-            assertTrue(ready(loader.load(code)).tooShort)
+            api.sharedReply = { Reply(200, serverAnswer("shared-link-empty")) }
+            val short = ready(loader.load(code))
+            assertTrue(short.tooShort)
+            assertFalse(short.walkable || short.gpx)
             api.sharedReply = { Reply(200, sharedTripBody("u1", access = "link", hide = 0)) }
             assertEquals(0, ready(loader.load(code)).hideEndsM)
         }
@@ -71,8 +74,6 @@ class SharedTripLoaderTest {
             assertFalse(ready(loader.load(code)).walkable)
             api.sharedReply = { Reply(200, sharedTripBody("u1", access = "link", points = 0)) }
             assertFalse(ready(loader.load(code)).walkable)
-            api.sharedReply = { Reply(200, sharedTripBody("u1", access = "link", hide = 2000, empty = true, points = 5)) }
-            assertFalse("too short is not walkable either", ready(loader.load(code)).walkable)
         }
 
     @Test

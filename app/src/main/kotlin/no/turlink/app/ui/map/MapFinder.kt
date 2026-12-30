@@ -95,12 +95,13 @@ internal class TripTexts(
     private val dayPattern: String,
     private val languageTag: String,
 ) {
-    /** Its own name, else its day (R16). */
+    /** Its own name, else its day (R16), else its sharer's name. */
     fun title(row: FinderRow): String =
         row.name?.takeIf { it.isNotBlank() }
-            ?: TripNames.day(row.startedAtMs, row.utcOffsetS, months) { day, month -> String.format(dayPattern, day, month) }
+            ?: row.startedAtMs?.let { TripNames.day(it, row.utcOffsetS, months) { day, month -> String.format(dayPattern, day, month) } }
+            ?: row.owner.orEmpty()
 
-    fun day(row: FinderRow): String = FinderDates.format(row.startedAtMs, row.utcOffsetS, languageTag)
+    fun day(row: FinderRow): String = row.startedAtMs?.let { FinderDates.format(it, row.utcOffsetS, languageTag) }.orEmpty()
 
     fun distance(metres: Double): String = NumbersFormat.listDistance(metres, style)
 
@@ -291,7 +292,13 @@ internal fun MineAndShared(
             group?.let { favouritesGroup(it) }
             groupOf(shared, "map-finder-shared", R.string.map_finder_shared, texts, onOpen) {
                 // The sharer's name stands where the place does (the web's row).
-                stringResource(R.string.map_review_shared_by, it.owner.orEmpty())
+                val by = stringResource(R.string.map_review_shared_by, it.owner.orEmpty())
+                when {
+                    it.openable -> by
+                    // Called by its sharer already: it has no name, and no day to be named by.
+                    it.name.isNullOrBlank() -> stringResource(R.string.map_finder_unavailable)
+                    else -> by + " · " + stringResource(R.string.map_finder_unavailable)
+                }
             }
             if (signedIn && shared.isEmpty() && !searching) {
                 item(key = "none-shared") {
@@ -466,7 +473,7 @@ internal fun TripRowView(
                 // Let the date and both distances wrap on narrow phones and at larger text sizes.
                 maxLines =
                     when {
-                        quiet != null -> 2
+                        quiet != null || row.startedAtMs == null -> 2
                         row.awayM != null -> Int.MAX_VALUE
                         else -> 1
                     },

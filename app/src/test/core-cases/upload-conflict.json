@@ -1,0 +1,5 @@
+{
+  "message": "api.error.trip_seq_gap",
+  "next_seq": 0,
+  "upload_epoch": 1
+}

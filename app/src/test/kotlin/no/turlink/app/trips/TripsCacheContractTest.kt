@@ -26,6 +26,9 @@ import org.robolectric.annotation.Config
 abstract class TripsCacheContractTest {
     protected abstract fun cache(): TripsCache
 
+    /** The time as the store sees it. It moves on at every write, so that "newest" is the order of the writes. */
+    protected var now = 1_000L
+
     private fun ghost(
         uuid: String,
         started: Long,
@@ -326,10 +329,42 @@ abstract class TripsCacheContractTest {
                 assertEquals(FollowAim.NONE, cache.route(owner, "t")?.aim ?: FollowAim.NONE)
             }
         }
+
+    @Test
+    fun `a delete made again later takes what was kept when it was asked for, and leaves what was kept since`() =
+        runBlocking {
+            val view = Box(10.1, 60.1, 10.2, 60.2)
+
+            fun heat(z: Int) = CachedHeat(z, true, answered, HeatCells(100.0, listOf(10.0), listOf(60.0), listOf(1)))
+            val cache = cache()
+            cache.putGhosts("a1", listOf(ghost("mine", 1)))
+            cache.putRoute("a1", route("mine"))
+            cache.follow("a1", route("ann").copy(access = "friend"))
+            cache.putHeat("a1", heat(10))
+            val asked = now++
+            cache.follow("a1", route("bo").copy(access = "friend"))
+            cache.putHeat("a1", heat(11))
+
+            cache.forgetFriends("a1", asked)
+            cache.forgetTrip("a1", "mine", asked)
+
+            assertNull(cache.route("a1", "ann"))
+            assertNull(cache.heatCovering("a1", 10, true, view))
+            assertEquals("another friend's route is followed by now", "bo", cache.followed("a1")?.uuid)
+            assertNotNull(cache.heatCovering("a1", 11, true, view))
+            assertNull(cache.route("a1", "mine"))
+            assertTrue(cache.ghosts("a1").isEmpty())
+
+            cache.putRoute("a1", route("mine"))
+            cache.putGhosts("a1", listOf(ghost("mine", 1)))
+            cache.forgetTrip("a1", "mine", asked)
+            assertNotNull(cache.route("a1", "mine"))
+            assertEquals(1, cache.ghosts("a1").size)
+        }
 }
 
 class MemoryTripsCacheContractTest : TripsCacheContractTest() {
-    override fun cache(): TripsCache = MemoryTripsCache()
+    override fun cache(): TripsCache = MemoryTripsCache { now++ }
 }
 
 @RunWith(RobolectricTestRunner::class)
@@ -341,8 +376,6 @@ class RoomTripsCacheContractTest : TripsCacheContractTest() {
         val context: Context = ApplicationProvider.getApplicationContext()
         val db = Room.inMemoryDatabaseBuilder(context, TurLinkDatabase::class.java).allowMainThreadQueries().build()
         database = db
-        // A clock that moves on at every call, so that "newest" is the order of the writes.
-        var now = 1_000L
         return roomTripsCache(db) { now++ }
     }
 

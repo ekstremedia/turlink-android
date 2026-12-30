@@ -4,6 +4,7 @@ import android.app.Application
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.database.sqlite.SQLiteCantOpenDatabaseException
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CompletableDeferred
@@ -17,7 +18,10 @@ import kotlinx.coroutines.flow.consumeAsFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import no.turlink.app.R
+import no.turlink.app.UncaughtErrors
+import no.turlink.app.account.AccountViewModel
 import no.turlink.app.recording.FakeFeed
 import no.turlink.app.recording.LatLon
 import no.turlink.app.recording.MemorySettingsStore
@@ -26,10 +30,14 @@ import no.turlink.app.recording.Owner
 import no.turlink.app.recording.Owners
 import no.turlink.app.recording.RecordingGraph
 import no.turlink.app.recording.TestClock
+import no.turlink.app.recording.WalkStore
 import no.turlink.app.recording.service.Position
 import no.turlink.app.recording.service.RecordingHost
 import no.turlink.app.routes.MarkedRoute
 import no.turlink.app.sync.FakeServer
+import no.turlink.app.sync.Login
+import no.turlink.app.sync.LoginSource
+import no.turlink.app.sync.loginOf
 import no.turlink.app.trips.CachedRoute
 import no.turlink.app.trips.FollowAim
 import no.turlink.app.trips.Guide
@@ -43,12 +51,14 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.IOException
 import java.time.Duration
 
 /**
@@ -59,6 +69,9 @@ import java.time.Duration
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class FollowServiceTest {
+    @get:Rule
+    val errors = UncaughtErrors()
+
     private val app: Application = ApplicationProvider.getApplicationContext()
     private val cache = MemoryTripsCache()
     private val stores = MemoryStores()
@@ -69,20 +82,27 @@ class FollowServiceTest {
         install(cache)
     }
 
-    private fun install(cache: TripsCache) =
-        RecordingGraph.install(
-            RecordingGraph(
-                walks = stores.walks,
-                queue = stores.queue,
-                originals = stores.originals,
-                settings = MemorySettingsStore(),
-                login = { null },
-                api = FakeServer(),
-                clock = TestClock(),
-                io = Dispatchers.Unconfined,
-                tripsCache = cache,
-            ),
-        )
+    /** Who is signed in, and with nobody the account whose login ended by itself. */
+    private var login: Login? = null
+    private var ended: Owner? = null
+
+    private fun install(
+        cache: TripsCache,
+        walks: WalkStore = stores.walks,
+        source: LoginSource = loginOf({ login }, { ended }),
+    ) = RecordingGraph.install(
+        RecordingGraph(
+            walks = walks,
+            queue = stores.queue,
+            originals = stores.originals,
+            settings = MemorySettingsStore(),
+            login = source,
+            api = FakeServer(),
+            clock = TestClock(),
+            io = Dispatchers.Unconfined,
+            tripsCache = cache,
+        ),
+    )
 
     @After
     fun tearDown() {
@@ -167,6 +187,120 @@ class FollowServiceTest {
     }
 
     @Test
+    fun `an account's route is known as its own, when it is started and when the system starts it again after a kill`() {
+        login = Login("synthetic-token", MARIS)
+        runBlocking { cache.follow(MARIS, route("t1")) }
+        FollowService.positions = fixes(at(2))
+        for (action in listOf(FollowService.ACTION_FOLLOW, null)) {
+            FollowHost.clear()
+            FollowHost.owner = Owners.GUEST
+
+            started().command(action)
+
+            assertEquals("t1", FollowHost.state.value?.uuid)
+            assertEquals("the map asks whose it is when it opens", MARIS, FollowHost.owner)
+        }
+    }
+
+    @Test
+    fun `a route whose login ended on the way is taken up after a kill, stays its account's, and Stop clears it`() {
+        ended = MARIS
+        runBlocking { cache.follow(MARIS, route("t1")) }
+        FollowService.positions = fixes(at(2))
+        val service = started()
+        service.command(null)
+        assertEquals("t1", FollowHost.state.value?.uuid)
+        assertEquals(MARIS, FollowHost.owner)
+
+        service.command(FollowService.ACTION_STOP)
+        assertNull(runBlocking { cache.followed(MARIS) })
+    }
+
+    @Test
+    fun `a route left by a log out, by an earlier version or by another account is not taken up for a guest`() {
+        runBlocking { cache.follow(MARIS, route("t1")) }
+        FollowService.positions = fixes(at(2))
+        for (other in listOf(null, "a2")) {
+            ended = other
+            started().command(null)
+            assertNull(FollowHost.state.value)
+        }
+    }
+
+    @Test
+    fun `a guest's own route goes before the one of an ended login, and Stop leaves neither behind`() {
+        ended = MARIS
+        runBlocking {
+            cache.follow(MARIS, route("t1"))
+            cache.follow(Owners.GUEST, route("t2"))
+        }
+        FollowService.positions = fixes(at(2))
+        val service = started()
+        service.command()
+        assertEquals("t2", FollowHost.state.value?.uuid)
+        assertEquals(Owners.GUEST, FollowHost.owner)
+
+        service.command(FollowService.ACTION_STOP)
+        assertNull(runBlocking { cache.followed(Owners.GUEST) })
+        assertNull(runBlocking { cache.followed(MARIS) })
+    }
+
+    /** Runs [sending] while a log out sends what is queued. */
+    private fun whileSending(sending: suspend () -> Unit) =
+        install(
+            cache,
+            object : WalkStore by stores.walks {
+                override suspend fun walks(owner: Owner) = stores.walks.walks(owner).also { sending() }
+            },
+        )
+
+    private fun stopsAsked() = generateSequence { shadowOf(app).nextStartedService }.count { it.action == FollowService.ACTION_STOP }
+
+    @Test
+    fun `a log out ends the route before it sends anything`() {
+        login = Login("synthetic-token", MARIS)
+        runBlocking { cache.follow(MARIS, route("t1")) }
+        FollowService.positions = fixes(at(2))
+        started().command()
+        val during = mutableListOf<Any?>()
+        whileSending {
+            during += FollowHost.state.value
+            during += cache.followed(MARIS)
+        }
+
+        runBlocking { AccountViewModel.leave(app) }
+
+        assertEquals(setOf(null), during.toSet())
+        assertEquals(1, stopsAsked())
+    }
+
+    /** The map writes the route to the device and asks for the service, which begins when the system gets to it. */
+    @Test
+    fun `a Follow that begins while the log out sends is ended when it has sent, and when the sending is given up`() {
+        login = Login("synthetic-token", MARIS)
+        for (hangs in listOf(false, true)) {
+            whileSending {
+                cache.follow(MARIS, route("t1"))
+                if (hangs) awaitCancellation()
+            }
+
+            runBlocking { withTimeoutOrNull(500) { AccountViewModel.leave(app) } }
+
+            assertNull("no flag for a restart to find", runBlocking { cache.followed(MARIS) })
+            assertEquals("the service that begins is told to end", 1, stopsAsked())
+        }
+    }
+
+    @Test
+    fun `a log out with nothing followed starts no service to end it`() {
+        login = Login("synthetic-token", MARIS)
+
+        runBlocking { AccountViewModel.leave(app) }
+
+        assertEquals(0, stopsAsked())
+    }
+
+    @Test
     fun `Stop clears the flag, the bar and the service, so that a restart does not bring the route back`() {
         runBlocking { cache.follow(Owners.GUEST, route("t1")) }
         FollowService.positions = fixes(at(2))
@@ -209,6 +343,35 @@ class FollowServiceTest {
         } finally {
             listening.cancel()
         }
+    }
+
+    @Test
+    fun `a route that cannot be read, for the storage is full, is told and leaves no service standing`() {
+        install(
+            object : TripsCache by cache {
+                override suspend fun followed(owner: Owner): CachedRoute? = throw SQLiteCantOpenDatabaseException("unable to open")
+
+                override suspend fun stopFollowing(owner: Owner) = throw SQLiteCantOpenDatabaseException("unable to open")
+            },
+        )
+        val service = started()
+
+        // As the system starts it again after a kill.
+        service.command(null)
+
+        assertEquals(FollowEvent.FAILED, FollowHost.lastEvent.value)
+        assertNull(FollowHost.state.value)
+        assertTrue(shadowOf(service).isStoppedBySelf)
+        errors.none()
+    }
+
+    @Test
+    fun `any other read the storage refuses under it does not end the app either, which may be recording a walk`() {
+        install(cache, source = { throw IOException("unable to open the database file") })
+
+        started().command(null)
+
+        errors.none()
     }
 
     /** Seen on a busy emulator: the bar stayed for good, with no service behind it. */
@@ -461,5 +624,9 @@ class FollowServiceTest {
         started().command()
         assertEquals(app.getString(R.string.map_follow_to_route, "2.0\u00a0km"), text(4201))
         assertNull(notification(4202))
+    }
+
+    private companion object {
+        const val MARIS: Owner = "a1"
     }
 }

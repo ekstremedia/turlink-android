@@ -71,7 +71,8 @@ data class ServerTrip(
 data class SharedListed(
     val uuid: String,
     val name: String?,
-    val startedAtMs: Long,
+    /** Null for a trip that has nothing left between its hidden ends: there is nothing of it to show or open. */
+    val startedAtMs: Long?,
     val utcOffsetS: Int,
     val distanceM: Double?,
     val owner: String,
@@ -181,24 +182,37 @@ object TripsJson {
         )
     }
 
-    /** The trips of a `GET trips/shared` answer: one with no uuid, no start or no sharer's name is left out. */
+    /**
+     * The trips of a `GET trips/shared` answer: one with no uuid, no sharer's name, or no start though its cut left something, is left
+     * out.
+     */
     fun sharedListed(body: JSONObject?): List<SharedListed> {
         val trips = body?.opt("trips") as? JSONArray ?: return emptyList()
         return (0 until trips.length()).mapNotNull { i ->
             val trip = trips.opt(i) as? JSONObject ?: return@mapNotNull null
             val uuid = trip.text("uuid") ?: return@mapNotNull null
-            val started = trip.number("started_at_ms") ?: return@mapNotNull null
+            val empty = trip.objectAt("cut")?.opt("empty") == true
+            val started = if (empty) null else trip.number("started_at_ms") ?: return@mapNotNull null
             val owner = trip.objectAt("owner")?.text("name")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             SharedListed(
                 uuid = uuid,
                 name = trip.text("name"),
-                startedAtMs = started.toLong(),
+                startedAtMs = started?.toLong(),
                 utcOffsetS = trip.number("utc_offset_s")?.toInt() ?: 0,
-                distanceM = trip.objectAt("totals")?.number("distance_m"),
+                distanceM = if (empty) null else trip.objectAt("totals")?.number("distance_m"),
                 owner = owner,
                 isNew = trip.opt("new") == true,
             )
         }
+    }
+
+    /**
+     * Whether a `GET trips/shared` answer has a trip that is new to the account. Asked of the answer and not of [sharedListed]: the
+     * server counts a trip that no row can be made of too, and its badge would never go.
+     */
+    fun anyNew(body: JSONObject?): Boolean {
+        val trips = body?.opt("trips") as? JSONArray ?: return false
+        return (0 until trips.length()).any { (trips.opt(it) as? JSONObject)?.opt("new") == true }
     }
 
     /** Where the next page of a `GET trips` answer begins, or null on the last page. */

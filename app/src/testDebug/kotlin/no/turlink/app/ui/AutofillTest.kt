@@ -17,6 +17,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentDataType
@@ -842,7 +843,7 @@ class AutofillTest {
     @Test
     fun friendRequestExcludesAutofill() {
         val model = FriendsModel(FakeSocialApi(), token = { "synthetic" })
-        compose.setContent { FriendsScreen(model, {}, {}) }
+        compose.setContent { FriendsScreen(model, rememberCoroutineScope(), {}, {}) }
         assertExcluded("friends-add-field")
     }
 

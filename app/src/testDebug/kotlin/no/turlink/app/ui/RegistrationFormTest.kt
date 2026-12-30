@@ -14,6 +14,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -24,11 +25,16 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.requestFocus
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.runBlocking
 import no.turlink.app.account.AccountMessage
 import no.turlink.app.account.AccountUiState
 import no.turlink.app.account.ApiResult
+import no.turlink.app.account.HttpAccountApi
+import no.turlink.app.account.LoopbackHttpServer
 import no.turlink.app.account.RegistrationApproval
 import no.turlink.app.account.RegistrationTerms
+import no.turlink.app.account.ScriptedAnswer
+import no.turlink.app.sharedText
 import no.turlink.app.ui.account.RegisterContent
 import no.turlink.app.ui.theme.TurLinkForestTheme
 import org.junit.Assert.assertEquals
@@ -272,6 +278,27 @@ class RegistrationFormTest {
         }
         submit.assertIsNotEnabled()
         assertNull(submitted)
+    }
+
+    @Test
+    fun `a signup the server refuses for its terms says so between the fields and the box, which is to be ticked again`() {
+        screen { ApiResult.Ok(RegistrationTerms(version, false)) }
+        fill()
+        accept.performScrollTo().performClick()
+        submit.performScrollTo().performClick()
+        val refused =
+            LoopbackHttpServer().use { server ->
+                server.answer = ScriptedAnswer(422, sharedText("register-terms.json"))
+                val api = HttpAccountApi("${server.url}/api/", appVersion = "test")
+                runBlocking { api.register("Walker", "walker", "walker@example.test", "sample phrase", "device", submitted!!) }
+            }
+        compose.runOnIdle { state = AccountUiState.SignedOut(message = AccountMessage.of(refused), completedAttempts = 1) }
+        val said = node("account-error").assertTextEquals("Read and accept the current terms to create an account.")
+        val line = said.fetchSemanticsNode().boundsInRoot
+        assertTrue(node("account-field-password").fetchSemanticsNode().boundsInRoot.bottom <= line.top)
+        assertTrue(line.bottom <= accept.fetchSemanticsNode().boundsInRoot.top)
+        accept.assertIsOff()
+        submit.assertIsNotEnabled()
     }
 
     @Test

@@ -1,0 +1,29 @@
+{
+  "trips": [
+    {
+      "uuid": "10000000-0000-4000-8000-000000000001",
+      "name": "18. des.",
+      "activity": "walking",
+      "utc_offset_s": 0,
+      "totals": {
+        "distance_m": 0.0,
+        "point_count": 0
+      },
+      "access": "friend",
+      "updated_at": "2026-12-29T12:00:00.000Z",
+      "owner": {
+        "name": "MARI Eksempel",
+        "username": "mari_api"
+      },
+      "cut": {
+        "start_m": 200,
+        "end_m": 200,
+        "empty": true
+      },
+      "gpx": false,
+      "shared_at": "2026-12-29T12:00:00.000Z",
+      "new": true
+    }
+  ],
+  "server_time": "2026-12-29T12:00:00.000Z"
+}

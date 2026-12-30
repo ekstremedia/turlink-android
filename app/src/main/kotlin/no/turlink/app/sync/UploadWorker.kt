@@ -24,7 +24,7 @@ import java.util.concurrent.TimeUnit
  *
  * It does exactly what the service's round does ([Uploader.tick], the same rules, the same lock, so the two never send a batch
  * twice at once) and then says whether to come back: a pause after a failure, or a Stop of a live sharing that has no `204` yet,
- * is `retry` (the system's own backoff, which starts at 15 seconds), and anything else, a sent queue, a stop for a sign-in,
+ * is `retry` (the system's own backoff, 15 seconds more each time), and anything else, a sent queue, a stop for a sign-in,
  * nothing to do, is `success`: a new sign-in or a new walk asks for the next one ([UploadScheduler.kick]).
  */
 class UploadWorker(
@@ -34,6 +34,10 @@ class UploadWorker(
     override suspend fun doWork(): Result {
         val graph = RecordingGraph.get(applicationContext)
         val uploader = graph.uploader
+        // A trip whose delete the last process did not live to do goes first, so that this round tells the server.
+        // With no room for that, the rest of the round is still made.
+        graph.owed.settle()
+        runCatching { graph.finishDiscards() }
         uploader.tick()
         // Another round (the service's) may have held the lock and finished meanwhile: ask the state, not the round.
         val owed = uploader.state.value.status == SyncState.Status.WAITING || graph.sharing.owesStop()
@@ -48,7 +52,10 @@ object UploadScheduler {
     private const val PERIODIC = "turlink-upload-periodic"
     private const val STOP = "turlink-upload-stop"
 
-    /** The system's own backoff after a `retry`: the shortest it allows is 10 seconds, ours is the contract's first step. */
+    /**
+     * The wait after a `retry` grows by this much each time: the contract's first step (R11). Linear, since the system's doubling goes
+     * on to five hours, and a walk would then wait as long after the network is good again as it had been failing.
+     */
     private const val RETRY_BACKOFF_S = 15L
 
     /** The safety net's period: the shortest the system allows. */
@@ -77,7 +84,7 @@ object UploadScheduler {
             ExistingWorkPolicy.KEEP,
             OneTimeWorkRequestBuilder<UploadWorker>()
                 .setConstraints(constraints(network))
-                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, RETRY_BACKOFF_S, TimeUnit.SECONDS)
+                .setBackoffCriteria(BackoffPolicy.LINEAR, RETRY_BACKOFF_S, TimeUnit.SECONDS)
                 .build(),
         )
     }
@@ -92,7 +99,7 @@ object UploadScheduler {
             ExistingWorkPolicy.KEEP,
             OneTimeWorkRequestBuilder<UploadWorker>()
                 .setConstraints(constraints(UploadNetwork.ANY))
-                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, RETRY_BACKOFF_S, TimeUnit.SECONDS)
+                .setBackoffCriteria(BackoffPolicy.LINEAR, RETRY_BACKOFF_S, TimeUnit.SECONDS)
                 .build(),
         )
     }
@@ -135,7 +142,7 @@ object UploadScheduler {
             ExistingPeriodicWorkPolicy.UPDATE,
             PeriodicWorkRequestBuilder<UploadWorker>(PERIOD_MINUTES, TimeUnit.MINUTES)
                 .setConstraints(constraints(network))
-                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, RETRY_BACKOFF_S, TimeUnit.SECONDS)
+                .setBackoffCriteria(BackoffPolicy.LINEAR, RETRY_BACKOFF_S, TimeUnit.SECONDS)
                 .build(),
         )
     }

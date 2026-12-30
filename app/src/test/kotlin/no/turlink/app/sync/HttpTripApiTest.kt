@@ -388,6 +388,15 @@ class HttpTripApiTest {
         }
 
     @Test
+    fun `asks for a trip's points as they were before the corrections`() =
+        runBlocking {
+            answer(200, """{ "track": { "seq": [0], "lat": [60.0], "lon": [10.0] } }""")
+            assertEquals(200, api.originalTrack("tok-1", uuid).status)
+            assertEquals("/api/trips/$uuid/corrections", sent().path)
+            assertEquals("original=1", sent().query)
+        }
+
+    @Test
     fun `asks for a trip's points with their seq`() =
         runBlocking {
             answer(200, """{ "track": { "seq": [0, 1], "lat": [60.0, 60.1], "lon": [10.0, 10.1] } }""")
@@ -402,6 +411,16 @@ class HttpTripApiTest {
                     .getJSONArray("seq")
                     .length(),
             )
+        }
+
+    @Test
+    fun `asks for every position that is still stored of a corrected trip`() =
+        runBlocking {
+            answer(200, """{ "track": { "seq": [0, 1, 1], "lat": [60.0, 60.1, 60.2], "lon": [10.0, 10.1, 10.2] } }""")
+            assertEquals(200, api.storedTrack("tok-1", uuid).status)
+            assertEquals("GET", sent().method)
+            assertEquals("/api/trips/$uuid/corrections", sent().path)
+            assertEquals("cleanup=1", sent().query)
         }
 
     @Test

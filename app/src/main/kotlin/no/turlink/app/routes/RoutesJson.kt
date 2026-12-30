@@ -16,6 +16,9 @@ object RoutesJson {
     private const val MAX_ROWS = 1000
     private const val MAX_POINTS = 512
 
+    /** A walker's line in a row of a search has at most this many places. */
+    private const val PATH_POINTS = 64
+
     /** What the server promises the line to follow has at most. */
     private const val LINE_POINTS = 20_000
     private const val MAX_PARTS = 50
@@ -57,6 +60,7 @@ object RoutesJson {
                 lines = getJSONObject("preview").array("lines").lines(MAX_POINTS),
                 parts = optJSONArray("sections")?.also { need(it.length() <= MAX_PARTS) }?.objects { part() }.orEmpty(),
                 notice = getJSONObject("notice").notice(),
+                notes = optJSONObject("community")?.notes(),
             )
         }
 
@@ -169,6 +173,7 @@ object RoutesJson {
             putOpt("end", summary.end?.let { JSONArray(listOf(it.lon, it.lat)) })
             put("follow", summary.follow)
             putOpt("follow_reason", summary.followReason)
+            putOpt("community_revision", summary.communityRevision)
         }
 
     /** [notice] as [noticeOf] reads it. */
@@ -186,6 +191,8 @@ object RoutesJson {
             marker = array("marker").point(),
             part = count("part"),
             drawing = drawing(),
+            walkerPath = optJSONArray("walker_path")?.line(PATH_POINTS).orEmpty(),
+            walkerElsewhere = optBoolean("walker_elsewhere", false),
         )
 
     private fun JSONObject.drawing(): List<List<Double>> =
@@ -221,6 +228,7 @@ object RoutesJson {
             end = optJSONArray("end")?.point(),
             follow = getBoolean("follow") || branches,
             followReason = reason.takeUnless { branches },
+            communityRevision = textOrNull("community_revision"),
         )
     }
 
@@ -232,6 +240,17 @@ object RoutesJson {
             totalM = number("total_m"),
             crossingM = numberOrNull("crossing_m"),
         )
+
+    private fun JSONObject.notes() =
+        WalkerNotes(
+            description = told("description"),
+            access = told("access"),
+            changes = told("changes"),
+            original = optJSONObject("credit")?.run { WalkerNotes.Original(text("title"), told("author"), text("licence")) },
+        )
+
+    /** What a walker has written under [key]. Not written is `null` there, unlike elsewhere, where the key is missing. */
+    private fun JSONObject.told(key: String): String? = if (isNull(key)) null else text(key).trim().ifEmpty { null }
 
     /**
      * A route or a part with no one way through it, which can be followed as the lines it is made of. `follow` is then false and has a reason, for a
@@ -332,10 +351,11 @@ object RoutesJson {
 
     private fun JSONArray.lines(most: Int = Int.MAX_VALUE): List<List<LonLatPoint>> {
         need(length() <= most)
-        return (0 until length()).map { at ->
-            val line = getJSONArray(at)
-            need(line.length() <= most)
-            (0 until line.length()).map { line.getJSONArray(it).point() }
-        }
+        return (0 until length()).map { getJSONArray(it).line(most) }
+    }
+
+    private fun JSONArray.line(most: Int): List<LonLatPoint> {
+        need(length() <= most)
+        return (0 until length()).map { getJSONArray(it).point() }
     }
 }

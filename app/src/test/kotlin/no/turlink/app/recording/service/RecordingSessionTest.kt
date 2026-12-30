@@ -1,5 +1,6 @@
 package no.turlink.app.recording.service
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -13,6 +14,7 @@ import no.turlink.app.recording.FakeFeed
 import no.turlink.app.recording.MemoryStores
 import no.turlink.app.recording.Phase
 import no.turlink.app.recording.Recorder
+import no.turlink.app.recording.RecorderError
 import no.turlink.app.recording.TestClock
 import no.turlink.app.recording.fixAt
 import no.turlink.app.recording.testRecorder
@@ -34,7 +36,8 @@ class RecordingSessionTest {
         var inFront = false
         val shown = mutableListOf<NotificationKind>()
         val cancelled = mutableListOf<NotificationKind>()
-        var stillHeld = 0
+        var stillStops = 0
+        var noRoom = 0
 
         override suspend fun flushUpload() {
             flushes++
@@ -44,13 +47,20 @@ class RecordingSessionTest {
             schedules++
         }
 
+        /** What a Discard waits for: nothing, until a test keeps the upload busy. */
+        var beforeDiscard: suspend () -> Unit = {}
+
         override suspend fun discardRecording() {
             discards++
+            beforeDiscard()
         }
 
-        override suspend fun holdUpload(block: suspend () -> Unit) {
-            stillHeld++
-            block()
+        override suspend fun stopWhereStill() {
+            stillStops++
+        }
+
+        override fun couldNotStart() {
+            noRoom++
         }
 
         override fun showPrompt(kind: NotificationKind) {
@@ -252,6 +262,45 @@ class RecordingSessionTest {
         }
 
     @Test
+    fun `Continue from the notification does not wait for a Discard that waits for the upload`() =
+        runTest {
+            val life = Life(this, MemoryStores(), TestClock())
+            val release = CompletableDeferred<Unit>()
+            life.ports.beforeDiscard = {
+                life.recorder.askDiscard()
+                release.await()
+            }
+            life.session.begin(restore = false)
+            life.feed.deliver(fixAt(0))
+            runCurrent()
+
+            // Stop on a walk of one fix throws it away.
+            launch { life.session.command(NotifyAction.STOP) }
+            runCurrent()
+            assertEquals(Phase.PAUSED, life.recorder.state.value.phase)
+            launch { life.session.command(NotifyAction.CONTINUE) }
+            runCurrent()
+
+            assertEquals(Phase.RECORDING, life.recorder.state.value.phase)
+            release.complete(Unit)
+            runCurrent()
+            life.scope.cancel()
+        }
+
+    @Test
+    fun `Stop on Still recording ends the walk through the graph, which closes the question first`() =
+        runTest {
+            val life = Life(this, MemoryStores(), TestClock())
+            life.session.begin(restore = false)
+
+            life.session.command(NotifyAction.STILL_STOP)
+
+            assertEquals(1, life.ports.stillStops)
+            assertEquals(1, life.ports.schedules)
+            life.scope.cancel()
+        }
+
+    @Test
     fun `the questions are notifications only while the map is not in front, each once`() =
         runTest {
             val life = Life(this, MemoryStores(), TestClock())
@@ -269,6 +318,97 @@ class RecordingSessionTest {
 
             life.session.prompts(still.copy(still = false))
             assertEquals(listOf(NotificationKind.STILL), life.ports.cancelled)
+            life.scope.cancel()
+        }
+
+    // ---- The storage is full
+
+    @Test
+    fun `Record with no room says so and ends the service, and works when there is room`() =
+        runTest {
+            val stores = MemoryStores().apply { failing = true }
+            val life = Life(this, stores, TestClock())
+
+            life.session.begin(restore = false)
+
+            assertEquals(1, life.ports.noRoom)
+            assertEquals(1, life.ports.ended)
+            assertEquals(Phase.IDLE, life.recorder.state.value.phase)
+            stores.failing = false
+            // The system may give the next start to the service that has not gone yet.
+            life.session.begin(restore = false)
+            assertEquals(Phase.RECORDING, life.recorder.state.value.phase)
+            life.scope.cancel()
+        }
+
+    @Test
+    fun `a walk that cannot be taken up is said and ends the service, and is taken up when there is room`() =
+        runTest {
+            val stores = MemoryStores()
+            val clock = TestClock()
+            val dead = Life(this, stores, clock)
+            walkOfThreeFixes(dead, this)
+            val uuid = dead.walkId()
+            dead.kill()
+            runCurrent()
+            stores.failing = true
+            val life = Life(this, stores, clock)
+
+            life.session.begin(restore = true)
+            life.session.command(NotifyAction.STOP)
+
+            assertEquals(2, life.ports.noRoom)
+            assertEquals(2, life.ports.ended)
+            assertEquals("a walk that could not be taken up is not sent as ended", 0, life.ports.flushes)
+            stores.failing = false
+            life.session.begin(restore = true)
+            assertEquals(uuid, life.walkId())
+            life.scope.cancel()
+        }
+
+    @Test
+    fun `the notification's buttons with no room leave the walk going, and say so on the map`() =
+        runTest {
+            val stores = MemoryStores()
+            val life = Life(this, stores, TestClock())
+            life.session.begin(restore = false)
+            life.feed.deliver(fixAt(0))
+            life.feed.deliver(fixAt(10, metresNorth = 20.0))
+            life.recorder.idle()
+            stores.failing = true
+
+            life.session.command(NotifyAction.STOP)
+            assertEquals(Phase.RECORDING, life.recorder.state.value.phase)
+            assertEquals(RecorderError.STORAGE, life.recorder.state.value.error)
+
+            life.session.command(NotifyAction.PAUSE)
+            assertEquals(Phase.PAUSED, life.recorder.state.value.phase)
+
+            life.session.command(NotifyAction.CONTINUE)
+            assertEquals("nothing records behind a pause", Phase.PAUSED, life.recorder.state.value.phase)
+            assertEquals(RecorderError.STORAGE, life.recorder.state.value.error)
+            assertEquals(0, life.ports.ended)
+            life.scope.cancel()
+        }
+
+    @Test
+    fun `the reminder is posted though it cannot be written down, and once`() =
+        runTest {
+            val stores = MemoryStores()
+            val clock = TestClock()
+            val life = Life(this, stores, clock)
+            life.session.begin(restore = false)
+            life.feed.deliver(fixAt(0))
+            life.recorder.idle()
+            life.recorder.pause()
+            clock.advance(31 * 60_000L)
+            life.recorder.tick()
+            stores.failing = true
+
+            life.session.prompts(life.recorder.state.value)
+            life.session.prompts(life.recorder.state.value)
+
+            assertEquals(listOf(NotificationKind.REMINDER), life.ports.shown)
             life.scope.cancel()
         }
 }

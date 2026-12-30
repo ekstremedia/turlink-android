@@ -1,5 +1,8 @@
 package no.turlink.app.recording
 
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import no.turlink.app.sync.Login
 import no.turlink.app.sync.LoginSource
 import no.turlink.app.sync.Reply
@@ -9,7 +12,7 @@ import org.json.JSONObject
 
 /**
  * What [Library.refreshTrips] did. [status] is the answer's, or 0 for the network; [removed] is only what was taken away, and [cut] the
- * walks that were marked as cut (R44).
+ * walks that were marked as cut, corrected or renamed (R44).
  */
 data class Refreshed(
     val status: Int,
@@ -19,14 +22,23 @@ data class Refreshed(
 
 /** What [Library.cleanZone] did. */
 data class Cleaned(
-    /** Trips of the account that were looked at. */
+    /** Trips of the account that are done: looked at and with nothing left inside the zone, or gone meanwhile. */
     val trips: Int,
     /** Trips that had a stretch to delete. */
     val cleaned: Int,
     /** Why it stopped before the end, if it did: it can be run again. */
     val stopped: Stopped? = null,
+    /** All the trips of the account; 0 when it stopped before they were known. */
+    val total: Int = if (stopped == null) trips else 0,
 ) {
-    enum class Stopped { RATE_LIMITED, SIGN_IN, FAILED }
+    enum class Stopped {
+        RATE_LIMITED,
+        SIGN_IN,
+        FAILED,
+
+        /** The zone was removed or resized meanwhile. */
+        CHANGED,
+    }
 }
 
 /**
@@ -55,8 +67,8 @@ class Library(
     private val metres: Metres = Geodesy,
     private val exclusive: suspend (suspend () -> Any?) -> Any? = { it() },
     private val settle: suspend () -> Unit = {},
-    /** [CutFollower.follow]: marks what the server's summary says was cut off a walk. */
-    private val followCut: suspend (Walk, JSONObject?) -> Boolean = { _, _ -> false },
+    /** [CutFollower.follow]: marks what the server's summary says was cut off a walk, corrected in it or renamed. */
+    private val followCut: suspend (Walk, JSONObject?, suspend (original: Boolean) -> Reply?) -> Boolean = { _, _, _ -> false },
     /** Told every answer with the token it was asked with, so that a `401` reaches the login (`RecordingGraph.heard`). */
     private val heard: suspend (token: String, reply: Reply) -> Unit = { _, _ -> },
 ) {
@@ -82,25 +94,45 @@ class Library(
         trips.take(maxOf(0, trips.size - (GUEST_LIMIT - 1))).forEach { walks.deleteWalk(it.uuid) }
     }
 
-    /** Whether the first sign-in of this account should ask about the guest's trips: some are here, and it was not asked before. */
-    suspend fun shouldAskAdopt(owner: Owner): Boolean {
-        if (walks.meta(owner, ADOPT_ASKED) != null) return false
-        return guestWalks().isNotEmpty()
+    /**
+     * The guest's finished trips that [owner] is to be asked about, the oldest first (R10a): all but those it has said no to. A trip
+     * recorded after an answer is a new question. One that is being deleted is none.
+     *
+     * Earlier versions noted only that the question had been asked, under another name (`adopt-asked`). That note says nothing of
+     * which trips, so it is not read, and what it hid is asked about.
+     */
+    suspend fun adoptable(owner: Owner): List<String> {
+        if (owner == Owners.GUEST) return emptyList()
+        val declined = declined(owner)
+        return movable().filter { it !in declined }
     }
 
+    private suspend fun movable(): List<String> = guestWalks().filter { it.failed != UploadFailure.DISCARDED }.map { it.uuid }
+
+    private suspend fun declined(owner: Owner): List<String> = walks.meta(owner, ADOPT_DECLINED).orEmpty().split(',')
+
     /**
-     * Moves the guest's finished trips to the account; they go up like any trip. Says how many, and that the question was asked.
-     * Only the owner changes: a guest's trip is never sent under another account's token by anything but this (R10a).
+     * The yes: moves those of [uuids], the trips that were asked about, that still are a guest's finished trips to the account; they go
+     * up like any trip. Says how many. Only the owner changes: a guest's trip is never sent under another account's token by anything
+     * but this (R10a).
      */
-    suspend fun adopt(owner: Owner): Int {
-        val trips = guestWalks()
-        walks.reassign(trips.map { it.uuid }, owner)
-        walks.putMeta(owner, ADOPT_ASKED, "1")
+    suspend fun adopt(
+        owner: Owner,
+        uuids: List<String>,
+    ): Int {
+        val trips = movable().filter { it in uuids }
+        walks.reassign(trips, owner)
         return trips.size
     }
 
-    /** The person said "keep them as they are": the question is not asked again for this account. */
-    suspend fun declineAdopt(owner: Owner) = walks.putMeta(owner, ADOPT_ASKED, "1")
+    /** The no: this account is not asked about [uuids] again. Only trips that are still here are remembered, so the note stays short. */
+    suspend fun declineAdopt(
+        owner: Owner,
+        uuids: List<String>,
+    ) {
+        val declined = declined(owner) + uuids
+        walks.putMeta(owner, ADOPT_DECLINED, movable().filter { it in declined }.joinToString(","))
+    }
 
     /**
      * When the newest of the guest's favourite routes that [owner] has been asked about was saved (R10a, R51), in milliseconds; null
@@ -124,19 +156,43 @@ class Library(
      * when the server may hold the trip (its `PUT` was sent, answered or not) and the person is signed in as its owner, a delete is
      * written down for the upload to send until the server answers. No round of the upload runs meanwhile.
      *
+     * A round can hold this up for as long as a request may take. The wish is therefore on the disk before the wait
+     * ([markDiscarded]), and the wait is not given up with the screen that asked. A process that ends first leaves the walk
+     * to [finishDiscards].
+     *
      * A running walk is not deleted here (it is the recorder's). Says whether anything was done.
      */
     suspend fun discard(
         uuid: String,
         signedInAs: Owner?,
     ): Boolean =
-        held {
-            val walk = walks.walk(uuid) ?: return@held false
-            if (walk.running) return@held false
-            // The delete is written down and the walk goes in one step, read as it is now (the upload is held off).
-            walks.discardWalk(uuid, signedInAs)
-            true
+        withContext(NonCancellable) {
+            markDiscarded(uuid)
+            held {
+                val walk = walks.walk(uuid) ?: return@held false
+                if (walk.running) return@held false
+                // The delete is written down and the walk goes in one step, read as it is now (the upload is held off).
+                walks.discardWalk(uuid, signedInAs)
+                true
+            }
         }
+
+    /** Writes down that the person deleted the finished walk [uuid]. Says whether it is here. */
+    suspend fun markDiscarded(uuid: String): Boolean {
+        if (walks.walk(uuid)?.running != false) return false
+        return walks.updateWalk(uuid) { it.copy(failed = UploadFailure.DISCARDED) } != null
+    }
+
+    /** Does the deletes that an ended process left undone, and gives the walks that went. */
+    suspend fun finishDiscards(): List<Walk> {
+        if (walks.allWalks().none { it.failed == UploadFailure.DISCARDED }) return emptyList()
+        return held {
+            walks
+                .allWalks()
+                .filter { it.failed == UploadFailure.DISCARDED && !it.running }
+                .onEach { walks.discardWalk(it.uuid, it.owner) }
+        }
+    }
 
     /**
      * Discard of the walk being recorded (the web's controller.ts: the marker first, then the walk, both with the upload held
@@ -160,10 +216,12 @@ class Library(
      * `GONE`, stays with its originals and its GPX, and the screen says so. A walk the upload already marked `GONE` (its `404`) is
      * removed here once nothing of it is unsent, whether or not the list still names it.
      *
-     * A walk whose ends were cut since, here or elsewhere, is marked so ([Cut]).
+     * A walk whose ends were cut since, here or elsewhere, is marked so ([Cut]), and one that was corrected or renamed follows too.
      */
     suspend fun refreshTrips(owner: Owner): Refreshed {
-        val since = walks.meta(owner, LAST_SYNC)
+        val since = walks.meta(owner, LAST_LIST)
+        // A name given here while the list is on its way is newer than the list.
+        val before = walks.walks(owner).associateBy { it.uuid }
         // The trips the list named, with the summaries it gave of them.
         val present = mutableMapOf<String, JSONObject>()
         val deleted = mutableSetOf<String>()
@@ -207,8 +265,9 @@ class Library(
                 if (!left && summary == null) unjudged = true
             }
             // One walk that cannot be judged must not stop the rest of the list.
-            if (summary != null && walk.created) {
-                runCatching { followCut(walk, summary) }.onSuccess { if (it) cut += walk.uuid }.onFailure { unjudged = true }
+            val asked = before[walk.uuid]
+            if (summary != null && walk.created && asked != null) {
+                runCatching { follow(asked, summary) }.onSuccess { if (it) cut += walk.uuid }.onFailure { unjudged = true }
             }
             val listedGone = left || (walk.created && walk.uuid in deleted)
             if (!listedGone && walk.failed == UploadFailure.GONE && summary != null) {
@@ -225,9 +284,21 @@ class Library(
             walks.deleteWalk(walk.uuid)
             removed += walk.uuid
         }
-        if (!unjudged) serverTime?.let { walks.putMeta(owner, LAST_SYNC, it) }
+        if (!unjudged) serverTime?.let { walks.putMeta(owner, LAST_LIST, it) }
         return Refreshed(200, removed, cut)
     }
+
+    /**
+     * Marks on [walk], as it was before the server was asked, what the server's [summary] says of it ([CutFollower.follow]); the line of
+     * a corrected one is asked for as its owner. Says whether anything was marked, and throws when that cannot be told.
+     */
+    suspend fun follow(
+        walk: Walk,
+        summary: JSONObject?,
+    ): Boolean =
+        followCut(walk, summary) { original ->
+            asking(walk.owner) { if (original) api.originalTrack(it, walk.uuid) else api.seqTrack(it, walk.uuid) }
+        }
 
     private fun uuids(array: JSONArray?): List<String> = trips(array).map { it.first }
 
@@ -274,41 +345,111 @@ class Library(
     /**
      * "Remove from uploaded trips" (R21): finds, for every trip of the account, the points inside the zone's cut circle from the
      * server's own copy (a trip recorded on another device has no originals here) and deletes those stretches by `seq`. The zone
-     * never leaves the device; the requests hold numbers. It stops at a `429` or a `401` and says how far it got.
+     * never leaves the device; the requests hold numbers.
+     *
+     * A trip that was corrected on the web still has what was taken out of it, for Undo: it is read with that. A `429` is waited out
+     * ([Cleaning]), without holding the upload off. It stops at anything else that is refused, and when the zone is not on the device
+     * any more as it was: nothing is deleted then that the person no longer asks for. [told] hears of each trip that is done, with the
+     * number there are.
      */
     suspend fun cleanZone(
         owner: Owner,
         zone: Zone,
+        told: (looked: Int, total: Int) -> Unit = { _, _ -> },
     ): Cleaned {
         if (Zones.checkedCircle(zone) == null) return Cleaned(0, 0, Cleaned.Stopped.FAILED)
-        val listed = mutableListOf<String>()
+        val server = Cleaning(owner, zone)
+        // Each trip with whether it has been corrected.
+        val listed = linkedMapOf<String, Boolean>()
         var cursor: String? = null
         do {
-            val reply = asking(owner) { api.list(it, null, cursor) } ?: return Cleaned(0, 0, Cleaned.Stopped.SIGN_IN)
-            val body = reply.body
-            if (reply.status != 200 || body == null) return Cleaned(0, 0, stoppedBy(reply))
-            listed += uuids(body.optJSONArray("trips"))
+            val reply = server.read { api.list(it, null, cursor) }
+            val body = reply?.body
+            if (reply?.status != 200 || body == null) return Cleaned(0, 0, server.stoppedBy(reply))
+            trips(body.optJSONArray("trips")).forEach { (uuid, trip) -> listed[uuid] = corrected(trip) }
             cursor = (body.opt("next_cursor") as? String)?.takeIf { it.isNotEmpty() }
         } while (cursor != null)
 
         var looked = 0
         var cleaned = 0
-        for (uuid in listed) {
-            val read = asking(owner) { api.seqTrack(it, uuid) } ?: return Cleaned(looked, cleaned, Cleaned.Stopped.SIGN_IN)
-            // Gone since the list was read.
-            if (read.status == 404) continue
-            if (read.status != 200) return Cleaned(looked, cleaned, stoppedBy(read))
-            looked++
-            val track = trackOf(read.body) ?: return Cleaned(looked - 1, cleaned, Cleaned.Stopped.FAILED)
-            val ranges = Zones.stretchesInside(track, zone, metres) ?: return Cleaned(looked - 1, cleaned, Cleaned.Stopped.FAILED)
-            ranges.chunked(RANGES_PER_REQUEST).forEach { chunk ->
-                val text = chunk.joinToString(",") { "${it.from}-${it.to}" }
-                val reply = asking(owner) { api.deletePoints(it, uuid, text) } ?: return Cleaned(looked, cleaned, Cleaned.Stopped.SIGN_IN)
-                if (reply.status != 200) return Cleaned(looked, cleaned, stoppedBy(reply))
-            }
-            if (ranges.isNotEmpty()) cleaned++
+        told(0, listed.size)
+        for ((uuid, corrected) in listed) {
+            val done = server.clean(uuid, corrected)
+            if (done.stopped != null) return Cleaned(looked, cleaned, done.stopped, listed.size)
+            if (done.cut) cleaned++
+            told(++looked, listed.size)
         }
         return Cleaned(looked, cleaned, null)
+    }
+
+    private class CleanedTrip(
+        val cut: Boolean = false,
+        val stopped: Cleaned.Stopped? = null,
+    )
+
+    /** Whether the server says of [trip] that it was corrected: an `edit_version` is there only then. */
+    private fun corrected(trip: JSONObject?): Boolean = trip != null && !trip.isNull("edit_version")
+
+    /**
+     * One clean and its requests, which can be more than the server takes in a minute. A `429` is waited out as long as it says and
+     * the same request made again. After the first one the reads come one a second, so that a walk that is sent meanwhile has room.
+     * After [WAITS] waits in a row with no other answer the `429` is the answer.
+     */
+    private inner class Cleaning(
+        private val owner: Owner,
+        private val zone: Zone,
+    ) {
+        private var slow = false
+
+        suspend fun clean(
+            uuid: String,
+            corrected: Boolean,
+        ): CleanedTrip {
+            var read = read { if (corrected) api.storedTrack(it, uuid) else api.seqTrack(it, uuid) }
+            // The first correction can come after the list was read.
+            if (!corrected && read?.status == 200 && corrected(read.body?.optJSONObject("trip"))) read = read { api.storedTrack(it, uuid) }
+            // Gone since the list was read, and all that was in the zone with it.
+            if (read?.status == NOT_FOUND) return CleanedTrip()
+            if (read?.status != 200) return CleanedTrip(stopped = stoppedBy(read))
+            val ranges =
+                trackOf(read.body)?.let { Zones.stretchesInside(it, zone, metres) } ?: return CleanedTrip(stopped = Cleaned.Stopped.FAILED)
+            for (chunk in ranges.chunked(RANGES_PER_REQUEST)) {
+                val text = chunk.joinToString(",") { "${it.from}-${it.to}" }
+                val reply = ask { api.deletePoints(it, uuid, text) }
+                if (reply?.status == NOT_FOUND) return CleanedTrip()
+                if (reply?.status != 200) return CleanedTrip(stopped = stoppedBy(reply))
+            }
+            return CleanedTrip(cut = ranges.isNotEmpty())
+        }
+
+        suspend fun read(request: suspend (token: String) -> Reply): Reply? {
+            if (slow) delay(READ_EVERY_MS)
+            return ask(request)
+        }
+
+        private suspend fun ask(request: suspend (token: String) -> Reply): Reply? {
+            repeat(WAITS) {
+                val reply = once(request)
+                if (reply?.status != TOO_MANY) return reply
+                slow = true
+                delay((reply.retryAfterS ?: DEFAULT_RETRY_AFTER_S).coerceAtLeast(1) * 1000)
+            }
+            return once(request)
+        }
+
+        /** Null when it was not made: the account or the zone is not the one any more that the clean was asked for. */
+        private suspend fun once(request: suspend (token: String) -> Reply): Reply? = if (stands()) asking(owner, request) else null
+
+        /** Whether the zone is on the device as it was when the clean began. A name is no part of what it hides. */
+        private suspend fun stands(): Boolean = walks.zones().any { it.copy(name = null) == zone.copy(name = null) }
+
+        suspend fun stoppedBy(reply: Reply?): Cleaned.Stopped =
+            when {
+                reply?.status == TOO_MANY -> Cleaned.Stopped.RATE_LIMITED
+                reply == null && !stands() -> Cleaned.Stopped.CHANGED
+                reply == null || reply.status == 401 -> Cleaned.Stopped.SIGN_IN
+                else -> Cleaned.Stopped.FAILED
+            }
     }
 
     /**
@@ -342,13 +483,6 @@ class Library(
         return Zones.SeqTrack(seq, lat, lon)
     }
 
-    private fun stoppedBy(reply: Reply): Cleaned.Stopped =
-        when (reply.status) {
-            429 -> Cleaned.Stopped.RATE_LIMITED
-            401 -> Cleaned.Stopped.SIGN_IN
-            else -> Cleaned.Stopped.FAILED
-        }
-
     /** A request with [owner]'s token, only while [owner] is signed in: null says it was not made. */
     private suspend fun asking(
         owner: Owner,
@@ -360,6 +494,14 @@ class Library(
 
     companion object {
         private const val NOT_FOUND = 404
+        private const val TOO_MANY = 429
+
+        /** The waits in a row, with nothing but a `429` after each, that a clean goes through before it stops. */
+        private const val WAITS = 5
+        private const val READ_EVERY_MS = 1_000L
+
+        /** For a `429` that does not say how long. */
+        private const val DEFAULT_RETRY_AFTER_S = 60L
 
         /** A guest keeps this many finished trips on the device (decision 9). */
         const val GUEST_LIMIT = 3
@@ -368,8 +510,13 @@ class Library(
         const val RANGES_PER_REQUEST = 100
 
         /** The owner's meta keys. */
-        const val ADOPT_ASKED = "adopt-asked"
+        const val ADOPT_DECLINED = "adopt-declined"
         const val FAVOURITES_ASKED = "favourites-asked"
-        const val LAST_SYNC = "lastSync"
+
+        /**
+         * The `server_time` of the last list that was read whole. Earlier versions kept it as `lastSync` and passed over corrections and
+         * names: without that mark the whole list is read once more, and what was changed meanwhile is caught up with.
+         */
+        const val LAST_LIST = "lastList"
     }
 }

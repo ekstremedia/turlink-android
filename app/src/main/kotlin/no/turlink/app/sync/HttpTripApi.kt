@@ -160,6 +160,16 @@ class HttpTripApi(
         uuid: String,
     ): Reply = call("GET", trip(uuid), token, query = mapOf("fields" to "seq"))
 
+    override suspend fun originalTrack(
+        token: String,
+        uuid: String,
+    ): Reply = call("GET", "${trip(uuid)}/corrections", token, query = mapOf("original" to "1"))
+
+    override suspend fun storedTrack(
+        token: String,
+        uuid: String,
+    ): Reply = call("GET", "${trip(uuid)}/corrections", token, query = mapOf("cleanup" to "1"))
+
     override suspend fun summary(
         token: String,
         uuid: String,

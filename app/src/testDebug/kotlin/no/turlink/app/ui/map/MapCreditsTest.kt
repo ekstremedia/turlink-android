@@ -24,6 +24,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -32,9 +33,23 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
+import no.turlink.app.follow.FollowState
 import no.turlink.app.recording.DeviceSettings
 import no.turlink.app.recording.LatLon
 import no.turlink.app.recording.MapLayer
+import no.turlink.app.routes.CC0
+import no.turlink.app.routes.MarkedRoute
+import no.turlink.app.routes.OpenRoute
+import no.turlink.app.routes.RouteFinderState
+import no.turlink.app.routes.RoutePick
+import no.turlink.app.routes.RoutesJson
+import no.turlink.app.routes.previewBody
+import no.turlink.app.routes.routeBody
+import no.turlink.app.routes.searchBody
+import no.turlink.app.routes.walkerBody
+import no.turlink.app.routes.walkerLineBody
+import no.turlink.app.routes.walkerNotice
+import no.turlink.app.routes.walkerPreviewBody
 import no.turlink.app.ui.theme.Motion
 import no.turlink.app.ui.theme.TurLinkForestTheme
 import org.junit.Assert.assertEquals
@@ -275,5 +290,96 @@ class MapCreditsTest {
         node("map-credits-day").assertTextEquals("Turrutebasen, 2026-12-15")
         routes = CatalogueShown(null)
         node("map-credits-day").assertDoesNotExist()
+    }
+
+    private val kartverket = "©\u00A0Kartverket (Turrutebasen, CC BY 4.0, bearbeidet av TurLink)"
+
+    private fun box(shown: CatalogueShown?) {
+        routes = shown
+        asked = true
+        compose.waitForIdle()
+    }
+
+    /** Whether the box says [text]: the map's own sources name Kartverket for the terrain, so its credit for routes is looked for whole. */
+    private fun says(text: String) =
+        compose.onAllNodesWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    /** What the phone keeps of a walker's route that is followed, read back as after the app was killed. */
+    private fun followed(notice: org.json.JSONObject = walkerNotice()): MarkedRoute {
+        val open = OpenRoute(RoutePick.Unlisted("w", itself = true), preview = RoutesJson.preview(walkerPreviewBody("w", notice = notice)))
+        return MarkedRoute.ofJson(open.marked(RoutesJson.line(walkerLineBody("w"), "w", "41")!!).toJson())
+    }
+
+    private fun following(marked: MarkedRoute) = FollowState(marked.key, "Turen", emptyList(), null, marked = marked)
+
+    @Test
+    fun `a walker's route that is followed is credited to the walker, under their licence`() {
+        credits()
+        box(catalogueShown(RouteFinderState(), following(followed()), finding = false))
+        node("map-credits-walker").assertTextEquals("Kari Eksempel, turgåer (CC BY 4.0)")
+        assertFalse(says("Turrutebasen"))
+
+        box(catalogueShown(RouteFinderState(), following(followed(walkerNotice(author = null, licence = CC0))), finding = false))
+        node("map-credits-walker").assertTextEquals("Anonym, turgåer (CC0)")
+        assertFalse(says("Turrutebasen"))
+    }
+
+    @Test
+    fun `one that was followed before the app kept whose it is opens, and is not said to be Kartverket's`() {
+        val old = MarkedRoute.ofJson("""{"id":"w","finish":"one_way","closed":false,"ways":false}""")
+        credits()
+        box(catalogueShown(RouteFinderState(), following(old), finding = false))
+        node("map-credits-walker").assertTextEquals("Fra turgåere")
+        assertFalse(says("Turrutebasen"))
+
+        // Of the catalogue: a marked route has no way it ends, and an outing had the day of its data.
+        for (kept in listOf("""{"id":"a","closed":true}""", """{"id":"a","finish":"loop","closed":false,"day":"2026-12-15"}""")) {
+            box(catalogueShown(RouteFinderState(), following(MarkedRoute.ofJson(kept)), finding = false))
+            node("map-credits-routes").assertTextEquals(kartverket)
+            node("map-credits-walker").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun `while the finder is open whoever has made what is drawn is named, and nobody else`() {
+        fun list(vararg rows: org.json.JSONObject) =
+            RoutesJson.page(searchBody(rows.toList()))!!.let { RouteFinderState(rows = it.rows, notice = it.notice) }
+
+        fun RouteFinderState.looking(
+            body: org.json.JSONObject,
+            favourite: Boolean = false,
+        ) = copy(open = OpenRoute(RoutePick.Unlisted("w", itself = true, favourite = favourite), preview = RoutesJson.preview(body)))
+        credits()
+        box(catalogueShown(list(routeBody("a")), null, finding = true))
+        node("map-credits-routes").assertTextEquals(kartverket)
+        node("map-credits-walker").assertDoesNotExist()
+
+        // The catalogue's paths are on the map with a walker's line.
+        box(catalogueShown(list(walkerBody("w"), routeBody("a")), null, finding = true))
+        node("map-credits-routes").assertTextEquals(kartverket)
+        node("map-credits-walker").assertTextEquals("Fra turgåere")
+
+        // A favourite and a route from a mail stand alone there.
+        for (alone in listOf(
+            list(routeBody("a")).looking(walkerPreviewBody("w"), favourite = true),
+            RouteFinderState().looking(walkerPreviewBody("w")),
+        )) {
+            box(catalogueShown(alone, null, finding = true))
+            node("map-credits-walker").assertTextEquals("Kari Eksempel, turgåer (CC BY 4.0)")
+            assertFalse(says("Turrutebasen"))
+        }
+        // So does one of the list once its panel is closed: the paths around it are off the map.
+        box(catalogueShown(list(routeBody("a")).looking(walkerPreviewBody("w")), null, finding = true, selectedOnly = true))
+        node("map-credits-walker").assertTextEquals("Kari Eksempel, turgåer (CC BY 4.0)")
+        assertFalse(says("Turrutebasen"))
+
+        box(catalogueShown(RouteFinderState().looking(previewBody(routeBody("w"))), null, finding = true))
+        node("map-credits-routes").assertTextEquals(kartverket)
+        node("map-credits-day").assertTextEquals("Turrutebasen, 2026-12-15")
+
+        // Following a walker's route while the catalogue's paths are drawn: both.
+        box(catalogueShown(list(routeBody("a")), following(followed()), finding = true))
+        node("map-credits-routes").assertTextEquals(kartverket)
+        node("map-credits-walker").assertTextEquals("Kari Eksempel, turgåer (CC BY 4.0)")
     }
 }

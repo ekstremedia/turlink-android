@@ -1,9 +1,21 @@
 package no.turlink.app.sync
 
 import no.turlink.app.recording.Fix
+import no.turlink.app.recording.Owner
+import no.turlink.app.serverAnswer
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.CopyOnWriteArrayList
+
+/** The login of a test that changes on the way: the one [now], and with none the account whose login [ended] by itself. */
+fun loginOf(
+    now: () -> Login?,
+    ended: () -> Owner?,
+) = object : LoginSource {
+    override suspend fun current() = now()
+
+    override suspend fun ended() = ended()
+}
 
 /**
  * A stand-in for the trip routes of `docs/app-api.md` that behaves as the server does where it matters to the upload: a trip has a
@@ -92,6 +104,13 @@ class FakeServer :
 
     /** The time the caller sent when asking to fence a batch. */
     var fenceTime: Long? = null
+
+    /**
+     * The most points of a batch that the connection carries before the request is cut off. A larger one gets no answer: with
+     * [storesUnanswered] it had arrived all the same, and otherwise it had not.
+     */
+    var carries = Int.MAX_VALUE
+    var storesUnanswered = false
 
     /** The server's name for a trip once it ends (the web names it from where it was). */
     var serverName = "Tur ved Nordmarka"
@@ -186,10 +205,12 @@ class FakeServer :
         uploadEpoch: Long,
     ): Reply {
         intercept("points", token, uuid, points.joinToString(",") { it.seq.toString() }, live)?.let { return it }
+        val cutOff = points.size > carries
+        if (cutOff && !storesUnanswered) return Reply(0)
         if (uuid in deleted) return Reply(404, json("message" to "api.error.not_found"))
         val trip = trips[uuid] ?: return Reply(404, json("message" to "api.error.not_found"))
         if (uploadEpoch != trip.uploadEpoch) {
-            return Reply(409, json("next_seq" to trip.nextSeq, "upload_epoch" to trip.uploadEpoch))
+            return Reply(409, serverAnswer("upload-conflict").put("next_seq", trip.nextSeq).put("upload_epoch", trip.uploadEpoch))
         }
         if (points.isNotEmpty() && points.first().seq > trip.nextSeq) {
             return Reply(409, json("message" to "api.error.trip_seq_gap", "next_seq" to trip.nextSeq))
@@ -209,7 +230,7 @@ class FakeServer :
         }
         val body = json("next_seq" to trip.nextSeq)
         if (live != null) body.put("revision", revision(trip))
-        return answer("points", Reply(200, body))
+        return if (cutOff) Reply(0) else answer("points", Reply(200, body))
     }
 
     // ------------------------------------------------------------------------------------------------------------------
@@ -467,18 +488,23 @@ class FakeServer :
         uuid: String,
     ): Reply {
         intercept("summary", token, uuid)?.let { return it }
-        if (uuid !in missed) return Reply(404, json("message" to "api.error.not_found"))
+        // A trip that was made while the list was read is not in the list, and the server has it all the same.
+        if (uuid !in missed && uuid !in trips) return Reply(404, json("message" to "api.error.not_found"))
         return Reply(200, json("trip" to (summaries[uuid] ?: json("uuid" to uuid))))
     }
 
     /** `GET trips/{uuid}?fields=seq,speed`, whole: set by a test. */
     val trimTracks = mutableMapOf<String, JSONObject>()
 
+    /** What that answer waits for: nothing, until a test keeps the trimmer opening. */
+    var beforeTrimTrack: suspend () -> Unit = {}
+
     override suspend fun trimTrack(
         token: String,
         uuid: String,
     ): Reply {
         intercept("trimTrack", token, uuid)?.let { return it }
+        beforeTrimTrack()
         return trimTracks[uuid]?.let { Reply(200, it) } ?: Reply(404, json("message" to "api.error.not_found"))
     }
 
@@ -495,16 +521,44 @@ class FakeServer :
         return answer("trim", Reply(200, json("trip" to onTrim(fromSeq, toSeq))))
     }
 
+    /** Whole answers to [seqTrack] and to [originalTrack]: set by a test. */
+    val lines = mutableMapOf<String, JSONObject>()
+    val originalLines = mutableMapOf<String, JSONObject>()
+
+    override suspend fun originalTrack(
+        token: String,
+        uuid: String,
+    ): Reply {
+        intercept("originalTrack", token, uuid)?.let { return it }
+        return originalLines[uuid]?.let { Reply(200, it) } ?: Reply(404, json("message" to "api.error.not_found"))
+    }
+
     override suspend fun seqTrack(
         token: String,
         uuid: String,
     ): Reply {
         intercept("seqTrack", token, uuid)?.let { return it }
+        lines[uuid]?.let { return Reply(200, it) }
         rawTracks[uuid]?.let { return Reply(200, json("track" to it)) }
         val track = tracks[uuid] ?: return Reply(404, json("message" to "api.error.not_found"))
-        return Reply(
-            200,
-            json("track" to json("seq" to JSONArray(track.first), "lat" to JSONArray(track.second), "lon" to JSONArray(track.third))),
-        )
+        return Reply(200, json("trip" to (editedSince[uuid] ?: json("uuid" to uuid)), "track" to seqs(track)))
+    }
+
+    private fun seqs(track: Triple<List<Int>, List<Double>, List<Double>>) =
+        json("seq" to JSONArray(track.first), "lat" to JSONArray(track.second), "lon" to JSONArray(track.third))
+
+    /** What the track's own answer says of a trip, when it was corrected after the list was read. */
+    val editedSince = mutableMapOf<String, JSONObject>()
+
+    /** Every position the server still stores of a corrected trip: what was taken out and the old places of moved points too. */
+    val storedTracks = mutableMapOf<String, Triple<List<Int>, List<Double>, List<Double>>>()
+
+    override suspend fun storedTrack(
+        token: String,
+        uuid: String,
+    ): Reply {
+        intercept("storedTrack", token, uuid)?.let { return it }
+        val track = storedTracks[uuid] ?: return Reply(404, json("message" to "api.error.not_found"))
+        return Reply(200, json("track" to seqs(track)))
     }
 }

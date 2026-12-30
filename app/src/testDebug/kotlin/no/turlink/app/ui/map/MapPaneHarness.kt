@@ -385,6 +385,9 @@ abstract class MapPaneHarness {
 
     protected fun screen() = compose.setContent { Panes() }
 
+    /** The upload gets no answer until [FakeServer.clearFailures]: the map sends what waits by itself, and here it stays waiting. */
+    internal fun nothingGoesUp() = listOf("put", "points", "end").forEach { server.fail(it, Reply(0), times = 1_000) }
+
     protected fun drawn(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true)
 
     protected fun bounds(tag: String): DpRect = drawn(tag).getUnclippedBoundsInRoot()

@@ -38,6 +38,10 @@ class RoutesOnMap(
     lost: suspend (RoutePick) -> String? = { null },
     private val camera: () -> CameraInfo?,
     private val move: (MapCommand) -> Unit,
+    /** The map goes to a route. True where it was still to go to the first position, which the route holds back. */
+    private val holds: () -> Boolean = { false },
+    /** Back has taken the map to where it still was to go to the first position, which may have it now. */
+    private val letsGo: () -> Unit = {},
     clock: () -> Long,
 ) {
     /** The ground the map shows over the panel, as it last came to rest. In memory only, like the camera. */
@@ -48,6 +52,9 @@ class RoutesOnMap(
 
     /** The ground seen there. With Back the map is on its way to it, and what it shows meanwhile is not to be searched. */
     private var groundBefore: Box? = null
+
+    /** [before] is where the map opened, and nobody's choice. */
+    private var unchosen = false
 
     val finder =
         RouteFinder(
@@ -109,6 +116,12 @@ class RoutesOnMap(
         finder.select(RoutePick.Unlisted(id, itself = true))
     }
 
+    /** The route of a link that names no view: the map goes to it, as to one of the list. */
+    fun previewFramed(id: String) {
+        linked = null
+        finder.select(RoutePick.Unlisted(id, itself = true))
+    }
+
     /** A view link without a route: the preview that is open goes, and the map stays where the link takes it. */
     fun closePreview() {
         movedElsewhere()
@@ -136,9 +149,11 @@ class RoutesOnMap(
     private var stays = false
 
     private fun frame(bounds: Box) {
+        val held = holds()
         if (before == null && !stays) {
             before = camera()
             groundBefore = ground
+            unchosen = held
         }
         val corners = listOf(LatLon(bounds.south, bounds.west), LatLon(bounds.north, bounds.east))
         move(MapCommand.Fit(FitTarget(corners, Fit.MAX_ZOOM), own = false))
@@ -152,6 +167,7 @@ class RoutesOnMap(
         if (to == null || finder.closed) return
         ground = groundBefore
         move(MapCommand.Show(to))
+        if (unchosen) letsGo()
     }
 
     /** Routes were pressed on the map, the nearest first. */
@@ -160,14 +176,14 @@ class RoutesOnMap(
         finder.press(hits.map { RoutePick.Unlisted(it.id, words.titleOnMap(it.name, it.number, it.activity, it.boat)) })
     }
 
-    /** "Zoom in to see the routes": to where they show and the server has tiles. */
+    /** "Zoom in to see the routes": to where they show and the server has tiles. A walker's line needs none. */
     fun zoomIn() {
         finder.stopWidening()
         val lat = camera()?.centre?.lat ?: return
         val least =
             state.value.tiles
                 ?.minZoom
-                ?.toDouble() ?: return
+                ?.toDouble() ?: 0.0
         move(MapCommand.ZoomTo(max(RouteAreas.farZoom(lat) + JUST_NEARER, least)))
     }
 

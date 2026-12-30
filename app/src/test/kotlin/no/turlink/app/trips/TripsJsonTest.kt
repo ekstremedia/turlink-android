@@ -1,5 +1,6 @@
 package no.turlink.app.trips
 
+import no.turlink.app.serverAnswer
 import no.turlink.app.sync.Reply
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -128,7 +129,7 @@ class TripsJsonTest {
         assertEquals(200, trip?.cutStartM)
         assertEquals(200, trip?.cutEndM)
         assertFalse(trip?.cutEmpty == true)
-        assertEquals(true, TripsJson.trip(sharedTripBody("s1", empty = true))?.cutEmpty)
+        assertEquals(true, TripsJson.trip(serverAnswer("shared-link-empty"))?.cutEmpty)
     }
 
     @Test
@@ -172,6 +173,25 @@ class TripsJsonTest {
         assertNull(list[1].name)
         assertEquals(3600, list[0].utcOffsetS)
         assertEquals(8123.4, list[0].distanceM ?: 0.0, 1e-6)
+    }
+
+    @Test
+    fun `a shared trip with nothing left between its hidden ends is listed without a start or a length`() {
+        val empty = TripsJson.sharedListed(serverAnswer("shared-list-empty")).single()
+        assertEquals("MARI Eksempel", empty.owner)
+        assertTrue(empty.isNew)
+        assertEquals(null, empty.startedAtMs)
+        assertNull("not 0 km", empty.distanceM)
+    }
+
+    @Test
+    fun `a new trip is told of also where its row cannot be read`() {
+        val unreadable = JSONObject("""{"uuid":"s4","owner":{"name":"Per"},"new":true}""")
+        assertTrue(TripsJson.anyNew(sharedBody(sharedItem("s1", isNew = false), unreadable)))
+        assertFalse(TripsJson.anyNew(sharedBody(sharedItem("s1", isNew = false))))
+        assertFalse("only a true boolean", TripsJson.anyNew(sharedBody(JSONObject("""{"uuid":"s4","new":"yes"}"""))))
+        assertFalse(TripsJson.anyNew(JSONObject("""{"trips":"none"}""")))
+        assertFalse(TripsJson.anyNew(null))
     }
 
     @Test

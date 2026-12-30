@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import no.turlink.app.R
 import no.turlink.app.social.Blocked
@@ -92,6 +93,8 @@ private data class Pending(
 @Composable
 fun FriendsScreen(
     model: FriendsModel,
+    /** Where a press runs: it outlives the screen, so that a turned phone does not lose the answer. */
+    presses: CoroutineScope,
     onBack: () -> Unit,
     onSignedOut: () -> Unit,
     /** Friends' live walks, the screen's first section (D70). */
@@ -120,10 +123,29 @@ fun FriendsScreen(
     // form's own refusal is said at the field, so the field gets the focus back (the rest is said on the status line, which takes it).
     fun settle(outcome: Outcome) {
         if (outcome == Outcome.SIGNED_OUT) onSignedOut()
-        // A press that reached the server may have retired an entry, or made one (a lost reply to a crossed request too).
-        if (outcome == Outcome.DONE || outcome == Outcome.FAILED) recent?.reload()
         if (FriendsFocusRules.after(outcome) == FriendsFocus.ADD_FIELD) fieldFocus.requestFocusIfAttached()
     }
+
+    /** Sends a press. [then] is for the screen that was pressed: one that was turned or left meanwhile has nothing to settle. */
+    fun press(
+        request: suspend () -> Outcome,
+        then: (Outcome) -> Unit = ::settle,
+    ) {
+        val answer =
+            presses.async {
+                request().also {
+                    // It may have retired an entry, or made one (a lost reply to a crossed request too).
+                    if (it == Outcome.DONE || it == Outcome.FAILED) recent?.reload()
+                }
+            }
+        scope.launch { then(answer.await()) }
+    }
+
+    fun add() =
+        press({ model.ask(username) }) {
+            if (it == Outcome.DONE) username = ""
+            settle(it)
+        }
     // The model is kept across a rotation, so what was read is not asked for again; a screen opened anew has a fresh model.
     LaunchedEffect(model) { if (model.state.value.status != FriendsStatus.READY) model.load() }
     BackHandler(onBack = onBack)
@@ -178,7 +200,7 @@ fun FriendsScreen(
                         modifier = Modifier.focusRequester(fieldFocus),
                         kind = FieldKind.Username,
                         last = true,
-                        onDone = { scope.launch { settle(model.ask(username).also { if (it == Outcome.DONE) username = "" }) } },
+                        onDone = ::add,
                     )
                     Unfolding(state.error) { key ->
                         Text(
@@ -192,7 +214,7 @@ fun FriendsScreen(
                 Column {
                     FramedButton(
                         // Never disabled while a request is out (a disabled button drops the focus): the model ignores a second press.
-                        onClick = { scope.launch { settle(model.ask(username).also { if (it == Outcome.DONE) username = "" }) } },
+                        onClick = ::add,
                         modifier = Modifier.accountButton().testTag("friends-add"),
                     ) { Text(stringResource(R.string.friends_add)) }
 
@@ -231,7 +253,7 @@ fun FriendsScreen(
                                     val outgoing = pendingOnes.filter { it.direction == Direction.OUTGOING }
                                     val friends = state.friendships.filter { it.state == FriendshipState.ACCEPTED }
                                     val row: @Composable (Friendship) -> Unit = {
-                                        PersonRow(it, scope, model, ::settle) { p -> pending = p }
+                                        PersonRow(it, model, { request -> press(request) }) { p -> pending = p }
                                     }
                                     Section(R.string.friends_requests_in, "friends-requests-in", incoming, row)
                                     Section(R.string.friends_requests_out, "friends-requests-out", outgoing, row)
@@ -243,7 +265,7 @@ fun FriendsScreen(
                                         )
                                     }
                                     Unfolding(state.blocks.takeIf { it.isNotEmpty() }) { blocks ->
-                                        BlockedSection(blocks) { block -> scope.launch { settle(model.unblock(block)) } }
+                                        BlockedSection(blocks) { block -> press({ model.unblock(block) }) }
                                     }
                                     // As the web: once the lists are read.
                                     if (recent != null && activity != null) {
@@ -272,10 +294,9 @@ fun FriendsScreen(
                 ask,
                 working = state.working,
                 onYes = {
-                    scope.launch {
-                        val outcome = if (ask.action == FriendAction.BLOCK) model.block(ask.friendship) else model.end(ask.friendship)
+                    press({ if (ask.action == FriendAction.BLOCK) model.block(ask.friendship) else model.end(ask.friendship) }) {
                         pending = null
-                        settle(outcome)
+                        settle(it)
                     }
                 },
                 onNo = { pending = null },
@@ -293,6 +314,7 @@ private fun NoticeLine(
         when (notice) {
             is FriendsNotice.Done -> stringResource(SocialText.done(notice.kind), notice.name)
             FriendsNotice.Failed -> stringResource(R.string.friends_failed)
+            FriendsNotice.Uncertain -> stringResource(R.string.friends_uncertain)
             is FriendsNotice.Refused -> stringResource(SocialText.refusal(notice.key))
         }
     Text(
@@ -332,9 +354,8 @@ private fun UnderlinedRow(row: @Composable () -> Unit) =
 @Composable
 private fun PersonRow(
     friendship: Friendship,
-    scope: CoroutineScope,
     model: FriendsModel,
-    settle: (Outcome) -> Unit,
+    press: (suspend () -> Outcome) -> Unit,
     ask: (Pending) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.padding(vertical = 6.dp)) {
@@ -347,8 +368,8 @@ private fun PersonRow(
                 TextButton(
                     onClick = {
                         when (action) {
-                            FriendAction.ACCEPT -> scope.launch { settle(model.accept(friendship)) }
-                            FriendAction.DECLINE, FriendAction.CANCEL -> scope.launch { settle(model.end(friendship)) }
+                            FriendAction.ACCEPT -> press { model.accept(friendship) }
+                            FriendAction.DECLINE, FriendAction.CANCEL -> press { model.end(friendship) }
                             FriendAction.REMOVE, FriendAction.BLOCK -> ask(Pending(action, friendship))
                         }
                     },

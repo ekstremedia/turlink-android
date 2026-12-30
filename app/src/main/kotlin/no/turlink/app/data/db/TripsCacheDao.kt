@@ -26,10 +26,12 @@ interface TripsCacheDao {
         keep: Int,
     )
 
-    @Query("DELETE FROM ghosts WHERE owner = :owner AND uuid = :uuid")
+    /** One that was kept again after [until] stays, here as in the deletes below that say so. */
+    @Query("DELETE FROM ghosts WHERE owner = :owner AND uuid = :uuid AND savedAtMs <= :until")
     suspend fun deleteGhost(
         owner: String,
         uuid: String,
+        until: Long = Long.MAX_VALUE,
     )
 
     @Query("SELECT * FROM routes WHERE owner = :owner AND uuid = :uuid")
@@ -88,10 +90,11 @@ interface TripsCacheDao {
         name: String,
     )
 
-    @Query("DELETE FROM routes WHERE owner = :owner AND uuid = :uuid")
+    @Query("DELETE FROM routes WHERE owner = :owner AND uuid = :uuid AND savedAtMs <= :until")
     suspend fun deleteRoute(
         owner: String,
         uuid: String,
+        until: Long,
     )
 
     @Query("SELECT * FROM heat_cache WHERE owner = :owner AND z = :z AND friends = :friends ORDER BY savedAtMs DESC")
@@ -115,12 +118,18 @@ interface TripsCacheDao {
     )
 
     /** The routes kept as a friend's (`access` `friend`), the one being followed too. */
-    @Query("DELETE FROM routes WHERE owner = :owner AND access = 'friend'")
-    suspend fun deleteFriendRoutesOf(owner: String)
+    @Query("DELETE FROM routes WHERE owner = :owner AND access = 'friend' AND savedAtMs <= :until")
+    suspend fun deleteFriendRoutesOf(
+        owner: String,
+        until: Long,
+    )
 
     /** The heat views that counted the friends' trips. */
-    @Query("DELETE FROM heat_cache WHERE owner = :owner AND friends = 1")
-    suspend fun deleteFriendHeatOf(owner: String)
+    @Query("DELETE FROM heat_cache WHERE owner = :owner AND friends = 1 AND savedAtMs <= :until")
+    suspend fun deleteFriendHeatOf(
+        owner: String,
+        until: Long,
+    )
 
     @Query("DELETE FROM ghosts WHERE owner = :owner")
     suspend fun deleteGhostsOf(owner: String)

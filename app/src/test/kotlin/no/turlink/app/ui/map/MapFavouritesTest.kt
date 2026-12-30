@@ -181,7 +181,7 @@ class MapFavouritesTest {
     fun `while a walk is recorded the sign-in asks about the trips and not about the favourites`() {
         runBlocking {
             stores.walks.putWalk(Walk("done", Owners.GUEST, startedAtMs = 5_000, running = false, endedAtMs = 6_000))
-            // The account's own: a guest's unfinished walk is invisible to it and holds nothing back (R23, D75).
+            // The account's own, as a guest's would do too: it is taken up again under the account (R10a).
             stores.walks.putWalk(Walk("running", mari, startedAtMs = 7_000, running = true))
         }
         guestHas("a")

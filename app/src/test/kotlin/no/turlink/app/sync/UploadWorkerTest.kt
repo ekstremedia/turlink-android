@@ -7,6 +7,7 @@ import androidx.work.ListenableWorker
 import androidx.work.NetworkType
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import androidx.work.impl.WorkManagerImpl
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +26,7 @@ import no.turlink.app.recording.Walk
 import no.turlink.app.recording.fixAt
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -110,6 +112,38 @@ class UploadWorkerTest {
         assertEquals(0, server.calls.size)
     }
 
+    @Test
+    fun `a trip deleted as the process ended is deleted here and on the server by the next round, with uploads off too`() {
+        seed("w1")
+        work()
+        server.calls.clear()
+        val graph = RecordingGraph.current()!!
+        graph.settings.update { it.copy(upload = UploadMode.NEVER) }
+        assertTrue(runBlocking { graph.library.markDiscarded("w1") })
+        assertTrue("a round is asked for", runBlocking { graph.needsRounds() && graph.hasDiscards() })
+
+        assertEquals(ListenableWorker.Result.success(), work())
+
+        assertEquals(null, runBlocking { stores.walks.walk("w1") })
+        assertEquals(listOf("deleteTrip"), server.calls.map { it.op })
+    }
+
+    @Test
+    fun `a round is made and is asked for though the storage is full or cannot be read`() {
+        seed("w1")
+        val graph = RecordingGraph.current()!!
+        runBlocking { graph.library.markDiscarded("w1") }
+        // A round that throws is a failure to the system, which then never makes it again.
+        stores.failing = true
+        assertNotEquals(ListenableWorker.Result.failure(), work())
+        stores.closed = true
+        assertNotEquals(ListenableWorker.Result.failure(), work())
+
+        // Whoever changes a setting or ends a walk asks this: what may wait is asked for.
+        runBlocking { graph.scheduleUpload(context) }
+        assertEquals(WorkInfo.State.ENQUEUED, infos("turlink-upload-any").single().state)
+    }
+
     // The scheduler -----------------------------------------------------------------------------------------------------
 
     private fun infos(name: String): List<WorkInfo> = WorkManager.getInstance(context).getWorkInfosForUniqueWork(name).get()
@@ -120,6 +154,28 @@ class UploadWorkerTest {
         assertEquals(NetworkType.CONNECTED, infos("turlink-upload-any").single().constraints.requiredNetworkType)
         UploadScheduler.kick(context, UploadNetwork.WIFI)
         assertEquals(NetworkType.UNMETERED, infos("turlink-upload-wifi").single().constraints.requiredNetworkType)
+    }
+
+    /** The seconds the system waits after the [attempts]th `retry` in a row. */
+    private fun waits(
+        name: String,
+        vararg attempts: Int,
+    ): List<Long> {
+        val specs = (WorkManager.getInstance(context) as WorkManagerImpl).workDatabase.workSpecDao()
+        val spec = specs.getWorkSpec(infos(name).single().id.toString())!!
+        return attempts.map { spec.copy(runAttemptCount = it, lastEnqueueTime = 0).calculateNextRunTime() / 1000 }
+    }
+
+    /** With a wait that doubles, the ninth was over an hour and the longest five (R11). */
+    @Test
+    fun `a round that keeps failing is tried again within minutes, however long it has been failing`() {
+        UploadScheduler.kick(context, UploadNetwork.ANY)
+        UploadScheduler.kickStop(context)
+        UploadScheduler.keepDraining(context, UploadNetwork.ANY)
+        for (name in listOf("turlink-upload-any", "turlink-upload-stop", "turlink-upload-periodic")) {
+            // Nine failures are 11 minutes of them, and thirty are nearly two hours.
+            assertEquals(name, listOf(15L, 135L, 450L), waits(name, 1, 9, 30))
+        }
     }
 
     @Test

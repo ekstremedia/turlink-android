@@ -445,15 +445,26 @@ class HeldDispatcher : CoroutineDispatcher() {
 class InMemorySessionStore(
     var stored: Session? = null,
 ) : SessionStore {
+    var ended: Long? = null
+
     override fun read(): Session? = stored
 
     override fun write(session: Session) {
         stored = session
+        ended = null
     }
 
     override fun clear() {
         stored = null
+        ended = null
     }
+
+    override fun end(userId: Long) {
+        stored = null
+        ended = userId
+    }
+
+    override fun ended(): Long? = ended
 }
 
 /** A [LocalData] that only counts what it was asked to erase. */
@@ -472,9 +483,13 @@ class FakeLocalData : LocalData {
         statisticsCleared += userId
     }
 
-    override fun eraseAccountData(userId: Long) {
+    /** What the erase of an account's data does: true when it is gone, false on a full storage. */
+    var accountErase: () -> Boolean = { true }
+
+    override fun eraseAccountData(userId: Long): Boolean {
         accountDataErased++
         accountsErased += userId
+        return accountErase()
     }
 
     /** When set, "Remove everything" does not finish (the database could not be read): it throws, nothing is counted as erased. */
