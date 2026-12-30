@@ -114,6 +114,7 @@ import no.turlink.app.map.Heading
 import no.turlink.app.map.LocateMode
 import no.turlink.app.map.MapDetails
 import no.turlink.app.map.OwnPosition
+import no.turlink.app.map.PatientCalls
 import no.turlink.app.map.Questions
 import no.turlink.app.map.StyleLoader
 import no.turlink.app.map.ZoneDrawing
@@ -356,19 +357,18 @@ fun MapScreen(
             reload,
             cache = { offlineTileCache(context) },
             load = { StyleLoader.load(BuildConfig.API_BASE_URL, it) },
-            onFailed = { model.setTilesFailed(true) },
+            onFailed = model::setTilesFailed,
         )
     val contours =
         rememberContours(wanted = settings.contours && style?.fallback == false) {
             StyleLoader.load(BuildConfig.API_BASE_URL, MapLayer.OUTDOOR)
         }
-    // A map that did not load is tried again when it comes back in front.
-    LaunchedEffect(inFront) {
-        if (inFront && model.ui.value.tilesFailed && style?.fallback == true) {
-            model.setTilesFailed(false)
-            reload++
+    val calls =
+        remember {
+            // As it is chosen when a piece is to be asked for again, also before the screen has heard of a change.
+            val chosen = model.settings
+            PatientCalls.shared.apply { imagery = { chosen.value.layer == MapLayer.SATELLITE } }
         }
-    }
 
     // ---- Permissions, and what each answer goes on to
     val permissions = rememberPermissionFlow(model, settings.sensors, ui.walkAsk)
@@ -581,6 +581,7 @@ fun MapScreen(
             Box(Modifier.fillMaxSize().closingTaps(taps, model)) {
                 MapCanvas(
                     styleJson = style?.json,
+                    calls = calls,
                     satellite = photo,
                     details = settings.details,
                     contours = contours,
@@ -591,7 +592,6 @@ fun MapScreen(
                     commands = model.commands,
                     onCamera = model::cameraMoved,
                     onGesture = model::gesture,
-                    onTilesFailed = model::setTilesFailed,
                     onSettled = model::viewSettled,
                     onTrip = model::openReview,
                     paths = paths,

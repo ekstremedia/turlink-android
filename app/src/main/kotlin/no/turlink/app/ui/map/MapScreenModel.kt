@@ -57,6 +57,7 @@ import no.turlink.app.map.Locate
 import no.turlink.app.map.LocateMode
 import no.turlink.app.map.MapChoices
 import no.turlink.app.map.MapDetails
+import no.turlink.app.map.MapRetry
 import no.turlink.app.map.RestoreGate
 import no.turlink.app.map.details
 import no.turlink.app.network.ApiEndpoint
@@ -1381,6 +1382,7 @@ class MapScreenModel(
                             activity.setOnline(online)
                             if (online) {
                                 sendAfresh()
+                                MapRetry.shared.networkBack()
                                 routes.finder.online()
                                 if (mutableUi.value.finder) launch { favourites.loadIfNeeded() }
                                 // The account's choices were not to be had without a network, and what was chosen then is not sent.

@@ -15,6 +15,9 @@ object StyleAddress {
     // Compare the template supplied by the site. Never add an imagery source to a style ourselves.
     private const val IMAGERY = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
 
+    /** Whether [url] is that of a photograph for the satellite map. */
+    fun isImagery(url: String): Boolean = url.startsWith(IMAGERY.substringBefore('{'))
+
     /** Resolve relative addresses under [siteRoot]. Reject the entire style on an unsupported resource so [StyleLoader] can fall back. */
     fun absolute(
         styleJson: String,

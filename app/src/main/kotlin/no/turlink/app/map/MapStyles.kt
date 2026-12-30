@@ -33,6 +33,9 @@ object MapStyles {
         """{"version":8,"name":"TurLink offline","glyphs":"${siteRoot.trimEnd('/')}$LETTERS","sources":{},"layers":[""" +
             """{"id":"background","type":"background","paint":{"background-color":"#e6ebe4"}}]}"""
 
+    /** Whether [url] is that of a file of letters, without which the names on the map are not written. */
+    fun isLetters(url: String): Boolean = LETTERS.substringBefore('{') in url
+
     fun choose(
         loaded: String?,
         siteRoot: String = ApiEndpoint.siteRoot(BuildConfig.API_BASE_URL),
