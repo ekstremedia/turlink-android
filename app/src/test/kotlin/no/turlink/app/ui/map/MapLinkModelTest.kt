@@ -1489,7 +1489,7 @@ class MapLinkModelTest {
 
         settings.update { it.copy(layer = MapLayer.SATELLITE, paths = true, contours = true, peaks = false) }
         idle()
-        assertTrue(model.viewLink(null)!!.endsWith("/map#12/61.62/8.28/30&satellite&paths&-peaks"))
+        assertTrue(model.viewLink(null)!!.endsWith("/kart#12/61.62/8.28/30&satellite&paths&-peaks"))
     }
 
     @Test
