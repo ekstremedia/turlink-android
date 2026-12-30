@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -18,7 +19,11 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.runBlocking
 import no.turlink.app.R
+import no.turlink.app.serverAnswer
+import no.turlink.app.sync.Reply
+import no.turlink.app.trips.FakeBrowseApi
 import no.turlink.app.trips.OfflineBrowseApi
 import no.turlink.app.trips.SharedLoad
 import no.turlink.app.trips.SharedTripLoader
@@ -118,5 +123,19 @@ class SharedTripUnavailableTest {
         screen(SharedLoad.Failed)
         compose.onNodeWithTag("shared-unavailable").assertDoesNotExist()
         compose.onNodeWithTag("shared-retry").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a trip that is too short to show says so and offers nothing of it`() {
+        val answer = serverAnswer("shared-link-empty")
+        // The server says what the share allows, also of a file that would have no point in it.
+        answer.getJSONObject("trip").put("gpx", true)
+        val loader = SharedTripLoader(FakeBrowseApi().apply { sharedReply = { Reply(200, answer) } })
+        screen(runBlocking { loader.load("ExampleCode0000000000x") })
+        compose.onNodeWithTag("shared-owner").assertTextEquals("Delt av MARI Eksempel")
+        compose.onNodeWithTag("shared-too-short").assertTextEquals(context.getString(R.string.share_page_too_short))
+        listOf("shared-route", "shared-walk-same", "shared-flyover", "shared-gpx").forEach {
+            compose.onNodeWithTag(it).assertDoesNotExist()
+        }
     }
 }

@@ -3,6 +3,7 @@ package no.turlink.app.ui.map
 import android.Manifest
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
@@ -17,15 +18,18 @@ import no.turlink.app.routes.RoutePaths
 import no.turlink.app.routes.THERE
 import no.turlink.app.routes.linesBody
 import no.turlink.app.routes.previewBody
+import no.turlink.app.routes.refusal
 import no.turlink.app.routes.routeBody
 import no.turlink.app.routes.searchBody
 import no.turlink.app.routes.walkerBody
 import no.turlink.app.routes.walkerPreviewBody
+import no.turlink.app.serverAnswer
 import no.turlink.app.sync.Reply
 import no.turlink.app.trips.Box
 import no.turlink.app.trips.LonLatPoint
 import no.turlink.app.trips.MemoryTripsCache
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -117,6 +121,43 @@ class RouteSelectionTest : WarningPanesHarness() {
         gone("route-selected-open", "route-selected-clear", "map-finder")
         assertNull(model.routes.state.value.open)
         assertNull(move())
+    }
+
+    private fun says(text: String) =
+        compose.onAllNodesWithText(text, substring = true, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun `with the national catalogue closed and no walker's route there the list says so and can be asked again`() {
+        api.searchReply = { refusal(503, "api.error.catalogue_unavailable") }
+        find()
+        drawn("route-line-state").assertTextEquals("Rutene er ikke tilgjengelige akkurat nå.")
+        press("route-retry")
+        settle()
+        assertEquals(2, api.searches.size)
+    }
+
+    /** The server's own answers. The revision "0" of the search is that of a closed national catalogue, and no word of an outage. */
+    @Test
+    fun `a walker's route is found and opened in its own version with the national catalogue closed, and names the walker`() {
+        val id = "20000000-0000-4000-8000-000000000002"
+        api.searchReply = { Reply(200, serverAnswer("walker-search")) }
+        api.previewReply = { Reply(200, serverAnswer("walker-preview")) }
+        find()
+        drawn("route-area").assertTextEquals("1 rute i dette området")
+        drawn("route-source-$id").assertTextEquals("Fra turgåere")
+        gone("route-line-state", "route-retry", "route-credit")
+        assertFalse(says("Turrutebasen"))
+
+        press("route-row-$id")
+        settle()
+        assertEquals(listOf<Triple<String, String?, Int?>>(Triple(id, "17", null)), api.previews.toList())
+        drawn("route-preview-title").assertTextEquals("Granlia")
+        drawn("route-author").assertTextEquals("author_api, turgåer")
+        assertFalse(says("Turrutebasen"))
+        press("map-finder-close")
+        press("map-credits-button")
+        drawn("map-credits-walker").assertTextEquals("author_api, turgåer (CC BY 4.0)")
+        assertFalse(says("Turrutebasen"))
     }
 
     @Test

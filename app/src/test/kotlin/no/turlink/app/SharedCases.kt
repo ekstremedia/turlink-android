@@ -3,15 +3,19 @@ package no.turlink.app
 import org.json.JSONArray
 import org.json.JSONObject
 
+/** One of the files that are kept as a copy of the web repo's (`app/src/test/core-cases/`, D18), as it is there. */
+internal fun sharedText(file: String): String =
+    checkNotNull(object {}.javaClass.getResource("/$file")) { "no $file: run scripts/sync-core-cases.sh" }.readText()
+
+/** What the server really answers, `tests/fixtures/api/[name].json` of the web repo: its README has the request and the status. */
+internal fun serverAnswer(name: String) = JSONObject(sharedText("$name.json"))
+
 /**
  * The web repo's shared cases that are kept as a copy here (`app/src/test/core-cases/`, D18), read as the web's
  * `tests/unit/cases.ts` reads them: a string that begins with `@` stands for the value under the file's `named`,
  * `@section.name`, which may hold more of them.
  */
-internal fun readSharedCases(file: String): JSONObject {
-    val resource = checkNotNull(object {}.javaClass.getResource("/$file")) { "no $file: run scripts/sync-core-cases.sh" }
-    return resolveSharedCases(JSONObject(resource.readText()), file)
-}
+internal fun readSharedCases(file: String): JSONObject = resolveSharedCases(JSONObject(sharedText(file)), file)
 
 /** [cases] with every name replaced by what it stands for, and without `named` itself. */
 internal fun resolveSharedCases(

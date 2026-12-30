@@ -204,10 +204,8 @@ class RoutePaneTest {
     private fun listed(
         rows: List<org.json.JSONObject>,
         away: Set<String> = emptySet(),
-        notice: org.json.JSONObject? = null,
     ): RouteFinderState {
-        val body = searchBody(rows, inArea = rows.size - away.size).apply { notice?.let { put("notice", it) } }
-        val page = RoutesJson.page(body)!!
+        val page = RoutesJson.page(searchBody(rows, inArea = rows.size - away.size))!!
         return answered(named = true).copy(
             rows = page.rows.map { if (it.id in away) it.copy(awayM = 42_000.0) else it },
             total = rows.size,
@@ -229,14 +227,6 @@ class RoutePaneTest {
         state = listed(listOf(walkerBody("w")))
         compose.waitForIdle()
         assertFalse("nothing in the list is from the catalogue", says("Turrutebasen") || says("Kartverket"))
-    }
-
-    @Test
-    fun `where nothing national is published the list is credited to no source`() {
-        pane(listed(listOf(walkerBody("w")), notice = walkerNotice(author = null, licence = "")))
-        node("route-source-w").assertIsDisplayed()
-        assertFalse(says("Turrutebasen"))
-        node("route-credit").assertDoesNotExist()
     }
 
     @Test

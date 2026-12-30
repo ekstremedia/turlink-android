@@ -1,8 +1,11 @@
 package no.turlink.app.links
 
+import no.turlink.app.sharedText
+import org.json.JSONArray
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -124,17 +127,21 @@ class AppLinksTest {
     /** The addresses of the newer mails, with the view that shows the whole route: the website's `tests/fixtures/map-links.json`. */
     @Test
     fun `the button of a newer mail names its route and the view that shows it`() {
-        fun shows(
-            address: String,
-            route: String,
-            zoom: Double,
-            lat: Double,
-            lon: Double,
-        ) = assertEquals(address, ViewLink(view = LinkedView(zoom, lat, lon, route = route)), mailed(address))
-        shows("/map#13.2/60.005/10.005&r=2tLnj8yF2WwfWvQ8pw8Go4", "5f0c1a52-3f0e-4c57-9d0a-1b2c3d4e5f60", 13.2, 60.005, 10.005)
-        shows("/map#7/61.05/9.75&r=000000001VgEh72lXvTXkQ", "00000000-0000-4000-8000-00000000000a", 7.0, 61.05, 9.75)
-        shows("/nn/map#5.9/70.05/18.95&r=7n42DGM5PW9UTFKxP3NWYh", "ffffffff-ffff-4fff-bfff-ffffffffffff", 5.9, 70.05, 18.95)
-        shows("/map#15/59.00001/5.00001&r=0LZpp2lwbfJj8nmbrdTynR", "0b6f6c2e-6a3b-4a43-9a53-6f3b2a1c9d11", 15.0, 59.00001, 5.00001)
+        val links = JSONArray(sharedText("map-links.json"))
+        assertTrue(links.length() > 0)
+        for (at in 0 until links.length()) {
+            val link = links.getJSONObject(at).getString("link")
+            val route = links.getJSONObject(at).getString("route")
+            val (zoom, lat, lon) =
+                link
+                    .substringAfter('#')
+                    .substringBefore('&')
+                    .split('/')
+                    .map(String::toDouble)
+            for (address in listOf(link, "/nn$link")) {
+                assertEquals(address, ViewLink(view = LinkedView(zoom, lat, lon, route = route)), mailed(address))
+            }
+        }
     }
 
     @Test

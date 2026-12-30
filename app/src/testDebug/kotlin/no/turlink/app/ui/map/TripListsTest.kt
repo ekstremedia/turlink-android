@@ -26,12 +26,20 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.runBlocking
 import no.turlink.app.R
 import no.turlink.app.recording.TrackVisibility
+import no.turlink.app.serverAnswer
+import no.turlink.app.sync.Reply
+import no.turlink.app.trips.FakeBrowseApi
+import no.turlink.app.trips.FakeTripsDeps
 import no.turlink.app.trips.FinderGroups
 import no.turlink.app.trips.FinderRow
 import no.turlink.app.trips.FinderStatus
 import no.turlink.app.trips.LonLatPoint
+import no.turlink.app.trips.TripsModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -283,8 +291,15 @@ class TripListsTest {
     }
 
     @Test
-    fun `a shared trip that is too short to show says that it is not available, and opens nothing`() {
-        val short = row("short", "Kort tur", owner = "Ola").copy(startedAtMs = null, distanceM = null, lines = null, openable = false)
+    fun `a shared trip that is too short to show says that it is not available, opens nothing and is not counted as new again`() {
+        val deps = FakeTripsDeps(FakeBrowseApi().apply { sharedTripsReply = { Reply(200, serverAnswer("shared-list-empty")) } })
+        val model = TripsModel(deps, MainScope(), Dispatchers.Unconfined)
+        val short =
+            runBlocking {
+                model.loadFinder()
+                model.finderRows().shared.single()
+            }
+        assertEquals("its badge goes", 1, deps.sharedSeenCount)
         val unnamed = short.copy(uuid = "unnamed", name = null)
         finder(FinderGroups(emptyList(), emptyList(), listOf(short, unnamed), hasPosition = false))
         val texts = { uuid: String ->
@@ -294,9 +309,10 @@ class TripListsTest {
                 .config[SemanticsProperties.Text]
                 .map { it.text }
         }
-        assertEquals(listOf("Kort tur", "Delt av Ola · Ruten er ikke tilgjengelig"), texts("short"))
-        assertEquals("without a name or a day it is called by its sharer", listOf("Ola", "Ruten er ikke tilgjengelig"), texts("unnamed"))
-        node("map-trip-short").assertIsNotEnabled()
+        assertEquals(listOf("18. des.", "Delt av MARI Eksempel · Ruten er ikke tilgjengelig"), texts(short.uuid))
+        val calledBySharer = listOf("MARI Eksempel", "Ruten er ikke tilgjengelig")
+        assertEquals("without a name or a day it is called by its sharer", calledBySharer, texts("unnamed"))
+        node("map-trip-${short.uuid}").assertIsNotEnabled()
         node("map-finder-search").performImeAction()
         assertEquals(emptyList<String>(), opened)
     }

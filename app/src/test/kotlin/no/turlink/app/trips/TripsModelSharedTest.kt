@@ -10,10 +10,9 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import no.turlink.app.recording.Owner
+import no.turlink.app.serverAnswer
 import no.turlink.app.sync.Login
 import no.turlink.app.sync.Reply
-import org.json.JSONArray
-import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -38,15 +37,6 @@ class TripsModelSharedTest {
     private fun reviewed(model: TripsModel): ReviewTrip? {
         val review = model.state.value.review
         return review?.trip
-    }
-
-    /** A cut trip that has no place left in it: the answer for a share whose ends hide everything. */
-    private fun emptyTrack(): JSONObject {
-        val body = sharedTripBody("their-uuid", access = "link", points = 2, empty = true)
-        val track = JSONObject()
-        listOf("lon", "lat", "ele", "starts").forEach { track.put(it, JSONArray()) }
-        body.put("track", track)
-        return body
     }
 
     // ----------------------------------------------------------------------------------------------------------------
@@ -95,10 +85,10 @@ class TripsModelSharedTest {
     @Test
     fun `a new trip that is too short to show is a row that cannot be opened, and is marked as seen`() =
         runTest {
-            api.sharedTripsReply = { Reply(200, sharedBody(emptySharedItem("e1"), sharedItem("s1", isNew = false))) }
+            api.sharedTripsReply = { Reply(200, serverAnswer("shared-list-empty")) }
             val model = model()
             model.loadFinder()
-            assertEquals(listOf("e1" to false, "s1" to true), model.finderRows().shared.map { it.uuid to it.openable })
+            assertEquals(listOf("18. des." to false), model.finderRows().shared.map { it.name to it.openable })
             assertEquals(listOf("list", "seen"), api.sharedOrder)
             assertEquals("the count goes, and does not come back at the next look", 1, deps.sharedSeenCount)
         }
@@ -423,7 +413,7 @@ class TripsModelSharedTest {
             assertEquals("a route that cannot be had does not end the one being followed", 0, deps.followStopped)
             assertEquals(kept, deps.cache.followed(deps.owner)?.uuid)
 
-            api.sharedReply = { Reply(200, emptyTrack()) }
+            api.sharedReply = { Reply(200, serverAnswer("shared-link-empty")) }
             assertFalse(model.startFollowShared(code))
             assertEquals(0, deps.followStopped)
             assertEquals(kept, deps.cache.followed(deps.owner)?.uuid)

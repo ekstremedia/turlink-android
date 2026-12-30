@@ -5,7 +5,8 @@
 #   scripts/sync-core-cases.sh --check  fail when a copy differs from the web repo's file (no copying)
 #
 # Use the core's reference outputs to catch drift in the Kotlin ports. The web tests
-# also supply shared weather, warning and radar cases. Copy only these named fixtures.
+# also supply shared weather, warning and radar cases, answers that the server really gives
+# (tests/fixtures/api) and the addresses in its mails. Copy only these named fixtures.
 # Set TURLINK_WEB to override the sibling checkout.
 set -euo pipefail
 
@@ -28,6 +29,13 @@ CASES=(
   tests/fixtures/warnings/forecast-en.json
   tests/fixtures/warnings/flood-nb.json
   tests/fixtures/warnings/landslide-nb.json
+  tests/fixtures/api/register-terms.json
+  tests/fixtures/api/shared-link-empty.json
+  tests/fixtures/api/shared-list-empty.json
+  tests/fixtures/api/upload-conflict.json
+  tests/fixtures/api/walker-preview.json
+  tests/fixtures/api/walker-search.json
+  tests/fixtures/map-links.json
 )
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

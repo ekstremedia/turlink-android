@@ -42,6 +42,9 @@ the configured site. See [decisions](decisions.md) for the privacy boundaries.
 
 The Android app calculates ascent, profiles and route progress in Kotlin.
 [Shared test cases](../app/src/test/core-cases/) check the results against the Rust core.
+The same folder has some of the server's real answers and the addresses in its mails. Hand such
+an answer to the app's own reader or model with `serverAnswer` rather than writing it by hand.
 Set `TURLINK_WEB` to the [server checkout](https://github.com/ekstremedia/turlink)
 and run `scripts/sync-core-cases.sh --check` and `node scripts/sync-web-icons.mjs --check`
 to compare fixtures and icons. Omit `--check` to refresh them after an upstream change.
+`make verify` compares them too, and says so when it finds no checkout to compare with.

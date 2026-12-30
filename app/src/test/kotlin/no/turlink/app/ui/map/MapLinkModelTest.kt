@@ -54,6 +54,7 @@ import no.turlink.app.routes.FakeRoutesApi
 import no.turlink.app.routes.MarkedRoute
 import no.turlink.app.routes.RouteProblem
 import no.turlink.app.routes.walkerPreviewBody
+import no.turlink.app.serverAnswer
 import no.turlink.app.social.FakeSocialApi
 import no.turlink.app.social.Wire
 import no.turlink.app.sync.FakeServer
@@ -945,7 +946,7 @@ class MapLinkModelTest {
     @Test
     fun `a code that reads no trip to walk says so and asks nothing`() {
         model.setOwner(Owners.GUEST)
-        listOf(Reply(404), Reply(0), Reply(200, sharedTripBody("u1", access = "link", empty = true))).forEach { reply ->
+        listOf(Reply(404), Reply(0), Reply(200, serverAnswer("shared-link-empty"))).forEach { reply ->
             browse.sharedReply = { reply }
 
             open(ViewLink(walk = code))

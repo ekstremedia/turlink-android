@@ -250,14 +250,14 @@ private fun Trip(
                 Text(stringResource(R.string.share_page_walk_same))
             }
         }
-    }
-    FramedButton(onClick = onFlyover, modifier = Modifier.accountButton().testTag("shared-flyover")) {
-        Text(stringResource(R.string.share_page_flyover))
-    }
-    // The GPX only where the share allows it (the server refuses the rest in any case).
-    if (trip.gpx) {
-        FramedButton(onClick = { onGpx(trip) }, modifier = Modifier.accountButton().testTag("shared-gpx")) {
-            Text(stringResource(R.string.share_page_gpx))
+        FramedButton(onClick = onFlyover, modifier = Modifier.accountButton().testTag("shared-flyover")) {
+            Text(stringResource(R.string.share_page_flyover))
+        }
+        // The GPX only where the share allows it (the server refuses the rest in any case).
+        if (trip.gpx) {
+            FramedButton(onClick = { onGpx(trip) }, modifier = Modifier.accountButton().testTag("shared-gpx")) {
+                Text(stringResource(R.string.share_page_gpx))
+            }
         }
     }
 }

@@ -1,0 +1,8 @@
+{
+  "message": "account.error.terms",
+  "errors": {
+    "terms_version": [
+      "account.error.terms"
+    ]
+  }
+}

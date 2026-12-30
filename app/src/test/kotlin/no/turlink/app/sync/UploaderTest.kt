@@ -30,6 +30,7 @@ import no.turlink.app.recording.Zones
 import no.turlink.app.recording.fixAt
 import no.turlink.app.recording.testRecorder
 import no.turlink.app.recording.zoneAt
+import no.turlink.app.serverAnswer
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -1404,6 +1405,35 @@ class UploaderTest {
             restarted().flush()
             assertEquals(listOf(0, 1, 2, 6), trip.points.map { it.first })
             assertEquals(listOf(6), trip.breaks)
+        }
+
+    @Test
+    fun `a late batch refused for a newer epoch starts the walk again past the epoch that the refusal names`() =
+        rig { _ ->
+            val refusal = serverAnswer("upload-conflict")
+            val epoch = refusal.getLong("upload_epoch")
+            seed("w1", 5, build = { it.copy(putSent = true, created = true, nextSeq = 3) })
+            server.trips["w1"] = FakeServer.Trip("w1", TestClock.START, nextSeq = refusal.getInt("next_seq"), uploadEpoch = epoch)
+            server.fail("points", Reply(409, refusal))
+            uploader.flush()
+            assertEquals(listOf("3,4", "0,1,2,3,4"), server.callsOf("points").map { it.detail })
+            assertEquals(epoch + 1, walk("w1").uploadEpoch)
+            assertEquals((0 until 5).toList(), stored())
+            assertTrue(walk("w1").endSent)
+        }
+
+    @Test
+    fun `a late batch refused in its own epoch goes on from the number that the refusal names`() =
+        rig { _ ->
+            val refusal = serverAnswer("upload-conflict")
+            val epoch = refusal.getLong("upload_epoch")
+            seed("w1", 5, build = { it.copy(putSent = true, created = true, nextSeq = 3, uploadEpoch = epoch) })
+            server.trips["w1"] = FakeServer.Trip("w1", TestClock.START, nextSeq = refusal.getInt("next_seq"), uploadEpoch = epoch)
+            server.fail("points", Reply(409, refusal))
+            uploader.flush()
+            assertEquals(listOf("3,4", "0,1,2,3,4"), server.callsOf("points").map { it.detail })
+            assertEquals(epoch, walk("w1").uploadEpoch)
+            assertEquals((0 until 5).toList(), stored())
         }
 
     @Test

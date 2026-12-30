@@ -1,5 +1,6 @@
 package no.turlink.app.trips
 
+import no.turlink.app.serverAnswer
 import no.turlink.app.sync.Reply
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -128,7 +129,7 @@ class TripsJsonTest {
         assertEquals(200, trip?.cutStartM)
         assertEquals(200, trip?.cutEndM)
         assertFalse(trip?.cutEmpty == true)
-        assertEquals(true, TripsJson.trip(sharedTripBody("s1", empty = true))?.cutEmpty)
+        assertEquals(true, TripsJson.trip(serverAnswer("shared-link-empty"))?.cutEmpty)
     }
 
     @Test
@@ -176,10 +177,8 @@ class TripsJsonTest {
 
     @Test
     fun `a shared trip with nothing left between its hidden ends is listed without a start or a length`() {
-        val listed = TripsJson.sharedListed(sharedBody(emptySharedItem("e1", "Ola Nordmann"), sharedItem("s1"))).associateBy { it.uuid }
-        assertEquals(setOf("e1", "s1"), listed.keys)
-        val empty = listed.getValue("e1")
-        assertEquals("Ola Nordmann", empty.owner)
+        val empty = TripsJson.sharedListed(serverAnswer("shared-list-empty")).single()
+        assertEquals("MARI Eksempel", empty.owner)
         assertTrue(empty.isNew)
         assertEquals(null, empty.startedAtMs)
         assertNull("not 0 km", empty.distanceM)

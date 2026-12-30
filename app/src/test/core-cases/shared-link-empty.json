@@ -1,0 +1,31 @@
+{
+  "trip": {
+    "uuid": "10000000-0000-4000-8000-000000000001",
+    "name": "18. des.",
+    "activity": "walking",
+    "utc_offset_s": 0,
+    "totals": {
+      "point_count": 0,
+      "distance_m": 0.0
+    },
+    "access": "link",
+    "updated_at": "2026-12-29T12:00:00.000Z",
+    "owner": {
+      "name": "MARI Eksempel"
+    },
+    "cut": {
+      "start_m": 200,
+      "end_m": 200,
+      "empty": true
+    },
+    "gpx": false
+  },
+  "track": {
+    "count": 0,
+    "t": [],
+    "lat": [],
+    "lon": [],
+    "ele": [],
+    "starts": []
+  }
+}

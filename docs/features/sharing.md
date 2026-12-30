@@ -37,7 +37,7 @@ A 22-character base64url code goes only in the fragment of the site's `/w` page.
 
 ## Sharing a finished trip
 
-- **What a person sees and can do** — Choose a link or friends, set expiry and trimming, allow GPX or revoke access. Guests can open a link. Dead links show one message and a contour heart.
+- **What a person sees and can do** — Choose a link or friends, set expiry and trimming, allow GPX or revoke access. Guests can open a link. Dead links show one message and a contour heart. A trip that is too short to show between its hidden ends says so, and offers neither the walk, 3D nor GPX.
 - **Rules it obeys** — R9, R22, R26, R28, R29, R44. Hide 200 m at both ends by default. Check the origin and 22 alphanumeric characters. Never persist or log the code. After an answer that was lost, a `5xx` or one that cannot be read, read the shares again before the buttons are free and say that the change could not be confirmed. If that read is lost too, offer only to read again: a second press could make a second link.
 - **Decisions behind it** — [D2](../decisions/foundations.md#d2) · [D12](../decisions/foundations.md#d12) · [D36](../decisions/maps.md#d36) · [D47](../decisions/controls.md#d47) · [D98](../decisions/guidance.md#d98)
 - **Shared across platforms** — Before creating a link, explain that anyone with it can see the owner's name and trip and forward it. Copy only on request. Clear after 60 s. Read shared trips without credentials. Discard the code on leaving.

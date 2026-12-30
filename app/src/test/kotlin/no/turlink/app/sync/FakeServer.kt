@@ -2,6 +2,7 @@ package no.turlink.app.sync
 
 import no.turlink.app.recording.Fix
 import no.turlink.app.recording.Owner
+import no.turlink.app.serverAnswer
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.CopyOnWriteArrayList
@@ -209,7 +210,7 @@ class FakeServer :
         if (uuid in deleted) return Reply(404, json("message" to "api.error.not_found"))
         val trip = trips[uuid] ?: return Reply(404, json("message" to "api.error.not_found"))
         if (uploadEpoch != trip.uploadEpoch) {
-            return Reply(409, json("next_seq" to trip.nextSeq, "upload_epoch" to trip.uploadEpoch))
+            return Reply(409, serverAnswer("upload-conflict").put("next_seq", trip.nextSeq).put("upload_epoch", trip.uploadEpoch))
         }
         if (points.isNotEmpty() && points.first().seq > trip.nextSeq) {
             return Reply(409, json("message" to "api.error.trip_seq_gap", "next_seq" to trip.nextSeq))
