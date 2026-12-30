@@ -358,7 +358,7 @@ fun MapScreen(
         remember {
             // As it is chosen when a piece is to be asked for again, also before the screen has heard of a change.
             val chosen = model.settings
-            PatientCalls.ofMap { chosen.value.layer == MapLayer.SATELLITE }
+            PatientCalls.shared.apply { imagery = { chosen.value.layer == MapLayer.SATELLITE } }
         }
 
     // ---- Permissions, and what each answer goes on to

@@ -40,7 +40,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.conflate
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.withContext
 import no.turlink.app.map.Circles
 import no.turlink.app.map.DetailChange
@@ -506,10 +505,10 @@ internal fun MapCanvas(
 
     LaunchedEffect(map, turnable) { map?.uiSettings?.let { MapGestures.apply(it, turnable) } }
 
-    // What MapLibre was told has failed. A map made anew asks for everything by itself.
+    // What MapLibre was told has failed.
     LaunchedEffect(map, calls) {
         val loaded = map ?: return@LaunchedEffect
-        calls.again.drop(1).collect { loaded.askAgain(mapView, it.names) }
+        calls.rounds { names -> loaded.askAgain(mapView, names) }
     }
 
     // The style: set when it arrives or changes, and our layers go on top of it.

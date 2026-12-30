@@ -2,6 +2,7 @@ package no.turlink.app.ui.map
 
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import no.turlink.app.map.Drew
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.MapView
 import kotlin.coroutines.resume
@@ -15,18 +16,25 @@ import kotlin.coroutines.resume
  *
  * A tile that was drawn without its letters never asks for them again, so with [names] all tiles are to be made anew, from what the
  * phone has kept. MapLibre then looks outside until it can draw the map from there, and keeps no tile that it does not draw.
+ *
+ * Says what the map drew from there. When that was nothing all is as it was.
  */
 internal suspend fun MapLibreMap.askAgain(
     view: MapView,
     names: Boolean,
-) {
+): Drew {
+    // One frame may have been on its way already.
+    suspend fun drew() = withTimeoutOrNull(FRAMES_AT_THE_LATEST_MS) { repeat(2) { view.frame(this@askAgain) } } != null
     tileCacheEnabled = !names
     tileLodZoomShift = minOf(-1.0, PHOTOGRAPHS_LAST - cameraPosition.zoom)
     try {
-        withTimeoutOrNull(if (names) TILES_AT_THE_LATEST_MS else FRAMES_AT_THE_LATEST_MS) {
-            // One frame may have been on its way already.
-            repeat(2) { view.frame(this@askAgain) }
-            while (names && !view.frame(this@askAgain)) Unit
+        if (!drew()) return Drew.NOTHING
+        if (!names) return Drew.ALL
+        return when {
+            withTimeoutOrNull(TILES_AT_THE_LATEST_MS) { while (!view.frame(this@askAgain)) Unit } != null -> Drew.ALL
+            // It can have gone behind a screen meanwhile.
+            drew() -> Drew.SOME
+            else -> Drew.NOTHING
         }
     } finally {
         if (!view.isDestroyed) {
@@ -59,5 +67,5 @@ private suspend fun MapView.frame(map: MapLibreMap): Boolean =
 private const val PHOTOGRAPHS_LAST = 17.0
 private const val FRAMES_AT_THE_LATEST_MS = 1_000L
 
-/** In poor signal the tiles stay as they are when it takes longer than this, and have no names until they are looked at anew. */
+/** In poor signal the tiles stay as they are when it takes longer than this, and get their names in a later round. */
 private const val TILES_AT_THE_LATEST_MS = 10_000L

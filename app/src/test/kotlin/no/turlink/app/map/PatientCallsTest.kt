@@ -1,7 +1,6 @@
 package no.turlink.app.map
 
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -277,15 +276,30 @@ class PatientCallsTest {
             assertEquals(listOf("206 ground", "206 ground", "206 ground", "206 ground", "206 head"), told.sorted())
         }
 
-    /** MapLibre, which asks for [pieces] of an archive again each time it is to, and at which seconds it was. */
-    private fun TestScope.rounds(pieces: Int): List<Long> {
+    /** What the map draws when it is to ask again. */
+    private var draws = Drew.ALL
+
+    /** Whether there were names to bring, for each time that MapLibre was to ask again. */
+    private val named = mutableListOf<Boolean>()
+
+    /** What it asked for then. */
+    private val again = mutableListOf<Call>()
+
+    /** MapLibre, which asks for [pieces] of an archive again each time it is to, or for [url], and at which seconds it was. */
+    private fun TestScope.rounds(
+        pieces: Int,
+        url: String = GROUND,
+    ): List<Long> {
         val at = mutableListOf<Long>()
         backgroundScope.launch {
-            map().again.drop(1).collect {
+            map().rounds { names ->
                 at += currentTime / 1000
-                repeat(pieces) { ask() }
+                named += names
+                repeat(pieces) { again += ask(url) }
+                draws
             }
         }
+        runCurrent()
         return at
     }
 
@@ -348,6 +362,27 @@ class PatientCallsTest {
         }
 
     @Test
+    fun `a round that comes due behind a screen waits for the map, which would draw nothing of it`() =
+        runTest {
+            val rounds = rounds(0)
+            answer = { if ("terrain" in it.url.encodedPath) TODO("no answer yet") else offline() }
+            val slow = ask(TERRAIN)
+            repeat(6) { ask() }
+            // The wait has ended, and only what is on its way holds the round back.
+            advanceTimeBy(6_000)
+            retry.seen(false)
+            slow.cancel()
+            advanceTimeBy(60_000)
+            assertEquals(emptyList<Long>(), rounds)
+
+            retry.seen(true)
+            advanceTimeBy(1_000)
+            assertEquals(listOf(66L), rounds)
+            advanceTimeBy(600_000)
+            assertEquals("once is enough", 1, rounds.size)
+        }
+
+    @Test
     fun `one or two pieces that failed come without MapLibre asking anew for anything`() =
         runTest {
             val rounds = rounds(0)
@@ -361,19 +396,157 @@ class PatientCallsTest {
     @Test
     fun `letters that failed are asked for again as often, and the names are written once they are here`() =
         runTest {
+            rounds(0)
             answer = { offline() }
             ask(LETTERS)
             assertEquals("a tile waits for its letters, so they are not held", listOf("failed"), told)
             advanceTimeBy(66_000)
             assertEquals(listOf(0L, 5L, 20L, 65L), times())
-            assertEquals(Again(3, names = false), map().again.value)
+            assertEquals(listOf(false, false, false), named)
 
             answer = { it.answered(200, "letters") }
             advanceTimeBy(61_000)
-            assertEquals(Again(4, names = true), map().again.value)
+            assertEquals(listOf(false, false, false, true), named)
             advanceTimeBy(600_000)
             assertEquals("once is enough", 5, asked.size)
-            assertEquals(4, map().again.value.turn)
+            assertEquals(4, named.size)
+        }
+
+    @Test
+    fun `a round that the map did not draw is done again`() =
+        runTest {
+            val rounds = rounds(0)
+            answer = { offline() }
+            repeat(6) { ask() }
+            draws = Drew.NOTHING
+            advanceTimeBy(21_000)
+            assertEquals(listOf(5L, 20L), rounds)
+            draws = Drew.ALL
+            advanceTimeBy(600_000)
+            assertEquals("once more, and it is done", listOf(5L, 20L, 65L), rounds)
+        }
+
+    @Test
+    fun `a round that the map did not draw keeps the names it was to bring`() =
+        runTest {
+            val rounds = rounds(0)
+            answer = { offline() }
+            ask(LETTERS)
+            answer = { it.answered(200, "letters") }
+            draws = Drew.NOTHING
+            advanceTimeBy(21_000)
+            assertEquals(listOf(5L, 20L), rounds)
+            draws = Drew.ALL
+            advanceTimeBy(600_000)
+            assertEquals("once more, and it is done", listOf(5L, 20L, 65L), rounds)
+            assertEquals(listOf(true, true, true), named)
+            assertEquals("the letters are here", listOf(0L, 5L), times())
+        }
+
+    @Test
+    fun `names are brought again while pieces that they are written on fail, though MapLibre is done with those`() =
+        runTest {
+            val rounds = rounds(6)
+            answer = { offline() }
+            ask(LETTERS)
+            answer = { if ("basemap" in it.url.encodedPath) offline() else it.answered(200, "letters") }
+            advanceTimeBy(21_000)
+            assertEquals(listOf(5L, 20L), rounds)
+
+            answer = { it.answered(206, "ground") }
+            advanceTimeBy(600_000)
+            assertEquals("once more, and it is done", listOf(5L, 20L, 65L), rounds)
+            assertEquals(listOf(true, true, true), named)
+        }
+
+    @Test
+    fun `names are brought again when a piece that they are written on was too slow for the map to wait for`() =
+        runTest {
+            val rounds = rounds(1)
+            draws = Drew.SOME
+            answer = { offline() }
+            ask(LETTERS)
+            answer = { if ("basemap" in it.url.encodedPath) TODO("too slow") else it.answered(200, "letters") }
+            advanceTimeBy(30_000)
+            assertEquals(listOf(5L), rounds)
+
+            answer = { it.answered(206, "ground") }
+            again.forEach(Call::cancel)
+            advanceTimeBy(600_000)
+            assertEquals(listOf(5L, 30L), rounds)
+            assertEquals(listOf(true, true), named)
+        }
+
+    @Test
+    fun `names are brought again until a piece that was held before has come too`() =
+        runTest {
+            val rounds = rounds(0)
+            draws = Drew.SOME
+            answer = { offline() }
+            ask(LETTERS)
+            ask()
+            answer = { if ("basemap" in it.url.encodedPath) offline() else it.answered(200, "letters") }
+            advanceTimeBy(21_000)
+            answer = { it.answered(206, "ground") }
+            advanceTimeBy(600_000)
+            assertEquals(listOf(5L, 20L, 65L), rounds)
+            assertEquals(listOf(true, true, true), named)
+        }
+
+    @Test
+    fun `names whose letters came are brought once, though other letters fail still`() =
+        runTest {
+            rounds(1, MORE_LETTERS)
+            answer = { offline() }
+            ask(LETTERS)
+            ask(MORE_LETTERS)
+            answer = { if (it.url.encodedPath in MORE_LETTERS) offline() else it.answered(200, "letters") }
+            advanceTimeBy(66_000)
+            assertEquals(listOf(true, false, false), named)
+        }
+
+    @Test
+    fun `names are brought once when the map drew all of its view, though a piece that left it is asked for still`() =
+        runTest {
+            val rounds = rounds(0)
+            answer = { offline() }
+            ask(LETTERS)
+            ask()
+            answer = { if ("basemap" in it.url.encodedPath) offline() else it.answered(200, "letters") }
+            advanceTimeBy(600_000)
+            assertEquals(listOf(5L), rounds)
+            assertEquals(listOf(true), named)
+        }
+
+    @Test
+    fun `a photograph that is slow does not keep the names from being done, for they are not written on it`() =
+        runTest {
+            val rounds = rounds(0)
+            draws = Drew.SOME
+            answer = { offline() }
+            ask(LETTERS)
+            answer = { if ("arcgis" in it.url.host) offline() else it.answered(200, "letters") }
+            ask(PHOTOGRAPH)
+            advanceTimeBy(600_000)
+            assertEquals(listOf(5L), rounds)
+            assertEquals(listOf(true), named)
+        }
+
+    @Test
+    fun `a map made anew does not go on with what was lost of the last`() =
+        runTest {
+            answer = { offline() }
+            ask(LETTERS)
+            repeat(6) { ask() }
+            val rounds = rounds(0)
+            answer = { if ("basemap" in it.url.encodedPath) offline() else it.answered(200, "letters") }
+            advanceTimeBy(60_000)
+            assertEquals("nothing is lost of this one", emptyList<Long>(), rounds)
+
+            repeat(6) { ask() }
+            advanceTimeBy(6_000)
+            assertEquals(listOf(65L), rounds)
+            assertEquals("its letters are asked for by MapLibre", listOf(false), named)
         }
 
     @Test
@@ -428,6 +601,7 @@ class PatientCallsTest {
         const val GROUND = "http://localhost/tiles/basemap-2026-12.pmtiles"
         const val TERRAIN = "http://localhost/tiles/terrain-2026-12.pmtiles"
         const val LETTERS = "http://localhost/map/glyphs/Noto%20Sans%20Regular/0-255.pbf"
+        const val MORE_LETTERS = "http://localhost/map/glyphs/NotoSansRegular/256-511.pbf"
         const val PHOTOGRAPH = "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/14/4500/8700"
     }
 }

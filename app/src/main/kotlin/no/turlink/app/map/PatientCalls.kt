@@ -12,8 +12,6 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -35,11 +33,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
-/** That MapLibre is to ask once more: the [turn] of asking, and whether there are letters now for [names] that it drew the map without. */
-internal data class Again(
-    val turn: Int = 0,
-    val names: Boolean = false,
-)
+/** What of its view the map drew when MapLibre was to ask once more. Behind a screen it draws nothing. */
+internal enum class Drew { NOTHING, SOME, ALL }
 
 /**
  * What MapLibre asks for its map with. MapLibre gives up a piece of the map at its first failed answer, for as long as the piece stays
@@ -48,23 +43,23 @@ internal data class Again(
  * - The newest [HELD] failed pieces of each archive, and of the photographs, are held: MapLibre is not told, and is given them when they
  *   come. Only a few, since each takes one of the 20 places that MapLibre has for all it asks for, and since MapLibre does not cancel a
  *   piece of an archive that left the view. What it asks of an archive first is always held: until it has come nothing else is asked.
- * - Of the others MapLibre is told that they failed, and [again] moves when it is to ask once more for those still in view ([askAgain]).
+ * - Of the others MapLibre is told that they failed, and [rounds] says when it is to ask once more for those still in view ([askAgain]).
  *
  * Letters are among the others, since MapLibre holds a whole tile back until its letters are answered. A tile drawn without them is done
- * to MapLibre, so they are asked for again here, and [again] says when they have come. No thread waits meanwhile.
+ * to MapLibre, so they are asked for again here, and [rounds] says when they have come. No thread waits meanwhile.
  * A photograph is asked for, and handed on, only while [imagery] says that they are chosen.
+ *
+ * There is one for the app ([shared]), whichever map is shown: the 20 places are the process's, and the pieces of a map that was thrown
+ * away keep theirs.
  */
 internal class PatientCalls(
     private val calls: Call.Factory,
     private val retry: MapRetry,
-    private val imagery: () -> Boolean,
+    @Volatile var imagery: () -> Boolean = { false },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     /** Told of an archive that is not there any more ([StyleLoader.gone]). */
     private val gone: (archive: String) -> Unit = {},
 ) : Call.Factory {
-    private val mutableAgain = MutableStateFlow(Again())
-    val again: StateFlow<Again> = mutableAgain.asStateFlow()
-
     /** The pieces that are held, by what they are pieces of, the oldest first. */
     private val held = mutableMapOf<String, LinkedHashSet<Job>>()
 
@@ -74,12 +69,11 @@ internal class PatientCalls(
     /** The letters that failed and have not come since, by address. */
     private val lettersLost = ConcurrentHashMap<HttpUrl, Request>()
 
+    /** The letters, and the pieces of archives that names are written on, that are asked for still or were lost since a round began. */
+    private val missing = ConcurrentHashMap.newKeySet<Patient>()
+
     /** How many requests are out on the network. */
     private val out = MutableStateFlow(0)
-
-    init {
-        scope.launch { sayAgain() }
-    }
 
     override fun newCall(request: Request): Call = Patient(request)
 
@@ -87,25 +81,47 @@ internal class PatientCalls(
 
     private fun isPhotograph(url: HttpUrl) = StyleAddress.isImagery(url.toString())
 
-    /** Moves [again] while something is lost, as often as a held piece is asked for. */
+    /**
+     * Has the map that is shown [ask] once more while something is lost, as often as a held piece is asked for, for as long as this runs.
+     * [ask] is told whether there are letters now for names that the map was drawn without, and says what the map drew. When that was
+     * nothing the round is still to be done, and the names are also when a piece that they are written on did not come in time.
+     */
     @OptIn(FlowPreview::class)
-    private suspend fun sayAgain() {
+    suspend fun rounds(ask: suspend (names: Boolean) -> Drew) {
+        // A map made anew asks for everything by itself.
+        lettersLost.clear()
+        lost.tryReceive()
+        var names = false
         var tries = 0
         var since = lost.receive()
         while (true) {
             retry.pause(tries, since)
             val mark = retry.mark()
-            val names = lettersCame()
+            names = lettersCame() || names
             // MapLibre begins anew with all that has not come yet, so what is on its way comes first.
             out.debounce(QUIET_MS).first { it == 0 }
+            // The map can have gone behind a screen meanwhile, where it draws nothing.
+            retry.front()
             lost.tryReceive()
-            if (lettersLost.isNotEmpty()) lost.trySend(mark)
-            mutableAgain.update { Again(it.turn + 1, names) }
+            missing.removeIf { it.over }
+            val drew = ask(names)
+            names = names && nameless(drew)
+            if (drew == Drew.NOTHING || names || lettersLost.isNotEmpty()) lost.trySend(mark)
             val next = withTimeoutOrNull(CALM_MS) { lost.receive() }
             tries = if (next == null) 0 else tries + 1
             since = next ?: lost.receive()
         }
     }
+
+    /** Whether names can be missing still in what the map [drew]. */
+    private fun nameless(drew: Drew) =
+        when (drew) {
+            Drew.NOTHING -> true
+            // It can have waited in vain for something else, like a photograph.
+            Drew.SOME -> missing.isNotEmpty()
+            // MapLibre is done with a piece that was let go. One that is still asked for is of a tile that has left the view.
+            Drew.ALL -> missing.any { it.over }
+        }
 
     /** Asks once for the letters that failed, and says whether any came. MapLibre then asks itself, for the tiles that need them. */
     private suspend fun lettersCame(): Boolean {
@@ -155,6 +171,8 @@ internal class PatientCalls(
     ) : Call by calls.newCall(request) {
         private val url = request.url
 
+        private val letters = MapStyles.isLetters(url.toString())
+
         /** What this is a piece of, if it is one that can be held. */
         private val whole =
             when {
@@ -163,6 +181,9 @@ internal class PatientCalls(
                 else -> null
             }
         private val begun = AtomicBoolean()
+
+        /** MapLibre has been told how it went. */
+        val over get() = asking?.isCompleted == true
 
         @Volatile
         private var asking: Job? = null
@@ -175,7 +196,10 @@ internal class PatientCalls(
             val job =
                 scope.launch(start = CoroutineStart.LAZY) {
                     val answer = runCatching { answer() }
-                    answer.onSuccess { responseCallback.onResponse(this@Patient, it) }
+                    answer.onSuccess {
+                        missing -= this@Patient
+                        responseCallback.onResponse(this@Patient, it)
+                    }
                     // A piece let go of has failed as "Canceled", which MapLibre does not try again by itself: it would go on for good.
                     answer.exceptionOrNull()?.let {
                         responseCallback.onFailure(
@@ -185,6 +209,7 @@ internal class PatientCalls(
                     }
                 }
             asking = job
+            if (letters || isArchive(url)) missing += this
             if (whole != null) job.invokeOnCompletion { synchronized(held) { held[whole]?.remove(job) } }
             if (cancelled) job.cancel()
             job.start()
@@ -207,7 +232,11 @@ internal class PatientCalls(
                 }
                 answer.exceptionOrNull()?.let { if (it !is IOException) throw it }
                 if (whole == null) {
-                    if (MapStyles.isLetters(url.toString())) lettersLost[url] = request
+                    if (letters) {
+                        // From here on they are waited for by themselves.
+                        lettersLost[url] = request
+                        missing -= this
+                    }
                     lost.trySend(since)
                     return answer.getOrThrow()
                 }
@@ -251,12 +280,11 @@ internal class PatientCalls(
         /** As many at a time from one host as MapLibre's own client allows itself. */
         private const val AT_ONCE = 20
 
-        /** For the app's map. The connections are MapLibre's alone, as they were with its own client. */
-        fun ofMap(imagery: () -> Boolean): PatientCalls =
+        /** The one of the app. The connections are MapLibre's alone, as they were with its own client. */
+        val shared =
             PatientCalls(
                 OkHttpClient.Builder().dispatcher(Dispatcher().apply { maxRequestsPerHost = AT_ONCE }).build(),
                 MapRetry.shared,
-                imagery,
                 gone = StyleLoader::gone,
             )
     }
