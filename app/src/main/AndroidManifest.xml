@@ -66,11 +66,11 @@
             </intent-filter>
             <!--
               The site's links that open the app: a shared trip (R28), https://turlink.no/t/{code}, and the map,
-              https://turlink.no/map#…, both also under /nn, /en and /es. autoVerify makes them open the app with no question once the
+              https://turlink.no/kart#… (and /map#…, its old address), both also under /nn, /en and /es. autoVerify makes them open the app with no question once the
               server's /.well-known/assetlinks.json lists this package and its signing key (docs/passkeys.md; PASSKEY_ANDROID_PACKAGE and
               PASSKEY_ANDROID_FINGERPRINTS). Until then Android 12 and later opens them in the browser, and the person can allow them
               in the app's "Open by default" settings. The share path is only a prefix here, so the app reads the whole address itself and
-              believes only an exact /t/{code}, or exactly /map (links/AppLinks.kt).
+              believes only an exact /t/{code}, or exactly /kart or /map (links/AppLinks.kt).
             -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
@@ -82,6 +82,11 @@
                 <data android:pathPrefix="/nn/t/" />
                 <data android:pathPrefix="/en/t/" />
                 <data android:pathPrefix="/es/t/" />
+                <data android:path="/kart" />
+                <data android:path="/nn/kart" />
+                <data android:path="/en/kart" />
+                <data android:path="/es/kart" />
+                <!-- The map's address before the site moved it: links already sent keep it for good. -->
                 <data android:path="/map" />
                 <data android:path="/nn/map" />
                 <data android:path="/en/map" />

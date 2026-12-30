@@ -57,7 +57,7 @@ Do not save the password, proof or agreement. A refusal refreshes the site's req
 `POST /api/auth/passkey`, `DELETE /api/auth/token`, `GET /api/me`, `PATCH /api/me`, `DELETE /api/me`,
 `GET /api/passkeys`, `POST /api/passkeys/options`, `POST /api/passkeys`, `PATCH /api/passkeys/{id}`,
 `DELETE /api/passkeys/{id}`, `GET /api/sign-ins`, `DELETE /api/sign-ins/{id}`, `DELETE /api/sign-ins`,
-`HEAD /forgot-password`
+`HEAD /glemt-passord` (the site's page)
 
 </details>
 

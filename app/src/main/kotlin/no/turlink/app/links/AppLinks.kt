@@ -4,10 +4,11 @@ import no.turlink.app.network.ApiEndpoint
 import java.net.URI
 
 /**
- * The links of the site that open the app, `https://turlink.no/t/{code}` (R28) and `https://turlink.no/map#…`, taken from an
+ * The links of the site that open the app, `https://turlink.no/t/{code}` (R28) and `https://turlink.no/kart#…`, taken from an
  * intent that **anyone can send**: the activity is exported. Only the data address is read, never an extra, and it is believed only when
  * every part of it is the site's own: the scheme, the host exactly (no user info, no port the origin has not), a path that is exactly
- * `/t/{code}` with a code of the right shape, or exactly `/map`, each with an optional `/nn`, `/en`, `/es` before it. A query is ignored,
+ * `/t/{code}` with a code of the right shape, or exactly `/kart` or `/map` (the map's
+ * address before it moved, which old mails and shared links keep), each with an optional `/nn`, `/en`, `/es` before it. A query is ignored,
  * save for the route that a mail names on the map ([viewOf]), and so is the fragment of a share link. The address is parsed here by hand,
  * not with a URI class, so that nothing a lenient parser would forgive (a backslash, a space, an encoded dot) gets through.
  */
@@ -29,7 +30,7 @@ class AppLinks(
     }
 
     /**
-     * What the fragment of a [data] address says, or null for anything that is not the site's own `/map`. Where it names no view, no walk
+     * What the fragment of a [data] address says, or null for anything that is not the site's own map. Where it names no view, no walk
      * and not the finder, the query may name one public route as `r=` and its UUID: that is the address in the mails about a walker's route.
      */
     fun viewOf(data: String?): ViewLink? {
@@ -98,8 +99,8 @@ class AppLinks(
         /** The link's path as the site's pages have it, and only that. */
         private val PATH = Regex("\\A/(?:(?:nn|en|es)/)?t/([A-Za-z0-9]{22})\\z")
 
-        /** The map's path, and only that: no slash after it, nothing under it. */
-        private val MAP_PATH = Regex("\\A(?:/(?:nn|en|es))?/map\\z")
+        /** The map's path, new or old, and only that: no slash after it, nothing under it. */
+        private val MAP_PATH = Regex("\\A(?:/(?:nn|en|es))?/(?:kart|map)\\z")
 
         /** The links this build accepts: the site's, and in a debug build the address the app is configured against. */
         fun forBuild(

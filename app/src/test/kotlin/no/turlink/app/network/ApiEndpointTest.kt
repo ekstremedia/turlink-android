@@ -10,8 +10,8 @@ class ApiEndpointTest {
         for (language in listOf("nb", "nn", "en", "es")) {
             val root = "https://example.test/base"
             val localized = if (language == "nb") root else "$root/$language"
-            assertEquals("$localized/terms", ApiEndpoint.termsUrl("$root/api", language))
-            assertEquals("$localized/privacy", ApiEndpoint.privacyUrl("$root/api", language))
+            assertEquals("$localized/vilkar", ApiEndpoint.termsUrl("$root/api", language))
+            assertEquals("$localized/personvern", ApiEndpoint.privacyUrl("$root/api", language))
         }
     }
 
@@ -37,33 +37,33 @@ class ApiEndpointTest {
 
     @Test
     fun `the forgotten password page is the site's own, in each of its languages`() {
-        assertEquals("https://turlink.no/forgot-password", ApiEndpoint.passwordResetUrl("https://turlink.no/api"))
-        assertEquals("https://turlink.no/forgot-password", ApiEndpoint.passwordResetUrl("https://turlink.no/api", "nb"))
-        assertEquals("https://turlink.no/nn/forgot-password", ApiEndpoint.passwordResetUrl("https://turlink.no/api", "nn"))
-        assertEquals("http://10.0.2.2:8140/es/forgot-password", ApiEndpoint.passwordResetUrl("http://10.0.2.2:8140/api/", "es"))
+        assertEquals("https://turlink.no/glemt-passord", ApiEndpoint.passwordResetUrl("https://turlink.no/api"))
+        assertEquals("https://turlink.no/glemt-passord", ApiEndpoint.passwordResetUrl("https://turlink.no/api", "nb"))
+        assertEquals("https://turlink.no/nn/glemt-passord", ApiEndpoint.passwordResetUrl("https://turlink.no/api", "nn"))
+        assertEquals("http://10.0.2.2:8140/es/glemt-passord", ApiEndpoint.passwordResetUrl("http://10.0.2.2:8140/api/", "es"))
     }
 
     @Test
     fun `the password is changed on the site's own page, with nothing of the account in the address`() {
-        assertEquals("https://turlink.no/profile/edit", ApiEndpoint.profileEditUrl("https://turlink.no/api"))
-        assertEquals("http://10.0.2.2:8140/en/profile/edit", ApiEndpoint.profileEditUrl("http://10.0.2.2:8140/api/", "en"))
+        assertEquals("https://turlink.no/profil/rediger", ApiEndpoint.profileEditUrl("https://turlink.no/api"))
+        assertEquals("http://10.0.2.2:8140/en/profil/rediger", ApiEndpoint.profileEditUrl("http://10.0.2.2:8140/api/", "en"))
     }
 
     @Test
     fun `the map's and the GPX tool's addresses are the site's, in each of its languages`() {
-        assertEquals("https://turlink.no/map#12/61.5/8.8", ApiEndpoint.mapUrl("https://turlink.no/api", "nb", "#12/61.5/8.8"))
-        assertEquals("https://turlink.no/es/map#find", ApiEndpoint.mapUrl("https://turlink.no/api", "es", "#find"))
-        assertEquals("https://turlink.no/gpx#draw", ApiEndpoint.gpxUrl("https://turlink.no/api", "nb", draw = true))
-        assertEquals("https://turlink.no/nn/gpx", ApiEndpoint.gpxUrl("https://turlink.no/api", "nn", draw = false))
-        assertEquals("http://10.0.2.2:8140/en/gpx#draw", ApiEndpoint.gpxUrl("http://10.0.2.2:8140/api/", "en", draw = true))
+        assertEquals("https://turlink.no/kart#12/61.5/8.8", ApiEndpoint.mapUrl("https://turlink.no/api", "nb", "#12/61.5/8.8"))
+        assertEquals("https://turlink.no/es/kart#find", ApiEndpoint.mapUrl("https://turlink.no/api", "es", "#find"))
+        assertEquals("https://turlink.no/rediger-kart#draw", ApiEndpoint.gpxUrl("https://turlink.no/api", "nb", draw = true))
+        assertEquals("https://turlink.no/nn/rediger-kart", ApiEndpoint.gpxUrl("https://turlink.no/api", "nn", draw = false))
+        assertEquals("http://10.0.2.2:8140/en/rediger-kart#draw", ApiEndpoint.gpxUrl("http://10.0.2.2:8140/api/", "en", draw = true))
     }
 
     @Test
     fun `About's address is the site's about page in the app's language`() {
-        assertEquals("https://turlink.no/about", ApiEndpoint.aboutUrl("https://turlink.no/api", "nb"))
+        assertEquals("https://turlink.no/om", ApiEndpoint.aboutUrl("https://turlink.no/api", "nb"))
         listOf("nn", "en", "es").forEach {
-            assertEquals("https://turlink.no/$it/about", ApiEndpoint.aboutUrl("https://turlink.no/api", it))
+            assertEquals("https://turlink.no/$it/om", ApiEndpoint.aboutUrl("https://turlink.no/api", it))
         }
-        assertEquals("http://10.0.2.2:8140/en/about", ApiEndpoint.aboutUrl("http://10.0.2.2:8140/api/", "en"))
+        assertEquals("http://10.0.2.2:8140/en/om", ApiEndpoint.aboutUrl("http://10.0.2.2:8140/api/", "en"))
     }
 }

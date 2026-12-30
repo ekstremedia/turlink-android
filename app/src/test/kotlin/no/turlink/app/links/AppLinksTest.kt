@@ -96,14 +96,20 @@ class AppLinksTest {
     @Test
     fun `the site's map opens the app, with or without a language, a query or a fragment`() {
         listOf(
+            "https://turlink.no/kart",
+            "https://turlink.no/nn/kart",
+            "https://turlink.no/en/kart#14.2/61.5/8.8",
+            "https://turlink.no/es/kart?utm=x#find",
+            "https://TURLINK.NO/kart#",
+            // The address before the move: links, mails and exported files keep it for good.
             "https://turlink.no/map",
             "https://turlink.no/nn/map",
             "https://turlink.no/en/map#14.2/61.5/8.8",
             "https://turlink.no/es/map?utm=x#find",
-            "https://TURLINK.NO/map#",
         ).forEach { assertNotNull(it, release.viewOf(it)) }
+        assertEquals(14.2, release.viewOf("https://turlink.no/kart#14.2/61.5/8.8")?.view?.zoom)
         assertEquals(14.2, release.viewOf("https://turlink.no/map#14.2/61.5/8.8")?.view?.zoom)
-        assertEquals("a query is no fragment", null, release.viewOf("https://turlink.no/map?14.2/61.5/8.8")?.view)
+        assertEquals("a query is no fragment", null, release.viewOf("https://turlink.no/kart?14.2/61.5/8.8")?.view)
     }
 
     /** A made-up route, as the button of the mail "Your route is live" names it. */
@@ -114,6 +120,8 @@ class AppLinksTest {
     @Test
     fun `the button of a mail names its route in the query, in any language`() {
         listOf(
+            "/kart?r=$route",
+            "/nn/kart?r=$route",
             "/map?r=$route",
             "/nn/map?r=$route",
             "/es/map?r=${route.uppercase()}",
@@ -186,6 +194,10 @@ class AppLinksTest {
             "https://turlink.no/MAP$fragment",
             "https://turlink.no/x/map$fragment",
             "https://turlink.no/trips/map$fragment",
+            "https://turlink.no/kart/$fragment",
+            "https://turlink.no/kart/radar$fragment",
+            "https://turlink.no/karts$fragment",
+            "https://turlink.no/fr/kart$fragment",
             "turlink://map$fragment",
             "https://turlink.no/map#14.2/61.5/8.8 ",
             "https://turlink.no/map#walk=ExampleCode0000000000x\n",

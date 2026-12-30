@@ -697,7 +697,7 @@ class HttpAccountApiTest {
         runBlocking {
             answer = ScriptedAnswer(200)
             assertTrue(api.offersPasswordReset())
-            assertEquals("HEAD /forgot-password", sent().run { "$method $path" })
+            assertEquals("HEAD /glemt-passord", sent().run { "$method $path" })
             assertNull(sent().headers["authorization"])
 
             answer = ScriptedAnswer(404)

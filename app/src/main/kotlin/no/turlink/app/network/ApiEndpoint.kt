@@ -24,7 +24,7 @@ object ApiEndpoint {
     fun passwordResetUrl(
         rawApiBaseUrl: String,
         language: String = "nb",
-    ): String = sitePage(rawApiBaseUrl, language, "/forgot-password")
+    ): String = sitePage(rawApiBaseUrl, language, "/glemt-passord")
 
     /**
      * The site's "Edit profile", where the password is changed (`/api` has no route for it). Nothing of the account is in the
@@ -33,39 +33,39 @@ object ApiEndpoint {
     fun profileEditUrl(
         rawApiBaseUrl: String,
         language: String = "nb",
-    ): String = sitePage(rawApiBaseUrl, language, "/profile/edit")
+    ): String = sitePage(rawApiBaseUrl, language, "/profil/rediger")
 
     /** The terms the person is asked to accept when registering. */
     fun termsUrl(
         rawApiBaseUrl: String,
         language: String,
-    ): String = sitePage(rawApiBaseUrl, language, "/terms")
+    ): String = sitePage(rawApiBaseUrl, language, "/vilkar")
 
     /** The privacy notice in the same language as the terms. */
     fun privacyUrl(
         rawApiBaseUrl: String,
         language: String,
-    ): String = sitePage(rawApiBaseUrl, language, "/privacy")
+    ): String = sitePage(rawApiBaseUrl, language, "/personvern")
 
-    /** The site's About page (`/about`) in [language]: what the menu's About opens. */
+    /** The site's About page (`/om`) in [language]: what the menu's About opens. */
     fun aboutUrl(
         rawApiBaseUrl: String,
         language: String,
-    ): String = sitePage(rawApiBaseUrl, language, "/about")
+    ): String = sitePage(rawApiBaseUrl, language, "/om")
 
     /** The site's map in [language] with a view's [fragment] (`links/ViewLink.kt`): what Share this view hands out. */
     fun mapUrl(
         rawApiBaseUrl: String,
         language: String,
         fragment: String,
-    ): String = sitePage(rawApiBaseUrl, language, "/map") + fragment
+    ): String = sitePage(rawApiBaseUrl, language, "/kart") + fragment
 
     /** The site's GPX tool in [language]; [draw] starts a new route there, as the web's Draw route does (decision 4). */
     fun gpxUrl(
         rawApiBaseUrl: String,
         language: String,
         draw: Boolean,
-    ): String = sitePage(rawApiBaseUrl, language, "/gpx") + if (draw) "#draw" else ""
+    ): String = sitePage(rawApiBaseUrl, language, "/rediger-kart") + if (draw) "#draw" else ""
 
     private fun sitePage(
         rawApiBaseUrl: String,
