@@ -32,6 +32,9 @@ Record Google Play dates and versions only after public availability is confirme
 - 2026-12-29 · R21 · Remove a hidden area from every uploaded trip, however many there are, and also from what was taken out of a trip corrected on the web. Show how many trips are checked, and say so if it stops early.
 - 2026-12-29 · [Build setup](docs/dev-environment.md) · Verify new Gradle downloads against the published checksum before running the build.
 
+- 2026-12-30 · #1 · Update AndroidX Core to 1.20.0, MapLibre Native to 13.8.1 and KSP to 2.3.16 for their fixes, among them a map that could stay blank after returning from the background.
+- 2026-12-30 · #2 · Update org.json, which only the unit tests use, to 20261213 for its parsing fixes.
+
 - 2026-12-29 · [Contributing](CONTRIBUTING.md) · Add issue forms and private reporting guidance. Review OkHttp updates separately for MapLibre compatibility.
 
 - 2026-12-29 · [Emulator checks](scripts/__tests__/emulator.test.mjs) · Check the simulated boot state once, allow a busy runner more time, and explain how to find the small test map.
