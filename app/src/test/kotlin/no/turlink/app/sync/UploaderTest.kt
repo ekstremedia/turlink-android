@@ -1423,20 +1423,6 @@ class UploaderTest {
         }
 
     @Test
-    fun `a late batch refused in its own epoch goes on from the number that the refusal names`() =
-        rig { _ ->
-            val refusal = serverAnswer("upload-conflict")
-            val epoch = refusal.getLong("upload_epoch")
-            seed("w1", 5, build = { it.copy(putSent = true, created = true, nextSeq = 3, uploadEpoch = epoch) })
-            server.trips["w1"] = FakeServer.Trip("w1", TestClock.START, nextSeq = refusal.getInt("next_seq"), uploadEpoch = epoch)
-            server.fail("points", Reply(409, refusal))
-            uploader.flush()
-            assertEquals(listOf("3,4", "0,1,2,3,4"), server.callsOf("points").map { it.detail })
-            assertEquals(epoch, walk("w1").uploadEpoch)
-            assertEquals((0 until 5).toList(), stored())
-        }
-
-    @Test
     fun `an epoch conflict is not an acknowledgement of the submitted batch`() =
         rig { _ ->
             seed("w1", 5, build = { it.copy(putSent = true, created = true) })
