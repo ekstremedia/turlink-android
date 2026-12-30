@@ -21,7 +21,7 @@ okhttp = "4.12.0"
 # The last ALTCHA v2 client before java.util.HexFormat became mandatory (Android 14+).
 altcha = "2.0.1"
 junit = "4.13.2"
-orgJson = "20260814"
+orgJson = "20261213"
 # Background drain of the upload queue (docs/decisions.md D17): the version Play Services already brings in is 2.9.1.
 work = "2.12.0"
 # Tests only: Room and WorkManager need a real Android framework, which Robolectric gives the JVM (D16).
