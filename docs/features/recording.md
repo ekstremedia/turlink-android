@@ -109,7 +109,7 @@ A walk being recorded sends what was queued when its turn began. Points that com
 connection never holds a renewal back.
 
 After no answer at all, a new batch has half as many points as the one that was lost, rounded up and at least 50. It doubles with
-each `200`, up to 500. A `429` or a `5xx` changes nothing. A batch in doubt that is larger than that is settled with
+each full batch that gets a `200`, up to 500: the few points of a walk under way say nothing of the signal. A `429` or a `5xx` changes nothing. A batch in doubt that is larger than that is settled with
 `fence_upload` first. Always keep the epoch and go on from the number the server then names. Any other than the old one and the end
 of the batch says that somebody else wrote to the walk: drop the live secret, so that sharing ends and the walker is told. When the
 number is past the batch, check the points up to it against the hidden zones too.
