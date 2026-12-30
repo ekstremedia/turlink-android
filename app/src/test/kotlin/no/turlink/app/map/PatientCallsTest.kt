@@ -494,6 +494,28 @@ class PatientCallsTest {
         }
 
     @Test
+    fun `names are looked for three times and no more, for each time takes away the photographs in view`() =
+        runTest {
+            val rounds = rounds(0)
+            draws = Drew.SOME
+            answer = { offline() }
+            ask(LETTERS)
+            ask()
+            answer = { if ("basemap" in it.url.encodedPath) offline() else it.answered(200, "letters") }
+            advanceTimeBy(600_000)
+            assertEquals(listOf(5L, 20L, 65L), rounds)
+            assertEquals(listOf(true, true, true), named)
+
+            // Letters that are lost later are another matter.
+            answer = { offline() }
+            ask(MORE_LETTERS)
+            answer = { if ("basemap" in it.url.encodedPath) offline() else it.answered(200, "letters") }
+            advanceTimeBy(600_000)
+            assertEquals(6, named.size)
+            assertTrue(named.all { it })
+        }
+
+    @Test
     fun `names whose letters came are brought once, though other letters fail still`() =
         runTest {
             rounds(1, MORE_LETTERS)

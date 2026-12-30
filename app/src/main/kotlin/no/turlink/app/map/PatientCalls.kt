@@ -84,7 +84,8 @@ internal class PatientCalls(
     /**
      * Has the map that is shown [ask] once more while something is lost, as often as a held piece is asked for, for as long as this runs.
      * [ask] is told whether there are letters now for names that the map was drawn without, and says what the map drew. When that was
-     * nothing the round is still to be done, and the names are also when a piece that they are written on did not come in time.
+     * nothing the round is still to be done, and the names are also when a piece that they are written on did not come in time, up to
+     * [NAMES_LOOKS] times.
      */
     @OptIn(FlowPreview::class)
     suspend fun rounds(ask: suspend (names: Boolean) -> Drew) {
@@ -92,12 +93,16 @@ internal class PatientCalls(
         lettersLost.clear()
         lost.tryReceive()
         var names = false
+        var looks = 0
         var tries = 0
         var since = lost.receive()
         while (true) {
             retry.pause(tries, since)
             val mark = retry.mark()
-            names = lettersCame() || names
+            if (lettersCame()) {
+                names = true
+                looks = 0
+            }
             // MapLibre begins anew with all that has not come yet, so what is on its way comes first.
             out.debounce(QUIET_MS).first { it == 0 }
             // The map can have gone behind a screen meanwhile, where it draws nothing.
@@ -105,7 +110,8 @@ internal class PatientCalls(
             lost.tryReceive()
             missing.removeIf { it.over }
             val drew = ask(names)
-            names = names && nameless(drew)
+            if (names && drew != Drew.NOTHING) looks++
+            names = names && looks < NAMES_LOOKS && nameless(drew)
             if (drew == Drew.NOTHING || names || lettersLost.isNotEmpty()) lost.trySend(mark)
             val next = withTimeoutOrNull(CALM_MS) { lost.receive() }
             tries = if (next == null) 0 else tries + 1
@@ -276,6 +282,12 @@ internal class PatientCalls(
 
         /** When nothing has been lost for so long, the next is a new matter, and is not to wait as long as the last. */
         private const val CALM_MS = 60_000L
+
+        /**
+         * So often the map is to look for its names at the most. Each time it can be drawn coarser for a moment, and photographs are asked
+         * for anew, which are not kept on the phone.
+         */
+        private const val NAMES_LOOKS = 3
 
         /** As many at a time from one host as MapLibre's own client allows itself. */
         private const val AT_ONCE = 20

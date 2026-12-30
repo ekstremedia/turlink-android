@@ -190,6 +190,31 @@ class MapClientTest : MapPaneHarness() {
     }
 
     @Test
+    fun `names are brought in the next round too when the map drew, but not all of its view in time`() {
+        LoopbackHttpServer().use { server ->
+            surface()
+            server.answer = ScriptedAnswer(503)
+            letters(server)
+            ask("${server.url}$GROUND")
+            server.respond = { if (it.path == GROUND) ScriptedAnswer(503) else ScriptedAnswer(200, "letters") }
+            frames = 3
+            drawing.clear()
+            MapRetry.shared.networkBack()
+            compose.waitUntil(10_000) { drawing.size >= 2 }
+            compose.mainClock.advanceTimeBy(9_000)
+            // It is in front still when the time is up, and draws what it has.
+            frames = 2
+            compose.mainClock.advanceTimeBy(3_000)
+            compose.waitForIdle()
+            assertEquals("some tiles are not here yet", NAMES, drawing)
+            assertEquals("it has drawn", 0, frames)
+            frames = ALL
+            round()
+            assertEquals("now they are", NAMES, drawing)
+        }
+    }
+
+    @Test
     fun `MapLibre looks one zoom out for a moment when it is to ask again, and makes its tiles anew when there are names for them`() {
         LoopbackHttpServer().use { server ->
             surface()
