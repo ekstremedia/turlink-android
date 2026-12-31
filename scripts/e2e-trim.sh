@@ -59,6 +59,38 @@ api PATCH "trips/$TRIP" "{\"ended_at_ms\":$((START_MS + 390000)),\"lang\":\"nb\"
 "$EMU" anim off >/dev/null
 "$EMU" location 61.6215 8.2810
 
+# Reuse the disposable walk. Optionally exercise both kinds of photos against the paired site.
+if [ "${WALK_EDITOR_ONLY:-}" = "1" ]; then
+  say "places on a saved walk"
+  EXPECTED=0
+  if [ "${WALK_EDITOR_PHOTOS:-}" = "1" ]; then
+    EXPECTED=1
+    PLACE="$(node -e 'console.log(require("crypto").randomUUID())')"
+    # Use the middle of the synthetic walk, outside both hidden ends. The viewpoint is beside the line.
+    LOCATION="$(api GET "trips/$TRIP?fields=seq" | js 'JSON.stringify({lat:j.track.lat[20]+0.0002,lon:j.track.lon[20]}).slice(1,-1)')"
+    api PUT "trips/$TRIP/places/$PLACE" "$(printf '{"kind":"view","name":"Test","only_for_me":false,%s}' "$LOCATION")" >/dev/null
+    REVISION="$(api GET "trips/$TRIP/corrections" | js 'JSON.stringify(j.revision)')"
+    # A 48 × 32 two-colour PNG, without metadata.
+    PNG="iVBORw0KGgoAAAANSUhEUgAAADAAAAAgCAIAAADbtmxLAAAAOElEQVR4nO3OMQ0AMAgAMO6pQArSZnCawATZ1aQCGv3Oiry1IoSEhISEhISEhISEhISEhISEfoYG0R4ieekdfUQAAAAASUVORK5CYII="
+    PHOTO="$(printf '"image":"%s","revision":%s,"method":"manual"' "$PNG" "$REVISION")"
+    LINE="$(api GET "trips/$TRIP?fields=seq" | js 'JSON.stringify({lat:j.track.lat[20],lon:j.track.lon[20]}).slice(1,-1)')"
+    api POST "route-photos/for/trip/$TRIP" "{$PHOTO,$LINE}" >/dev/null
+    api POST "route-photos/for/trip/$TRIP" "$(printf '{%s,%s,"place_id":"%s"}' "$PHOTO" "$LOCATION" "$PLACE")" >/dev/null
+  fi
+  MAESTRO_USERNAME="$USERNAME" MAESTRO_PASSWORD="$PASSWORD" MAESTRO_NAME="Maestro kutt" \
+    MAESTRO_EDITOR_PHOTOS="${WALK_EDITOR_PHOTOS:-0}" "$MAESTRO" test .maestro/walk-editor.yaml
+  RESULT="$(api GET "trips/$TRIP?fields=seq" | js '[j.track.count, j.places?.length ?? 0].join(" ")')"
+  [ "$RESULT" = "40 $EXPECTED" ] || fail "expected the original forty points and the original places"
+  if [ "$EXPECTED" = "1" ]; then
+    ROUTE="$(api GET contributed-routes | js 'j.routes[0].id')"
+    [ "$(api GET "route-photos/for/trip/$TRIP" | js 'j.photos.length')" = "1" ] || fail "expected one remaining private photo"
+    [ "$(api GET "route-photos/for/route/$ROUTE" | js 'j.photos.map(p=>p.place_kind).join()')" = "view" ] || fail "expected one viewpoint photo in review"
+  fi
+  "$MAESTRO" test .maestro/steps/walk-withdraw.yaml
+  [ "$(api GET contributed-routes | js 'j.routes[0].status')" = "withdrawn" ] || fail "expected the suggestion to be withdrawn"
+  exit 0
+fi
+
 say "the trip is trimmed in the app"
 MAESTRO_USERNAME="$USERNAME" MAESTRO_PASSWORD="$PASSWORD" MAESTRO_NAME="Maestro kutt" "$MAESTRO" test .maestro/trim.yaml
 LEFT="$(api GET "trips/$TRIP?fields=seq" | js '[j.track.seq[0], j.track.seq.at(-1), j.trip.started_at_ms - '"$START_MS"', j.trip.ended_at_ms - '"$START_MS"'].join(" ")')"

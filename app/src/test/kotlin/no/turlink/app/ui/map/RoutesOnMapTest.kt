@@ -25,6 +25,7 @@ import no.turlink.app.routes.routeBody
 import no.turlink.app.routes.searchBody
 import no.turlink.app.sync.Reply
 import no.turlink.app.trips.Box
+import no.turlink.app.trips.LonLatPoint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -75,6 +76,17 @@ class RoutesOnMapTest {
         )
         runCurrent()
     }
+
+    @Test
+    fun `a place is centred above the panel without losing a closer zoom or heading`() =
+        test { routes ->
+            val place = LonLatPoint(10.0, 60.0)
+            routes.locate(place)
+            assertEquals(MapCommand.Link(LinkPlace(LatLon(60.0, 10.0), 16.0, 0.0)), moves.last())
+            camera = camera.copy(zoom = 17.0, bearing = 80.0)
+            routes.locate(place)
+            assertEquals(MapCommand.Link(LinkPlace(LatLon(60.0, 10.0), 17.0, 80.0)), moves.last())
+        }
 
     @Test
     fun `the finder waits for the ground over its panel before it asks`() =

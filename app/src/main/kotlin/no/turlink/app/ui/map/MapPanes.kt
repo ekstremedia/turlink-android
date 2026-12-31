@@ -926,6 +926,8 @@ internal fun Profile(
     /** The ground under the line has its colour too. */
     filled: Boolean = false,
     tag: String = "map-profile",
+    /** Public height samples can be unevenly spaced along a walk. */
+    fractions: List<Float>? = null,
 ) {
     if (profile !is Numbers.Profile.Drawn) return
     val name = stringResource(R.string.map_profile_label)
@@ -944,7 +946,7 @@ internal fun Profile(
         val span = maxOf(samples.max() - low, 1.0)
         val path = Path()
         samples.forEachIndexed { i, value ->
-            val x = size.width * i / maxOf(samples.size - 1, 1)
+            val x = size.width * (fractions?.get(i) ?: (i.toFloat() / maxOf(samples.size - 1, 1)))
             // The lowest at 83 % of the height and the highest at 13 %, as on the web (R36).
             val y = size.height * (0.83f - ((value - low) / span).toFloat() * 0.7f)
             if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)

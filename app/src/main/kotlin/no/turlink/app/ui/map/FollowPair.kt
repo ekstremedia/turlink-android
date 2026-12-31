@@ -513,6 +513,7 @@ internal fun RouteSheet(
     about: Boolean,
     actions: RouteSheetActions,
     card: Boolean,
+    showcase: RouteShowcase? = null,
     modifier: Modifier = Modifier,
 ) {
     val style = NumbersFormat.style(languageTag)
@@ -521,6 +522,7 @@ internal fun RouteSheet(
             SheetTitle(name.breaksAtHyphens(), Modifier.weight(1f).testTag("map-follow-name"))
             if (about) SheetLink(stringResource(R.string.map_follow_about), "map-follow-about", actions.onAbout)
         }
+        if (showcase != null) FollowedDetails(state, showcase, languageTag)
         state.way?.let {
             AlongBar(state, it)
             Ends(state, it, style, actions.onAim)

@@ -20,6 +20,8 @@ credentials = "1.6.0"
 okhttp = "4.12.0"
 # The last ALTCHA v2 client before java.util.HexFormat became mandatory (Android 14+).
 altcha = "2.0.1"
+avif = "1.3.0.841110fd"
+exif = "1.4.2"
 junit = "4.13.2"
 orgJson = "20261213"
 # Background drain of the upload queue (docs/decisions.md D17): the version Play Services already brings in is 2.9.1.
@@ -29,6 +31,7 @@ robolectric = "4.18.1"
 androidxTest = "1.7.0"
 
 [libraries]
+androidx-exif = { group = "androidx.exifinterface", name = "exifinterface", version.ref = "exif" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-core-location-altitude = { group = "androidx.core", name = "core-location-altitude", version.ref = "coreLocationAltitude" }
 androidx-appcompat = { group = "androidx.appcompat", name = "appcompat", version.ref = "appcompat" }
@@ -68,6 +71,7 @@ androidx-credentials-play-services-auth = { group = "androidx.credentials", name
 altcha = { group = "org.altcha", name = "altcha", version.ref = "altcha" }
 okhttp = { group = "com.squareup.okhttp3", name = "okhttp", version.ref = "okhttp" }
 
+avif = { group = "org.aomedia.avif.android", name = "avif", version.ref = "avif" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 org-json = { group = "org.json", name = "json", version.ref = "orgJson" }
 

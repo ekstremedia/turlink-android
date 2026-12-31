@@ -14,10 +14,10 @@
 
 ## What is not built
 
-- **What a person sees and can do** — Add GPX tracks and the review pencil show “Not ready yet”. Drawing and password resets open the site.
+- **What a person sees and can do** — Add GPX tracks shows “Not ready yet”. Drawing and password resets open the site.
 - **Rules it obeys** — R40. Keep unavailable actions explicit. Offline following does not guarantee a downloaded base map.
 - **Decisions behind it** — [D18](../decisions/foundations.md#d18) · [D24](../decisions/maps.md#d24) · [D25](../decisions/maps.md#d25) · [D27](../decisions/maps.md#d27) · [D35](../decisions/maps.md#d35) · [D36](../decisions/maps.md#d36) · [D69](../decisions/weather.md#d69) · [D78](../decisions/weather.md#d78)
-- **Shared across platforms** — Use one short notice. The editor, terrain view and push notifications are unavailable in this build.
+- **Shared across platforms** — Use one short notice. The full GPX editor, terrain view and push notifications are unavailable in this build.
 - **Android's own mechanism** — The native map needs a style on first load. Kotlin ports use the shared core’s test cases.
 - **Where the code is** — `ui/map/MapScreenModel.kt` `ui/map/MapScreen.kt`
 - **How it was checked** — `MapScreenModelTest`. Recheck these gaps when platform support changes.

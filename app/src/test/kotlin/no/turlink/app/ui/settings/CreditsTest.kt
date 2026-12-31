@@ -94,6 +94,8 @@ class CreditsTest {
             "jna" to "JNA",
             "androidx.credentials" to "AndroidX Credentials",
             "androidx.credentials.play.services.auth" to "Google Play services",
+            "androidx.exif" to "AndroidX ExifInterface",
+            "avif" to "libavif",
             "altcha" to "ALTCHA",
             "okhttp" to "OkHttp",
         )

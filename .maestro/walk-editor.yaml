@@ -1,0 +1,190 @@
+# Run with WALK_EDITOR_ONLY=1 scripts/e2e-trim.sh on a disposable emulator.
+# Use a saved walk that came from the server and never appeared on this phone.
+appId: no.turlink.app
+env:
+  USERNAME: ${MAESTRO_USERNAME}
+  PASSWORD: ${MAESTRO_PASSWORD}
+  NAME: ${MAESTRO_NAME}
+  PHOTOS: ${MAESTRO_EDITOR_PHOTOS}
+---
+- launchApp:
+    clearState: true
+    permissions:
+      all: allow
+- runFlow: steps/open-settings.yaml
+- runFlow: steps/choose-bokmal.yaml
+- pressKey: back
+- runFlow: steps/sign-in.yaml
+
+- runFlow: steps/open-mine.yaml
+- extendedWaitUntil:
+    visible: ${NAME}
+    timeout: 20000
+- tapOn: ${NAME}
+- extendedWaitUntil:
+    visible:
+      id: "map-review-controller"
+    timeout: 20000
+- tapOn:
+    id: "map-review-edit"
+- extendedWaitUntil:
+    visible:
+      id: "walk-photo-add"
+    timeout: 20000
+- runFlow:
+    when:
+      true: ${PHOTOS == '1'}
+    file: steps/walk-photos.yaml
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "walk-place-add"
+- tapOn:
+    id: "walk-place-add"
+- extendedWaitUntil:
+    visible:
+      id: "walk-place-map"
+    timeout: 10000
+- waitForAnimationToEnd
+- longPressOn:
+    id: "walk-place-map"
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "walk-place-kind-hut"
+- tapOn:
+    id: "walk-place-kind-hut"
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "walk-place-name"
+- tapOn:
+    id: "walk-place-name"
+- inputText: "Maestro"
+- hideKeyboard
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "walk-place-private"
+- tapOn:
+    id: "walk-place-private"
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "walk-place-save"
+- tapOn:
+    id: "walk-place-save"
+- extendedWaitUntil:
+    visible:
+      id: "walk-places"
+    timeout: 20000
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      text: ".*Maestro$"
+- tapOn:
+    text: ".*Maestro$"
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "walk-place-private"
+- assertVisible:
+    id: "walk-place-private"
+    checked: true
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "walk-place-delete"
+- tapOn:
+    id: "walk-place-delete"
+- tapOn:
+    id: "walk-editor-confirm"
+- extendedWaitUntil:
+    visible:
+      id: "walk-place-add"
+    timeout: 20000
+- extendedWaitUntil:
+    notVisible:
+      text: ".*Maestro$"
+    timeout: 20000
+- assertNotVisible:
+    id: "walk-editor-error"
+- tapOn:
+    id: "walk-editor-back"
+
+# The owner can suggest this same saved walk. No photo, place or location is supplied by the test device.
+- extendedWaitUntil:
+    visible:
+      id: "map-review-controller"
+    timeout: 10000
+- tapOn:
+    id: "map-trip-menu-.*"
+- tapOn:
+    id: "walk-suggest"
+- extendedWaitUntil:
+    visible:
+      id: "walk-publication"
+    timeout: 20000
+- runFlow:
+    when:
+      visible:
+        id: "walk-join"
+    commands:
+      - tapOn:
+          id: "walk-join"
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "walk-next"
+- tapOn:
+    id: "walk-next"
+- assertVisible:
+    id: "walk-title"
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "walk-next"
+- tapOn:
+    id: "walk-next"
+- runFlow:
+    when:
+      true: ${PHOTOS == '1'}
+    commands:
+      - tapOn:
+          id: "walk-include-place-.*"
+      - scrollUntilVisible:
+          element:
+            id: "walk-include-photo-.*"
+      - tapOn:
+          id: "walk-include-photo-.*"
+      - assertVisible:
+          id: "walk-include-photo-.*"
+          checked: true
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "walk-next"
+- tapOn:
+    id: "walk-next"
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "walk-walked"
+- tapOn:
+    id: "walk-walked"
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "walk-accepted"
+- tapOn:
+    id: "walk-accepted"
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "walk-submit"
+- tapOn:
+    id: "walk-submit"
+- extendedWaitUntil:
+    visible:
+      id: "walk-submitted"
+    timeout: 20000

@@ -1,0 +1,23 @@
+<resources>
+    <string name="route_place_show">Ver en el mapa</string>
+    <string name="route_places_one">1 lugar en la ruta</string>
+    <string name="route_places_count">%1$s lugares en la ruta</string>
+    <string name="route_place_locate">Ver %1$s en el mapa</string>
+    <string name="route_photos_retry">Volver a intentar</string>
+    <string name="route_photos_none">Todavía no hay fotos.</string>
+    <string name="route_photos_loading">Cargando fotos…</string>
+    <string name="route_photos_failure">Fotos no disponibles.</string>
+    <string name="route_photos_previous">Foto anterior</string>
+    <string name="route_photos_next">Foto siguiente</string>
+    <string name="route_photos_title">Fotos</string>
+    <string name="route_preview_children">Niños</string>
+    <string name="route_preview_wheelchair">Sillas de ruedas</string>
+    <string name="route_preview_stroller">Carritos de bebé</string>
+    <string name="route_preview_season">Temporada</string>
+    <string name="route_preview_suitable">Apta para</string>
+    <string name="route_preview_ascent">Desnivel positivo</string>
+    <string name="route_preview_time">Duración estimada</string>
+    <string name="route_preview_walked">Recorrida en %1$s</string>
+    <string name="route_preview_walked_on">Recorrida el %1$s</string>
+    <string name="route_follow_details">Detalles de la ruta</string>
+</resources>

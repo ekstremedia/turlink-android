@@ -140,6 +140,7 @@ import no.turlink.app.routes.RouteFinderState
 import no.turlink.app.routes.RoutePaths
 import no.turlink.app.routes.RoutePress
 import no.turlink.app.routes.RouteProblem
+import no.turlink.app.routes.RouteStory
 import no.turlink.app.routes.RouteWords
 import no.turlink.app.sync.SharePhase
 import no.turlink.app.trips.FinderGroups
@@ -216,6 +217,7 @@ fun MapScreen(
     onLogout: () -> Unit,
     onOpenFriends: () -> Unit,
     onOpenStats: () -> Unit,
+    onContribution: (trip: String?, edit: Boolean) -> Unit,
     onShareTrip: (uuid: String, title: String) -> Unit,
     onOpenPage: (uuid: String, title: String) -> Unit,
     onDrawn: () -> Unit,
@@ -455,6 +457,13 @@ fun MapScreen(
     // A route too small to be seen as a line has a dot. That changes slowly with the zoom, so it is worked out for halves of it.
     val zoomStep = camera?.let { floor(it.zoom * 2) }
     val catalogue = !recording && ui.showsCatalogue(found.open?.favourite == true)
+    val visible = inFront && !LocalVeiled.current && !ui.fullscreen
+    val displayed = found.open?.preview?.takeIf { visible && catalogue && finding && !ui.routeSelected }
+    val walking = following?.marked?.story?.takeIf { visible && ui.pair == PairHalf.ROUTE && paired(following, browse, ui, recording) }
+    val showcase =
+        remember(displayed, walking) {
+            (displayed?.let(::RouteStory) ?: walking)?.let { RouteShowcase(it, model.routes::locate) }
+        }
     val reportPin by model.reports.pin.collectAsStateWithLifecycle(null)
     val paths =
         remember(found, near, zoomStep, catalogue, ui.routeSelected, reportPin) {
@@ -596,6 +605,7 @@ fun MapScreen(
                     onSettled = model::viewSettled,
                     onTrip = model::openReview,
                     paths = paths,
+                    showcase = showcase,
                     course = course,
                     trim = trimLine?.let { line -> trimming?.let { TrimShown(line, it.ends) } },
                     covered = underPanel,
@@ -630,6 +640,7 @@ fun MapScreen(
                 ZonePlacing(ui.placing?.radiusM, camera?.metresPerPixel, Modifier.fillMaxSize())
 
                 MapPaneLayer(
+                    showcase = showcase,
                     model = model,
                     ui = ui,
                     state = state,
@@ -664,6 +675,7 @@ fun MapScreen(
                             onOpenSettings = onOpenSettings,
                             onOpenFriends = onOpenFriends,
                             onOpenStats = onOpenStats,
+                            onContribution = onContribution,
                             onAbout = { openInBrowser(context, ApiEndpoint.aboutUrl(BuildConfig.API_BASE_URL, language)) },
                             onGpx = { openInBrowser(context, ApiEndpoint.gpxUrl(BuildConfig.API_BASE_URL, language, draw = false)) },
                             onDraw = { openInBrowser(context, ApiEndpoint.gpxUrl(BuildConfig.API_BASE_URL, language, draw = true)) },
@@ -712,6 +724,7 @@ internal class PaneActions(
     val onOpenSettings: () -> Unit = {},
     val onOpenFriends: () -> Unit = {},
     val onOpenStats: () -> Unit = {},
+    val onContribution: (String?, Boolean) -> Unit = { _, _ -> },
     val onAbout: () -> Unit = {},
     val onGpx: () -> Unit = {},
     val onDraw: () -> Unit = {},
@@ -777,6 +790,7 @@ internal fun MapPaneLayer(
     weatherGrow: WeatherGrow = remember { WeatherGrow() },
     /** Which part of the screen a finger is on, for a tap outside the forecast and the layers panel. */
     taps: TapOutside = remember { TapOutside() },
+    showcase: RouteShowcase? = null,
 ) {
     val context = LocalContext.current
     val settings by model.settings.collectHere()
@@ -900,13 +914,27 @@ internal fun MapPaneLayer(
 
     val reviewed = review?.trip?.takeIf { review.status == ReviewStatus.READY }
     val reviewTitle = reviewed?.let { rowTitle(it.name, it.startedAtMs, it.utcOffsetS) }.orEmpty()
+    // The account can change a frame before the model clears its old review and saved card.
+    val sameOwner = accountOwner == model.owner.collectHere().value
     val reviewActions =
         ReviewActions(
             onClose = model::closeReview,
             onProgress = model.browse::setProgress,
             onPlay = model.browse::togglePlay,
             onFollow = actions.onFollow,
-            onEdit = model::notReady,
+            onEdit = {
+                if (!signedIn) {
+                    actions.onOpenAccount()
+                } else if (sameOwner) {
+                    reviewed?.let { actions.onContribution(it.uuid, true) }
+                }
+            },
+            onSuggest =
+                if (signedIn && sameOwner) {
+                    { trip -> actions.onContribution(trip.uuid, false) }
+                } else {
+                    null
+                },
             onRecord = {
                 model.closeReview()
                 actions.onRecord()
@@ -919,8 +947,6 @@ internal fun MapPaneLayer(
             onTrim = { model.trim(it.uuid) },
             onStats = { model.browse.walkStats() },
         )
-    // The account can change a frame before the model clears its old review and saved card.
-    val sameOwner = accountOwner == model.owner.collectHere().value
     if (LocalInFront.current && signedIn && sameOwner && reviewing && review?.walkStats != null) {
         WalkStatsDialog(
             review.walkStats,
@@ -1144,6 +1170,7 @@ internal fun MapPaneLayer(
             name = shown.name,
             languageTag = language,
             about = shown.about,
+            showcase = showcase?.takeIf { it.story == shown.state.marked?.story },
             actions =
                 RouteSheetActions(
                     onAim = { model.askFollow(FollowAsk.Aim(it)) },
@@ -1219,7 +1246,7 @@ internal fun MapPaneLayer(
                 followed = shown.followed,
                 position = here,
                 words = routeWords,
-                actions = routeActions(model.routes, actions.onFollowRoute),
+                actions = routeActions(model.routes, actions.onFollowRoute, showcase),
                 report = remember(signedIn) { ReportSlot(model.reports, signedIn, actions.onOpenAccount) },
                 favourites = shown.favourites,
                 wait = waiting,
@@ -1552,6 +1579,7 @@ internal fun MapPaneLayer(
                         language,
                         onOpen = { if (it.offer != null) model.takeTrimOffer() else model.openWalkStats(it.uuid) },
                         onClose = model::dropTrimOffer,
+                        onContribution = if (signedIn && sameOwner) { edit -> actions.onContribution(it.uuid, edit) } else null,
                         modifier = Modifier.padding(horizontal = 12.dp).heightIn(max = rooms.foot),
                     )
                 }
@@ -2018,6 +2046,10 @@ internal fun MapPaneLayer(
         onClose = { model.setMenu(false) },
         actions =
             MenuActions(
+                onContributions = {
+                    model.setMenu(false)
+                    actions.onContribution(null, false)
+                },
                 onStats = {
                     model.setMenu(false)
                     actions.onOpenStats()
@@ -2118,9 +2150,11 @@ private data class RouteSheetShown(
 private fun routeActions(
     routes: RoutesOnMap,
     onFollow: () -> Unit,
+    showcase: RouteShowcase?,
 ): RouteActions =
     with(routes.finder) {
         RouteActions(
+            showcase = showcase,
             onType = ::type,
             onSubmit = ::submit,
             onToggle = ::toggle,

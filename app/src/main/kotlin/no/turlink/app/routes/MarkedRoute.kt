@@ -3,6 +3,15 @@ package no.turlink.app.routes
 import no.turlink.app.trips.LonLatPoint
 import org.json.JSONObject
 
+/** Facts from the exact version being followed. The line lives in the route cache and no image is persisted. */
+data class RouteStory(
+    val summary: RouteSummary,
+    val revision: String,
+    val notes: WalkerNotes?,
+) {
+    constructor(preview: RoutePreview) : this(preview.summary, preview.revision, preview.notes)
+}
+
 /**
  * A route of the catalogue as it is followed: what [no.turlink.app.trips.CachedRoute] keeps of one beside its line, so that the service can
  * take it up again after it was killed, and with no network. The line that is kept is the source's own. It is nobody's trip.
@@ -23,6 +32,8 @@ data class MarkedRoute(
     val ways: Boolean = false,
     /** Whose it is where a walker has made it, for the credit. Null of the catalogue's. */
     val walker: RouteNotice? = null,
+    /** Absent in older saved copies. */
+    val story: RouteStory? = null,
 ) {
     /** What following it is told apart by. Never the uuid of a trip. */
     val key: String get() = keyOf(id, part)
@@ -49,6 +60,7 @@ data class MarkedRoute(
             .putOpt("day", sourceDay)
             .put("ways", ways)
             .put(WALKER, walker?.let(RoutesJson::write) ?: JSONObject.NULL)
+            .putOpt("story", story?.let(RoutesJson::write))
             .toString()
 
     companion object {
@@ -82,6 +94,7 @@ data class MarkedRoute(
                 // Not in what a build before D94 wrote, which followed no such route.
                 ways = json.optBoolean("ways", false),
                 walker = if (untold) RouteNotice.WALKERS else RoutesJson.noticeOf(json.optJSONObject(WALKER)),
+                story = RoutesJson.storyOf(json.optJSONObject("story"))?.takeIf { it.summary.id == json.getString("id") },
             )
         }
     }

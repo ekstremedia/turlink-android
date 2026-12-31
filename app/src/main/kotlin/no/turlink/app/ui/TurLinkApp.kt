@@ -29,6 +29,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import no.turlink.app.account.AccountUiState
 import no.turlink.app.account.AccountViewModel
+import no.turlink.app.contributions.ContributionModel
+import no.turlink.app.contributions.ContributionScreen
 import no.turlink.app.i18n.AppLocale
 import no.turlink.app.links.LinkRequests
 import no.turlink.app.links.SiteLink
@@ -63,7 +65,7 @@ import no.turlink.app.ui.theme.StatusGround
  * menu leads to the account, the settings and the friends; a trip's menu to its share sheet and its flyover; a link of the site to the
  * trip it points to. What a screen is about (a trip, a share code) is held by [SocialViewModel], never in saved state.
  */
-internal enum class Screen { Map, Account, Settings, Friends, Share, SharedLink, Flyover, Stats }
+internal enum class Screen { Map, Account, Settings, Friends, Share, SharedLink, Flyover, Stats, Contributions }
 
 /** Back and incoming trip links can both abandon a login without submitting its password. */
 internal fun Screen.cancelAbandonedLogin(
@@ -156,6 +158,7 @@ fun TurLinkApp() {
     val accountViewModel: AccountViewModel = viewModel(factory = AccountViewModel.Factory)
     val mapModel: MapScreenModel = viewModel()
     val social: SocialViewModel = viewModel()
+    val contributions: ContributionModel = viewModel()
     val account by accountViewModel.state.collectAsStateWithLifecycle()
     val signedInOwner = (account as? AccountUiState.SignedIn)?.let { Owners.account(it.user.id) }
     val autofill = LocalAutofillManager.current
@@ -191,6 +194,7 @@ fun TurLinkApp() {
         target: Screen,
         back: Boolean = target == Screen.Map,
     ) {
+        if (target != Screen.Contributions) contributions.close()
         screen.cancelAbandonedLogin(target, accountViewModel.state.value, autofill)
         accountViewModel.clearMessage()
         if (target != screen) depth += if (back) -1 else 1
@@ -283,6 +287,10 @@ fun TurLinkApp() {
     val front: Pair<Shown, About>? =
         when (screen) {
             Screen.Map, Screen.Account, Screen.Settings -> Shown(screen, depth) to About()
+            Screen.Contributions ->
+                contributions.session?.takeIf { it.owner == signedInOwner }?.let {
+                    Shown(screen, depth, visits) to About(contribution = it)
+                }
             Screen.Stats -> if (account is AccountUiState.SignedIn) Shown(screen, depth, visits) to About() else null
             Screen.Friends -> Shown(screen, depth, visits) to About(friends = social.friends)
             Screen.Share ->
@@ -318,6 +326,13 @@ fun TurLinkApp() {
                         onLogout = accountViewModel::signOut,
                         onOpenFriends = ::openFriends,
                         onOpenStats = { open(Screen.Stats) },
+                        onContribution = { trip, edit ->
+                            if (signedInOwner != null) {
+                                contributions.start(signedInOwner, trip, edit)
+                                visits++
+                                open(Screen.Contributions)
+                            }
+                        },
                         onShareTrip = { uuid, title ->
                             if (signedInOwner != null) {
                                 social.shareTarget = SocialViewModel.ShareTarget(uuid, title, signedInOwner)
@@ -337,6 +352,10 @@ fun TurLinkApp() {
                 when (here.screen) {
                     // The map is not one of the screens over itself.
                     Screen.Map -> Unit
+                    Screen.Contributions ->
+                        about.contribution?.takeIf { it.owner == signedInOwner }?.let {
+                            ContributionScreen(it, activeLocale.tag) { if (screen == Screen.Contributions) open(Screen.Map) }
+                        }
                     Screen.Friends -> {
                         // Back to the map; its menu's counts are read again there, for what was answered meanwhile.
                         val leave = {

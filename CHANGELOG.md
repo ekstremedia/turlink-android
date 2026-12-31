@@ -5,7 +5,8 @@ Record Google Play dates and versions only after public availability is confirme
 
 ## Unreleased
 
-- 2026-12-31 · [turlink#48](https://github.com/ekstremedia/turlink/issues/48), [D111](docs/decisions/guidance.md#d111) · The heatmap now follows the walks as you zoom. Tap a line to open the walk or choose one where several meet.
+- 2026-12-31 · [turlink#48](https://github.com/ekstremedia/turlink/issues/48), [D112](docs/decisions/guidance.md#d112) · The heatmap now follows the walks as you zoom. Tap a line to open the walk or choose one where several meet.
+- 2026-12-31 · [turlink#59](https://github.com/ekstremedia/turlink/issues/59) · Add places and photos to saved walks and submit a separate public route from your phone. Check review decisions and withdraw a submission. See photos, places, seasons and elevation before choosing a route. This lets walkers contribute and use detailed routes without opening the web editor.
 
 - 2026-12-30 · turlink#38, [Sharing](docs/features/sharing.md#map-links-and-share-this-view) · Links to the map open the app at its new address, `/kart`, as well as at the old `/map`. Links the app opens or shares use the site's Norwegian addresses.
 - 2026-12-30 · turlink#41, [D110](docs/decisions/guidance.md#d110) · Choose what a live link shows, change it while you share, open it in the browser and see how many are watching. The link also survives half an hour without contact, so that a tunnel or a valley does not end it for those who follow.
