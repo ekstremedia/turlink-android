@@ -36,12 +36,25 @@ class TripsJsonTest {
     }
 
     @Test
-    fun `heat cells need three arrays as long as one another, all numbers`() {
-        val cells = TripsJson.heat(json("""{"cell_m":100,"cells":{"lon":[10.2,10.3],"lat":[60.1,60.2],"n":[3,1]}}"""))!!
-        assertEquals(100.0, cells.cellM, 0.0)
-        assertEquals(listOf(3, 1), cells.n)
-        assertNull(TripsJson.heat(json("""{"cell_m":100,"cells":{"lon":[10.2],"lat":[60.1,60.2],"n":[3]}}""")))
-        assertNull(TripsJson.heat(json("""{"cell_m":100,"cells":{"lon":["x"],"lat":[1],"n":[1]}}""")))
+    fun `the server heat fixture shares the path without joining its two parts`() {
+        val trail = TripsJson.heat(serverAnswer("heat-lines"))!!.single()
+        assertEquals(listOf("Pine", "Birch"), trail.walks.map { it.name })
+        assertEquals(listOf(2, 2), trail.parts.map { it.n })
+        assertEquals(listOf(3, 2), trail.parts.map { it.line.size })
+        assertEquals(LonLatPoint(10.003, 60.001), trail.parts.first().line[1])
+        assertTrue(trail.walks.first().lines === trail.walks.last().lines)
+        assertEquals(1_766_138_400_000L, trail.walks.first().startedAtMs)
+        assertEquals(482.02, trail.walks.first().distanceM!!, 0.01)
+    }
+
+    @Test
+    fun `a malformed heat part cannot bridge a gap or open an unidentified walk`() {
+        assertEquals(emptyList<HeatTrail>(), TripsJson.heat(json("""{"trails":[]}""")))
+        assertNull(TripsJson.heat(json(heatJson(0))))
+        assertNull(TripsJson.heat(json(heatJson(13))))
+        assertNull(TripsJson.heat(json(heatJson().replace("[10,60]", "[10,60],null"))))
+        assertNull(TripsJson.heat(json(heatJson().replace("[10,60]", "[10,91]"))))
+        assertNull(TripsJson.heat(json(heatJson().replace("h1", ""))))
         assertNull(TripsJson.heat(json("""{"cells":{"lon":[],"lat":[],"n":[]}}""")))
         assertNull(TripsJson.heat(null))
     }

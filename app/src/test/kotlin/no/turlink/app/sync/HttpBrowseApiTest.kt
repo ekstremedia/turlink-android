@@ -55,11 +55,12 @@ class HttpBrowseApiTest {
         }
 
     @Test
-    fun `heat asks for the box and the zoom`() =
+    fun `heat asks for grouped lines in the region at the requested zoom`() =
         runBlocking {
-            answer(200, """{ "cell_m": 100, "cells": [] }""")
+            answer(200, """{ "trails": [] }""")
             api.heat("tok", Box(10.0, 59.0, 11.0, 60.0), z = 12, friends = true)
             assertEquals("/api/trips/heat", sent().path)
+            assertTrue(sent().query.contains("lines=1"))
             assertTrue(sent().query.contains("z=12"))
             assertTrue(sent().query.contains("friends=1"))
         }

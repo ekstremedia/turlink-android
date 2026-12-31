@@ -124,6 +124,14 @@ interface TripsCacheDao {
         until: Long,
     )
 
+    /** Discard the complete region when a walk is erased. Its neighbours' counts need a new answer too. */
+    @Query("DELETE FROM heat_cache WHERE owner = :owner AND savedAtMs <= :until AND instr(cells, :uuid) > 0")
+    suspend fun deleteHeatContaining(
+        owner: String,
+        uuid: String,
+        until: Long,
+    )
+
     /** The heat views that counted the friends' trips. */
     @Query("DELETE FROM heat_cache WHERE owner = :owner AND friends = 1 AND savedAtMs <= :until")
     suspend fun deleteFriendHeatOf(

@@ -31,8 +31,13 @@ data class CachedHeat(
     val z: Int,
     val friends: Boolean,
     val box: Box,
-    val cells: HeatCells,
-)
+    val json: String,
+) {
+    companion object {
+        /** All zooms share one entry. The old cell entries used 0..22 and must never be read as lines. */
+        const val LINES = -1
+    }
+}
 
 /**
  * What the device keeps of other trips so that the map draws them offline and a route that is followed never asks the network

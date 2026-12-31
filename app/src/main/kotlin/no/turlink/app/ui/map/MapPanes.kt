@@ -101,8 +101,8 @@ object MapColours {
     /** The marked routes of the finder: the web's `--found-route`. */
     val Found = Color(0xFF8A2F6B)
 
-    /** The squares of the heatmap (R30). */
-    val Heat = Color(0xFFE0852B)
+    /** The coolest line on the heatmap (R30). */
+    val Heat = Color(0xFF7139AC)
 
     /** The north end of the compass needle. */
     val North = Color(0xFFD93A2B)

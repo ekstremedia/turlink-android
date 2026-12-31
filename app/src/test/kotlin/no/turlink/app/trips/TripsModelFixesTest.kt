@@ -252,11 +252,11 @@ class TripsModelFixesTest {
             deps.heat = true
             api.heatReply = {
                 deps.login = Login("tok-b2", "b2")
-                Reply(200, org.json.JSONObject("""{"cell_m":100,"cells":{"lon":[10.0],"lat":[60.0],"n":[2]}}"""))
+                Reply(200, org.json.JSONObject(heatJson()))
             }
             val model = model()
             settle(model)
-            assertNull(deps.cache.heatCovering("a1", 12, false, Box(10.0, 60.0, 10.1, 60.05)))
+            assertNull(deps.cache.heatCovering("a1", CachedHeat.LINES, false, Box(10.0, 60.0, 10.1, 60.05)))
         }
 
     // ----------------------------------------------------------------------------------------------------------------

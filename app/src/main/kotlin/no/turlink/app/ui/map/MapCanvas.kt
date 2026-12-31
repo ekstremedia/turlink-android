@@ -5,7 +5,6 @@ import android.graphics.PointF
 import android.graphics.RectF
 import android.os.SystemClock
 import android.view.MotionEvent
-import androidx.annotation.ColorInt
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.layout.Box
@@ -29,7 +28,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.graphics.ColorUtils
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -57,7 +55,7 @@ import no.turlink.app.routes.PathHit
 import no.turlink.app.routes.RoutePaths
 import no.turlink.app.trips.Box
 import no.turlink.app.trips.DrawnRoute
-import no.turlink.app.trips.HeatSquare
+import no.turlink.app.trips.HeatTrail
 import no.turlink.app.trips.LonLatPoint
 import no.turlink.app.trips.SettledView
 import no.turlink.app.trips.TracksView
@@ -123,12 +121,6 @@ private const val SRC_START = "tl-start"
 private const val SRC_RING = "tl-ring"
 private const val SRC_HERE = "tl-here"
 private const val SRC_ZONES = "tl-zones"
-private const val SRC_HEAT = "tl-heat"
-private const val HEAT_FILL = "tl-heat-fill"
-
-/** How strong a square is, of 255: a quarter where one trip went, seven tenths where twelve did. */
-private const val HEAT_FAINT = 64
-private const val HEAT_STRONG = 179
 private const val SRC_MARKERS = "tl-markers"
 
 /** The lowest layer of the person's own place. */
@@ -176,7 +168,7 @@ data class Overlay(
     val tracks: TracksView,
     val position: Position?,
     val zones: List<ZoneCircle> = emptyList(),
-    val heat: List<HeatSquare> = emptyList(),
+    val heat: List<HeatTrail> = emptyList(),
     val review: List<List<LonLatPoint>> = emptyList(),
     val dot: LonLatPoint? = null,
     val followed: List<List<LonLatPoint>> = emptyList(),
@@ -281,6 +273,7 @@ internal fun MapCanvas(
     val inFront = LocalInFront.current
     val settled by rememberUpdatedState(onSettled)
     val tapped by rememberUpdatedState(onTrip)
+    val heat by rememberUpdatedState(remember(overlay.heat, overlay.emptied) { HeatWalks(overlay.heat) })
     val drawn by rememberUpdatedState(onDrawn)
     val rested by rememberUpdatedState(onRest)
     val brokeOff by rememberUpdatedState(onBrokeOff)
@@ -424,7 +417,21 @@ internal fun MapCanvas(
                     },
                 ),
             )
-            // A tap on a start marker or on a line of another trip opens that trip's review; the nearest feature under the finger wins.
+            mapView.setOnHoverListener { _, event ->
+                if (event.actionMasked == MotionEvent.ACTION_HOVER_EXIT || heat.choices.isNotEmpty()) {
+                    heat.pointed = null
+                } else {
+                    val r = 5f * mapView.resources.displayMetrics.density
+                    val rect = RectF(event.x - r, event.y - r, event.x + r, event.y + r)
+                    heat.pointed =
+                        heat
+                            .hits(loaded, rect)
+                            .firstOrNull()
+                            ?.walks
+                            ?.first()
+                }
+                false
+            }
             loaded.addOnMapClickListener { at ->
                 // First, as any press on the map: it closes what is open over it, and does its own work too (R35, R46).
                 val closed = told()
@@ -448,13 +455,16 @@ internal fun MapCanvas(
                 if (aiming?.let { aimAt(loaded, it, at, screen, mapView.resources.displayMetrics.density) } == true) {
                     return@addOnMapClickListener true
                 }
-                val hit =
+                val rect = RectF(screen.x - r, screen.y - r, screen.x + r, screen.y + r)
+
+                fun tripAt(layer: String) =
                     loaded
-                        .queryRenderedFeatures(
-                            RectF(screen.x - r, screen.y - r, screen.x + r, screen.y + r),
-                            "tl-markers",
-                            "tl-tracks-line",
-                        ).firstNotNullOfOrNull { f -> if (f.hasProperty("trip")) f.getStringProperty("trip") else null }
+                        .queryRenderedFeatures(rect, layer)
+                        .firstNotNullOfOrNull { f -> if (f.hasProperty("trip")) f.getStringProperty("trip") else null }
+                // A footprint is an explicit button. Else heat wins over overlapping My tracks lines (R30).
+                val marker = tripAt("tl-markers")
+                if (marker == null && heat.pick(heat.hits(loaded, rect), tapped)) return@addOnMapClickListener true
+                val hit = marker ?: tripAt("tl-tracks-line")
                 if (hit != null) tapped(hit)
                 val taken =
                     hit != null || pressRoute(loaded, routes.takeIf { routesShown != null }, screen, mapView, pressed, partPressed)
@@ -465,6 +475,7 @@ internal fun MapCanvas(
                 taken
             }
             loaded.addOnCameraMoveStartedListener { reason ->
+                heat.pointed = null
                 if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
                     glide.fingers()
                     rest.fingers = true
@@ -476,7 +487,10 @@ internal fun MapCanvas(
             middle.read = { uncovered(loaded)?.middle }
         }
         mapView.addOnDidFinishRenderingMapListener { fully -> if (fully && ready > 0) drawn(false) }
-        onDispose { middle.read = { null } }
+        onDispose {
+            mapView.setOnHoverListener(null)
+            middle.read = { null }
+        }
     }
 
     // A map that cannot draw all of its view (no connection) is not to stay covered for it.
@@ -564,12 +578,21 @@ internal fun MapCanvas(
 
     // The heat, My tracks, the trip that is looked at and the followed route ease in and out, each by itself: nothing breaks off the way
     // of another.
-    LaunchedEffect(ready, overlay.heat, overlay.emptied) {
+    val highlighted = heat.highlighted
+    LaunchedEffect(ready, heat, highlighted) {
         val style = map?.style?.takeIf { it.isFullyLoaded } ?: return@LaunchedEffect
+        val json = highlighted?.lines?.let { withContext(Dispatchers.Default) { heatHighlight(it) } } ?: EMPTY
+        if (style.isFullyLoaded) style.source(SRC_HEAT_FOCUS)?.setGeoJson(json)
+    }
+    LaunchedEffect(ready, heat) {
+        val style = map?.style?.takeIf { it.isFullyLoaded } ?: return@LaunchedEffect
+        val answer = heat
+        val json = withContext(Dispatchers.Default) { heatLines(answer.trails, answer.generation) }
+        if (!style.isFullyLoaded) return@LaunchedEffect
         heatEase.ease(
             there = overlay.heat.isNotEmpty(),
             emptied = overlay.emptied,
-            fill = { style.source(SRC_HEAT)?.setGeoJson(heatSquares(overlay.heat)) },
+            fill = { style.source(SRC_HEAT)?.setGeoJson(json) },
             draw = { style.drawAt(it, HEAT_STRENGTHS) },
             empty = { style.empty(SRC_HEAT) },
         )
@@ -751,6 +774,7 @@ internal fun MapCanvas(
 
     Box(modifier.fillMaxSize()) {
         AndroidView(factory = { mapView }, modifier = touch.fillMaxSize().testTag("map-canvas"), update = { it.reach(inFront) })
+        HeatChooser(heat, onTrip)
         friends?.let { shown ->
             FriendCardPane(shown, moves) { at ->
                 map?.projection?.toScreenLocation(LatLng(at.lat, at.lon))?.let { Offset(it.x, it.y) }
@@ -1038,7 +1062,6 @@ private const val WALKED_OPACITY = 0.68f
 private fun trackStrengths(paint: TrackPaint) =
     mapOf("tl-tracks-casing" to paint.outlineOpacity, "tl-tracks-line" to paint.opacity, "tl-markers" to 1f)
 
-private val HEAT_STRENGTHS = mapOf(HEAT_FILL to 1f)
 private val REVIEW_STRENGTHS = mapOf("$SRC_REVIEW-casing" to CASING_OPACITY, "$SRC_REVIEW-line" to 1f, "tl-review-dot" to 1f)
 private val FOLLOW_STRENGTHS =
     mapOf("$SRC_FOLLOW-casing" to CASING_OPACITY, "$SRC_FOLLOW-line" to 1f, SRC_WALKED to WALKED_OPACITY)
@@ -1051,6 +1074,7 @@ private fun addOverlayLayers(
     listOf(
         SRC_ZONES,
         SRC_HEAT,
+        SRC_HEAT_FOCUS,
         SRC_TRACKS,
         SRC_REVIEW,
         SRC_FOLLOW,
@@ -1099,13 +1123,7 @@ private fun addOverlayLayers(
             PropertyFactory.lineDasharray(arrayOf(2f, 2f)),
         ),
     )
-    // The heat lies under every line: how often people went there, from a faint to a strong square (R30).
-    style.addLayer(
-        FillLayer(HEAT_FILL, SRC_HEAT).withProperties(
-            PropertyFactory.fillColor(heatColour(colours.heat)),
-            PropertyFactory.fillOpacity(0f),
-        ),
-    )
+    style.addHeatLayers(colours.heat)
     // The outline is the same line, so a gap in a track stays a gap; a tap is still looked for on `tl-tracks-line` alone.
     if (tracks.outlineWidth > 0f) {
         style.addLayer(
@@ -1125,6 +1143,15 @@ private fun addOverlayLayers(
             PropertyFactory.lineOpacity(tracks.opacity),
             PropertyFactory.lineDasharray(arrayOf(2f, 2f)),
             PropertyFactory.lineCap("round"),
+        ),
+    )
+    line(SRC_HEAT_FOCUS, colours.track, Expression.literal(5f), Expression.literal(8f))
+    style.addLayer(
+        CircleLayer("tl-heat-focus-dot", SRC_HEAT_FOCUS).withFilter(Expression.raw("""["==",["geometry-type"],"Point"]""")).withProperties(
+            PropertyFactory.circleColor(colours.track),
+            PropertyFactory.circleRadius(5f),
+            PropertyFactory.circleStrokeColor(WHITE),
+            PropertyFactory.circleStrokeWidth(2f),
         ),
     )
     line(SRC_REVIEW, colours.track, Expression.literal(REVIEW_WIDTH), Expression.literal(REVIEW_CASING))
@@ -1264,32 +1291,6 @@ private fun ownedMarkers(view: TracksView): String {
     if (view.markers.isEmpty()) return EMPTY
     val features =
         view.markers.map { m -> feature(JSONObject().put("type", "Point").put("coordinates", place(LonLatPoint(m.lon, m.lat))), m.uuid) }
-    return collection(*features.toTypedArray())
-}
-
-/**
- * From a faint square where one trip went to a strong one where twelve did. It is said by the colour, so that the opacity is one number for
- * all of them: one that is read from each square makes MapLibre lay out every tile anew at each step of the fade.
- */
-private fun heatColour(
-    @ColorInt heat: Int,
-): Expression =
-    Expression.interpolate(
-        Expression.linear(),
-        Expression.get("n"),
-        Expression.stop(1, Expression.color(ColorUtils.setAlphaComponent(heat, HEAT_FAINT))),
-        Expression.stop(12, Expression.color(ColorUtils.setAlphaComponent(heat, HEAT_STRONG))),
-    )
-
-/** The squares of the heat, each with how many trips went through it (`n`, what the colour reads). */
-private fun heatSquares(squares: List<HeatSquare>): String {
-    if (squares.isEmpty()) return EMPTY
-    val features =
-        squares.map { square ->
-            feature(JSONObject().put("type", "Polygon").put("coordinates", JSONArray().put(lineOf(square.ring)))).also {
-                it.put("properties", JSONObject().put("n", square.n))
-            }
-        }
     return collection(*features.toTypedArray())
 }
 

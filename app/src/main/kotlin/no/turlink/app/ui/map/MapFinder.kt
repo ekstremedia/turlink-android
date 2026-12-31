@@ -415,6 +415,7 @@ internal fun TripRowView(
     detail: String,
     onOpen: (FinderRow) -> Unit,
     modifier: Modifier = Modifier,
+    tag: String = "map-trip-${row.uuid}",
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val quiet =
@@ -448,7 +449,7 @@ internal fun TripRowView(
             .clickable(enabled = row.openable, role = Role.Button) { onOpen(row) }
             .semantics { stateDescription = spoken }
             .padding(vertical = 4.dp)
-            .testTag("map-trip-${row.uuid}"),
+            .testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -474,7 +475,7 @@ internal fun TripRowView(
                 maxLines =
                     when {
                         quiet != null || row.startedAtMs == null -> 2
-                        row.awayM != null -> Int.MAX_VALUE
+                        row.awayM != null || row.owner != null -> Int.MAX_VALUE
                         else -> 1
                     },
                 overflow = TextOverflow.Ellipsis,

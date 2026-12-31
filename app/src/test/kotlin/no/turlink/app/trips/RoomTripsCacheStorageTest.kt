@@ -55,7 +55,7 @@ class RoomTripsCacheStorageTest {
 
     private val box = Box(9.0, 59.0, 11.0, 61.0)
     private val ghost = Ghost("g1", "Tur", 1, 100.0, listOf(listOf(LonLatPoint(10.0, 60.0), LonLatPoint(10.1, 60.1))))
-    private val heat = CachedHeat(10, false, box, HeatCells(100.0, listOf(10.0), listOf(60.0), listOf(1)))
+    private val heat = CachedHeat(10, false, box, heatJson(1))
 
     private fun route(uuid: String) =
         CachedRoute(uuid, "Rute", 1, 10.0, null, null, ServerTrack(listOf(10.0, 10.1), listOf(60.0, 60.1), listOf(null, null), listOf(0)))

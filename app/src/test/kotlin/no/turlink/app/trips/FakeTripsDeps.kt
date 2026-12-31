@@ -26,13 +26,14 @@ class FakeBrowseApi : BrowseApi {
     val tokens: MutableList<String> = CopyOnWriteArrayList()
 
     var linesReply: () -> Reply = { Reply(200, JSONObject("""{"type":"FeatureCollection","features":[]}""")) }
-    var heatReply: () -> Reply = { Reply(200, JSONObject("""{"cell_m":100,"cells":{"lon":[10.0],"lat":[60.0],"n":[2]}}""")) }
+    var heatReply: () -> Reply = { Reply(200, JSONObject(heatJson())) }
     var tripReply: (String) -> Reply = { Reply(404) }
     var pageReply: () -> Reply = { Reply(200, JSONObject("""{"trips":[]}""")) }
     var renameReply: () -> Reply = { Reply(200, JSONObject("""{"trip":{}}""")) }
     var gpxReply: () -> Reply = { Reply(200, null, null, "<gpx/>") }
 
     /** When set, the next lines answer waits for it: an answer that arrives late. */
+    var holdHeat: CompletableDeferred<Unit>? = null
     var holdLines: CompletableDeferred<Unit>? = null
 
     override suspend fun lines(
@@ -56,6 +57,7 @@ class FakeBrowseApi : BrowseApi {
     ): Reply {
         tokens += token
         heatAsked += box to z
+        holdHeat?.await()
         return heatReply()
     }
 
@@ -347,3 +349,8 @@ fun view(
     north: Double = 60.1,
     zoom: Double = 12.0,
 ) = SettledView(Box(west, south, east, north), zoom)
+
+/** A heat reply with one synthetic walk. */
+internal fun heatJson(n: Int = 2) =
+    """{"trails":[{"walks":[{"uuid":"h1","name":"Test","started_at_ms":10,"distance_m":123}],
+    "parts":[{"n":$n,"line":[[10,60],[10.1,60.1]]}]}]}"""

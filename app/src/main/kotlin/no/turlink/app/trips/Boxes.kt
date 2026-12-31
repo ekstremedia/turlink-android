@@ -5,10 +5,8 @@ import no.turlink.app.recording.Zones
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.atan
 import kotlin.math.ceil
 import kotlin.math.cos
-import kotlin.math.exp
 import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.ln
@@ -37,21 +35,6 @@ data class Box(
     val north: Double,
 )
 
-/** One square of the heat, drawn as a closed ring of five places, with how many trips went through it. */
-data class HeatSquare(
-    val n: Int,
-    val ring: List<LonLatPoint>,
-)
-
-/** The heat cells of a view: three arrays as long as one another, the cells' centres and how many trips went through each. */
-data class HeatCells(
-    /** The cell's edge in metres of the Web Mercator plane. */
-    val cellM: Double,
-    val lon: List<Double>,
-    val lat: List<Double>,
-    val n: List<Int>,
-)
-
 /** A point of a small drawing, in its box's own units. */
 data class DrawPoint(
     val x: Double,
@@ -75,8 +58,6 @@ object Boxes {
     val WORLD = Box(-180.0, -90.0, 180.0, 90.0)
 
     private fun planeY(lat: Double): Double = RADIUS_M * ln(tan(PI / 4 + (lat.coerceIn(-MAX_LAT, MAX_LAT) * PI) / 360))
-
-    private fun latOf(y: Double): Double = ((2 * atan(exp(y / RADIUS_M)) - PI / 2) * 180) / PI
 
     /**
      * Four numbers as the server's `bbox` reads them: `west,south,east,north`, to five decimals. A map panned over the antimeridian
@@ -123,18 +104,6 @@ object Boxes {
         outer: Box,
     ): Boolean = inner.west >= outer.west && inner.south >= outer.south && inner.east <= outer.east && inner.north <= outer.north
 
-    /** Whether the middle of [view] lies in the middle half (a quarter in from each edge) of [box]. */
-    fun inMiddle(
-        view: Box,
-        box: Box,
-    ): Boolean {
-        val lon = (view.west + view.east) / 2
-        val lat = (view.south + view.north) / 2
-        val width = box.east - box.west
-        val height = box.north - box.south
-        return lon >= box.west + width / 4 && lon <= box.east - width / 4 && lat >= box.south + height / 4 && lat <= box.north - height / 4
-    }
-
     /** Whether a heat request for [box] at the integer zoom [z] is within the 64 tiles a side that the server counts (R30). */
     fun heatFits(
         box: Box,
@@ -146,60 +115,26 @@ object Boxes {
     }
 
     /**
-     * The box a heat request asks for at the integer zoom [z]: the view's own, **held to 64 tiles a side** round its middle (a pitched
-     * view's box, or a map at a fractional zoom rounded down, can be wider than the server allows and would be refused: R30). A small
-     * margin under the limit keeps rounding from tipping a box over it. At zoom 5 and below this is the world.
+     * R30, regionForServer on the web. Round the centre to a whole grid square and the span separately.
+     * Rounding the edges of a small view would reveal when its centre lies exactly on a grid line.
      */
-    fun heatBox(
-        view: Box,
-        z: Int,
-    ): Box {
-        val widest = min(360.0, (HEAT_MAX_TILES * 360.0 / 2.0.pow(z)) * 0.99)
-        val tallest = min(PLANE_M, (HEAT_MAX_TILES * PLANE_M / 2.0.pow(z)) * 0.99)
-        val (west, east) = narrow(view.west.coerceIn(-180.0, 180.0), view.east.coerceIn(-180.0, 180.0), widest, -180.0, 180.0)
-        val (low, high) = narrow(planeY(view.south), planeY(view.north), tallest, planeY(-MAX_LAT), planeY(MAX_LAT))
-        return Box(west, latOf(low), east, latOf(high))
-    }
+    fun heatBox(view: Box): Box {
+        val box = widen(view, 0.25)
+        val step = BoxPrivacy.REGION_GRID_DEG
 
-    /** `[low, high]` held to [most] wide round its middle, and inside `[lowest, highest]`. */
-    private fun narrow(
-        low: Double,
-        high: Double,
-        most: Double,
-        lowest: Double,
-        highest: Double,
-    ): Pair<Double, Double> {
-        if (high - low <= most) return low to high
-        val middle = (low + high) / 2
-        val start = min(highest - most, max(lowest, middle - most / 2))
-        return start to (start + most)
-    }
-
-    /**
-     * The squares of heat cells with the number of trips in each. A cell is a square of the plane, `cellM` on a side, round the
-     * centre the server gave, so its corners are found on the plane and turned back into degrees.
-     */
-    fun heatSquares(cells: HeatCells): List<HeatSquare> {
-        val half = cells.cellM / 2
-        val degrees = (half / RADIUS_M) * (180 / PI)
-        return cells.lon.indices.map { i ->
-            val lon = cells.lon[i]
-            val y = planeY(cells.lat[i])
-            val south = latOf(y - half)
-            val north = latOf(y + half)
-            val west = lon - degrees
-            val east = lon + degrees
-            HeatSquare(
-                cells.n[i],
-                listOf(
-                    LonLatPoint(west, south),
-                    LonLatPoint(east, south),
-                    LonLatPoint(east, north),
-                    LonLatPoint(west, north),
-                    LonLatPoint(west, south),
-                ),
-            )
+        fun side(
+            from: Double,
+            to: Double,
+            edge: Double,
+        ): Pair<Double, Double> {
+            val middle = ((from + to) / 2).coerceIn(-edge, edge - step)
+            val square = floor(middle / step) * step
+            val room = ceil(max(0.0, to - from) / step) * step / 2
+            return max(-edge, square - room) to min(edge, square + step + room)
         }
+        val (west, east) = side(box.west, box.east, 180.0)
+        val (south, north) = side(box.south, box.north, 90.0)
+        return Box(west, south, east, north)
     }
 
     /** Bounds across all segments, including isolated points. Scan in place to avoid copying long tracks into a flat list. */
@@ -255,8 +190,8 @@ object Boxes {
 
 /**
  * What the server may be asked about a map view (R19: a zone never leaves the device, and a view centred on a place inside one *is*
- * that place, as when the map follows the person's own position). The port of `boxForServer`. Every request that carries a box goes
- * through [forServer] (the ghosts of a view, the finder's box round the position, the heat): there is no other way to a box here.
+ * that place, as when the map follows the person's own position). The port of `boxForServer`. Ghosts and Nearby use [forServer].
+ * The heatmap always uses the larger [Boxes.heatBox] region, regardless of hidden zones.
  */
 object BoxPrivacy {
     /** A view whose SHORTER side is up to this long, in metres, names a place (a strip of 26 by 1 km is a street). */

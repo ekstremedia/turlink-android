@@ -58,6 +58,7 @@ class MemoryTripsCache(
         uuid: String,
         name: String,
     ) {
+        heat.removeAll { it.first == owner && uuid in it.second.json }
         ghosts[owner to uuid]?.let { ghosts[owner to uuid] = it.copy(name = name) }
         routes[owner to uuid]?.let { (route, followed) -> routes[owner to uuid] = route.copy(name = name) to followed }
     }
@@ -68,6 +69,7 @@ class MemoryTripsCache(
         keptUntilMs: Long,
     ) {
         val key = owner to uuid
+        heat.removeAll { it.first == owner && uuid in it.second.json && keptUntil(it, keptUntilMs) }
         if (key in ghosts && keptUntil("ghost" to key, keptUntilMs)) ghosts.remove(key)
         if (key in routes && keptUntil("route" to key, keptUntilMs)) routes.remove(key)
     }

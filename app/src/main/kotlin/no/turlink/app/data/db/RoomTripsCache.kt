@@ -12,7 +12,6 @@ import no.turlink.app.trips.CachedHeat
 import no.turlink.app.trips.CachedRoute
 import no.turlink.app.trips.FollowAim
 import no.turlink.app.trips.Ghost
-import no.turlink.app.trips.HeatCells
 import no.turlink.app.trips.LonLatPoint
 import no.turlink.app.trips.ServerTrack
 import no.turlink.app.trips.TripsCache
@@ -115,6 +114,7 @@ class RoomTripsCache(
         copied {
             dao.renameGhost(owner, uuid, name)
             dao.renameRoute(owner, uuid, name)
+            dao.deleteHeatContaining(owner, uuid, Long.MAX_VALUE)
         }
     }
 
@@ -130,6 +130,7 @@ class RoomTripsCache(
         transaction.run {
             dao.deleteGhost(owner, uuid, keptUntilMs)
             dao.deleteRoute(owner, uuid, keptUntilMs)
+            dao.deleteHeatContaining(owner, uuid, keptUntilMs)
         }
     }
 
@@ -214,8 +215,8 @@ class RoomTripsCache(
                 heat.box.south,
                 heat.box.east,
                 heat.box.north,
-                heat.cells.cellM,
-                cellsJson(heat.cells),
+                0.0,
+                heat.json,
                 clock(),
             ),
         )
@@ -327,23 +328,6 @@ class RoomTripsCache(
             )
         }.getOrNull()
 
-    private fun cellsJson(cells: HeatCells): String =
-        JSONObject()
-            .put("lon", JSONArray(cells.lon))
-            .put("lat", JSONArray(cells.lat))
-            .put("n", JSONArray(cells.n))
-            .toString()
-
-    private fun HeatEntity.toHeat(): CachedHeat? =
-        runCatching {
-            val json = JSONObject(cells)
-
-            fun doubles(key: String) = json.getJSONArray(key).let { a -> (0 until a.length()).map { a.getDouble(it) } }
-            CachedHeat(
-                z,
-                friends,
-                Box(west, south, east, north),
-                HeatCells(cellM, doubles("lon"), doubles("lat"), doubles("n").map { it.toInt() }),
-            )
-        }.getOrNull()
+    /** Keep the Room schema: cellM is zero for lines, and the former cells column holds the validated reply. */
+    private fun HeatEntity.toHeat(): CachedHeat? = if (cellM == 0.0) CachedHeat(z, friends, Box(west, south, east, north), cells) else null
 }

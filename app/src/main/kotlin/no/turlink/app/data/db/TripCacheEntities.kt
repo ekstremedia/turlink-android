@@ -55,7 +55,7 @@ data class RouteEntity(
     val aim: String? = null,
 )
 
-/** The heat of a view: the squares the server answered for a box at a zoom, with or without the friends'. */
+/** Heat reuses the existing table. A zoom of -1 identifies a grouped line reply for all zoom levels. */
 @Entity(tableName = "heat_cache", primaryKeys = ["owner", "key"], indices = [Index("owner", "savedAtMs")])
 data class HeatEntity(
     val owner: String,
@@ -68,7 +68,7 @@ data class HeatEntity(
     val east: Double,
     val north: Double,
     val cellM: Double,
-    /** `{"lon":[…],"lat":[…],"n":[…]}`. */
+    /** Validated JSON for lines, or the old cell arrays for rows saved by earlier versions. */
     val cells: String,
     val savedAtMs: Long,
 )

@@ -638,6 +638,7 @@
     <string name="map_layers_contours">Curvas de nivel</string>
     <string name="map_layers_huts">Refugios</string>
     <string name="map_layers_peaks">Cimas</string>
+    <string name="map_layers_heat_walks">Rutas por aquí</string>
     <string name="map_layers_heat_friends">Incluir rutas que mis amigos han compartido conmigo</string>
     <string name="map_layers_heat_too_wide">Acerca el mapa para ver el mapa de calor.</string>
     <string name="map_layers_heat_failed">No se pudo cargar el mapa de calor.</string>
