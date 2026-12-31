@@ -29,6 +29,7 @@ CASES=(
   tests/fixtures/warnings/forecast-en.json
   tests/fixtures/warnings/flood-nb.json
   tests/fixtures/warnings/landslide-nb.json
+  tests/fixtures/api/heat-lines.json
   tests/fixtures/api/register-terms.json
   tests/fixtures/api/shared-link-empty.json
   tests/fixtures/api/shared-list-empty.json

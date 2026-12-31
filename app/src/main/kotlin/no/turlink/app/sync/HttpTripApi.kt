@@ -224,6 +224,7 @@ class HttpTripApi(
                 buildMap {
                     put("bbox", Boxes.text(box))
                     put("z", z.toString())
+                    put("lines", "1")
                     if (friends) put("friends", "1")
                 },
         )

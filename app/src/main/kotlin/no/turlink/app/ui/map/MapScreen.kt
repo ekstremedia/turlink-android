@@ -143,7 +143,6 @@ import no.turlink.app.routes.RouteProblem
 import no.turlink.app.routes.RouteStory
 import no.turlink.app.routes.RouteWords
 import no.turlink.app.sync.SharePhase
-import no.turlink.app.trips.Boxes
 import no.turlink.app.trips.FinderGroups
 import no.turlink.app.trips.FinderRow
 import no.turlink.app.trips.FinderStatus
@@ -418,13 +417,6 @@ fun MapScreen(
     LaunchedEffect(trimSubject, trimHeight > 0) {
         if (trimSubject != null && trimHeight > 0) model.fitTo(trimSubject.fixes.map { LatLon(it.lat, it.lon) }, own = true)
     }
-    // The squares are worked out once for each answer, not at each frame of a play.
-    val heatSquares =
-        remember(browse.heat.cells) {
-            browse.heat.cells
-                ?.let(Boxes::heatSquares)
-                .orEmpty()
-        }
     val dot = if (reviewed != null) model.browse.dot()?.at else null
     val overlay =
         Overlay(
@@ -438,7 +430,16 @@ fun MapScreen(
                     trimSubject != null -> tracks.without(trimming?.uuid)
                     else -> tracks
                 },
-            heat = if (settings.heat && !recording) heatSquares else emptyList(),
+            heat =
+                if (signedIn &&
+                    settings.heat &&
+                    !recording &&
+                    settings.heatFriends == browse.heat.friends
+                ) {
+                    browse.heat.trails.orEmpty()
+                } else {
+                    emptyList()
+                },
             review = if (trimSubject != null) emptyList() else reviewed?.segments.orEmpty(),
             dot = dot.takeIf { trimSubject == null },
             followed = if (trimSubject != null) emptyList() else following?.segments.orEmpty(),

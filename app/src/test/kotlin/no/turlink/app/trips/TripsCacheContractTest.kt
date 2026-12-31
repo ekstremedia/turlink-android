@@ -179,24 +179,39 @@ abstract class TripsCacheContractTest {
     fun `heat is found again for the same zoom and friends flag and a view inside the box, the newest first`() =
         runBlocking {
             val cache = cache()
-            val cells = HeatCells(100.0, listOf(10.2), listOf(60.1), listOf(3))
-            cache.putHeat("a1", CachedHeat(12, false, Box(10.0, 60.0, 10.5, 60.3), cells))
+            val json = heatJson(3)
+            cache.putHeat("a1", CachedHeat(12, false, Box(10.0, 60.0, 10.5, 60.3), json))
             assertNotNull(cache.heatCovering("a1", 12, false, Box(10.1, 60.1, 10.2, 60.2)))
             assertNull("another zoom", cache.heatCovering("a1", 11, false, Box(10.1, 60.1, 10.2, 60.2)))
             assertNull("the friends' heat is not the own heat", cache.heatCovering("a1", 12, true, Box(10.1, 60.1, 10.2, 60.2)))
             assertNull("a view that sticks out", cache.heatCovering("a1", 12, false, Box(9.9, 60.1, 10.2, 60.2)))
             assertNull("another owner", cache.heatCovering("a2", 12, false, Box(10.1, 60.1, 10.2, 60.2)))
-            assertEquals(cells, cache.heatCovering("a1", 12, false, Box(10.1, 60.1, 10.2, 60.2))?.cells)
+            assertEquals(json, cache.heatCovering("a1", 12, false, Box(10.1, 60.1, 10.2, 60.2))?.json)
+        }
+
+    @Test
+    fun `a deleted walk can no longer reappear through the offline heat layer`() =
+        runBlocking {
+            val cache = cache()
+            val region = Box(10.0, 60.0, 10.5, 60.3)
+            val kept = CachedHeat(CachedHeat.LINES, false, region, heatJson())
+            cache.putHeat("a1", kept)
+            cache.putHeat("a2", kept)
+            cache.forgetTrip("a1", "other")
+            assertNotNull(cache.heatCovering("a1", CachedHeat.LINES, false, region))
+            cache.forgetTrip("a1", "h1")
+            assertNull(cache.heatCovering("a1", CachedHeat.LINES, false, region))
+            assertNotNull(cache.heatCovering("a2", CachedHeat.LINES, false, region))
         }
 
     @Test
     fun `only the last eight boxes of heat are kept`() =
         runBlocking {
             val cache = cache()
-            val cells = HeatCells(100.0, listOf(1.0), listOf(1.0), listOf(1))
+            val json = heatJson(1)
             (0 until TripsCache.HEAT_KEPT + 3).forEach { i ->
                 val west = i * 2.0
-                cache.putHeat("a1", CachedHeat(10, false, Box(west, 0.0, west + 1, 1.0), cells))
+                cache.putHeat("a1", CachedHeat(10, false, Box(west, 0.0, west + 1, 1.0), json))
             }
             var present = 0
             for (i in 0 until TripsCache.HEAT_KEPT + 3) {
@@ -209,7 +224,7 @@ abstract class TripsCacheContractTest {
     fun `forgetting the friends removes their routes, the followed one too, and the heat that held their trips, for that owner only`() =
         runBlocking {
             val cache = cache()
-            val cells = HeatCells(100.0, listOf(1.0), listOf(1.0), listOf(1))
+            val json = heatJson(1)
             val view = Box(0.5, 0.5, 1.0, 1.0)
             listOf("a1", "a2").forEach { owner ->
                 cache.putRoute(owner, route("own").copy(access = "owner"))
@@ -217,8 +232,8 @@ abstract class TripsCacheContractTest {
                 cache.putRoute(owner, route("link").copy(access = "link"))
                 cache.follow(owner, route("walked").copy(access = "friend"))
                 cache.putGhosts(owner, listOf(ghost("g", 1)))
-                cache.putHeat(owner, CachedHeat(10, false, Box(0.0, 0.0, 2.0, 2.0), cells))
-                cache.putHeat(owner, CachedHeat(10, true, Box(0.0, 0.0, 2.0, 2.0), cells))
+                cache.putHeat(owner, CachedHeat(10, false, Box(0.0, 0.0, 2.0, 2.0), json))
+                cache.putHeat(owner, CachedHeat(10, true, Box(0.0, 0.0, 2.0, 2.0), json))
             }
 
             cache.forgetFriends("a1")
@@ -249,11 +264,11 @@ abstract class TripsCacheContractTest {
     fun `removing an owner removes all three kinds and leaves the others`() =
         runBlocking {
             val cache = cache()
-            val cells = HeatCells(100.0, listOf(1.0), listOf(1.0), listOf(1))
+            val json = heatJson(1)
             listOf("a1", "a2").forEach { owner ->
                 cache.putGhosts(owner, listOf(ghost("g", 1)))
                 cache.follow(owner, route("f"))
-                cache.putHeat(owner, CachedHeat(10, false, Box(0.0, 0.0, 2.0, 2.0), cells))
+                cache.putHeat(owner, CachedHeat(10, false, Box(0.0, 0.0, 2.0, 2.0), json))
             }
             cache.removeOwner("a1")
             assertTrue(cache.ghosts("a1").isEmpty())
@@ -335,7 +350,7 @@ abstract class TripsCacheContractTest {
         runBlocking {
             val view = Box(10.1, 60.1, 10.2, 60.2)
 
-            fun heat(z: Int) = CachedHeat(z, true, answered, HeatCells(100.0, listOf(10.0), listOf(60.0), listOf(1)))
+            fun heat(z: Int) = CachedHeat(z, true, answered, heatJson(1))
             val cache = cache()
             cache.putGhosts("a1", listOf(ghost("mine", 1)))
             cache.putRoute("a1", route("mine"))

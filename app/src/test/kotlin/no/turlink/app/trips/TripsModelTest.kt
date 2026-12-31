@@ -242,7 +242,17 @@ class TripsModelTest {
     // Heat
 
     @Test
-    fun `the heatmap asks for the view's cells at the whole zoom and says ready`() =
+    fun `zooming in on the same walks does not replace their heat`() =
+        runTest {
+            deps.heat = true
+            val model = model()
+            settle(model, view(zoom = 9.0))
+            settle(model, view(zoom = 14.0))
+            assertEquals(1, api.heatAsked.size)
+        }
+
+    @Test
+    fun `the heatmap asks for walks at the whole zoom and says ready`() =
         runTest {
             deps.heat = true
             val model = model()
@@ -251,11 +261,10 @@ class TripsModelTest {
             assertEquals(HeatStatus.READY, model.state.value.heat.status)
             assertEquals(
                 1,
-                model.state.value.heat.cells
-                    ?.n
+                model.state.value.heat.trails
                     ?.size,
             )
-            assertNotNull(deps.cache.heatCovering("a1", 12, false, Box(10.01, 60.01, 10.19, 60.09)))
+            assertNotNull(deps.cache.heatCovering("a1", CachedHeat.LINES, false, Box(10.01, 60.01, 10.19, 60.09)))
         }
 
     @Test
@@ -265,13 +274,13 @@ class TripsModelTest {
             deps.heatFriends = true
             val model = model()
             settle(model, view(zoom = 12.7))
-            assertNotNull(model.state.value.heat.cells)
-            assertNotNull(deps.cache.heatCovering("a1", 12, true, Box(10.01, 60.01, 10.19, 60.09)))
+            assertNotNull(model.state.value.heat.trails)
+            assertNull(deps.cache.heatCovering("a1", CachedHeat.LINES, true, Box(10.01, 60.01, 10.19, 60.09)))
 
             model.forgetFriends()
 
-            assertNull("the cells counted the friends' trips", model.state.value.heat.cells)
-            assertNull(deps.cache.heatCovering("a1", 12, true, Box(10.01, 60.01, 10.19, 60.09)))
+            assertNull("the answer included friends", model.state.value.heat.trails)
+            assertNull(deps.cache.heatCovering("a1", CachedHeat.LINES, true, Box(10.01, 60.01, 10.19, 60.09)))
             settle(model, view(zoom = 12.7))
             assertEquals("the same view is asked for again, not taken as covered", 2, api.heatAsked.size)
         }
@@ -286,8 +295,8 @@ class TripsModelTest {
 
             model.forgetFriends()
 
-            assertNotNull(model.state.value.heat.cells)
-            assertNotNull(deps.cache.heatCovering("a1", 12, false, Box(10.01, 60.01, 10.19, 60.09)))
+            assertNotNull(model.state.value.heat.trails)
+            assertNotNull(deps.cache.heatCovering("a1", CachedHeat.LINES, false, Box(10.01, 60.01, 10.19, 60.09)))
         }
 
     @Test
@@ -300,7 +309,7 @@ class TripsModelTest {
         }
 
     @Test
-    fun `a view too wide for the server says so, and a failure says failed, and the cells kept are shown offline`() =
+    fun `a view too wide for the server says so, and a failure says failed, and the walks kept are shown offline`() =
         runTest {
             deps.heat = true
             val model = model()
@@ -309,28 +318,130 @@ class TripsModelTest {
             assertEquals(HeatStatus.TOO_WIDE, model.state.value.heat.status)
             deps.cache.putHeat(
                 "a1",
-                CachedHeat(12, false, Box(9.0, 59.0, 11.0, 61.0), HeatCells(100.0, listOf(10.0), listOf(60.0), listOf(7))),
+                CachedHeat(CachedHeat.LINES, false, Box(9.0, 59.0, 11.0, 61.0), heatJson(7)),
             )
             api.heatReply = { Reply(0) }
             settle(model, view(10.0, 60.0, 10.1, 60.05, zoom = 12.0))
             assertEquals("a copy kept on the device is drawn when the network is gone", HeatStatus.READY, model.state.value.heat.status)
             assertEquals(
-                listOf(7),
-                model.state.value.heat.cells
+                7,
+                model.state.value.heat.trails
+                    ?.single()
+                    ?.parts
+                    ?.single()
                     ?.n,
             )
         }
 
     @Test
-    fun `a heat view that a zone reaches is not sent`() =
+    fun `the same rounded region is sent with and without a zone, even when zoomed right in`() =
         runTest {
             deps.heat = true
+            val model = model()
+            val close = view(10.099, 60.049, 10.101, 60.051, zoom = 22.0)
+            settle(model, close)
             deps.hiddenZones = listOf(home)
+            model.refresh()
+            advanceTimeBy(1)
+            assertEquals(2, api.heatAsked.size)
+            assertEquals(api.heatAsked.first(), api.heatAsked.last())
+            val (box, z) = api.heatAsked.first()
+            assertEquals(Box(9.875, 59.875, 10.375, 60.375), box)
+            assertTrue(Boxes.heatFits(box, z))
+            assertFalse(Boxes.heatFits(box, z + 1))
+        }
+
+    @Test
+    fun `a walk in progress or paused never sends a heat request`() =
+        runTest {
+            deps.isWalking = true
+            deps.heat = true
             val model = model()
             settle(model)
             assertTrue(api.heatAsked.isEmpty())
-            assertEquals(HeatStatus.READY, model.state.value.heat.status)
-            assertNull(model.state.value.heat.cells)
+        }
+
+    @Test
+    fun `an isolated heat visit opens a dot and the chooser sees its new name`() =
+        runTest {
+            deps.heat = true
+            val model = model()
+            api.heatReply = { Reply(200, JSONObject(heatJson().replace(",[10.1,60.1]", ""))) }
+            api.tripReply = { Reply(200, tripBody(it, points = 1)) }
+            settle(model)
+            model.openReview("h1")
+            assertEquals(
+                ReviewStatus.READY,
+                model.state.value.review
+                    ?.status,
+            )
+            assertNotNull(model.dot())
+            assertFalse(model.startFollow("h1"))
+            assertEquals(RenameResult.OK, model.rename("h1", "Birch"))
+            assertEquals(
+                "Birch",
+                model.state.value.heat.trails!!
+                    .single()
+                    .walks
+                    .single()
+                    .name,
+            )
+            assertNull(deps.cache.heatCovering("a1", CachedHeat.LINES, false, view().box))
+        }
+
+    @Test
+    fun `opening a shared walk checks the cut again and losing access clears the path`() =
+        runTest {
+            deps.heat = true
+            deps.heatFriends = true
+            api.heatReply = {
+                val answer = JSONObject(heatJson())
+                answer
+                    .getJSONArray("trails")
+                    .getJSONObject(0)
+                    .getJSONArray("walks")
+                    .getJSONObject(0)
+                    .put("owner_name", "Ada")
+                Reply(200, answer)
+            }
+            val model = model()
+            api.tripReply = { Reply(200, sharedTripBody(it)) }
+            model.openReview("h1")
+            model.closeReview()
+            settle(model)
+            assertEquals(
+                "Ada",
+                model.state.value.heat.trails!!
+                    .single()
+                    .walks
+                    .single()
+                    .owner,
+            )
+            api.tripReply = { Reply(404) }
+            model.openReview("h1")
+            assertEquals(
+                ReviewStatus.FAILED,
+                model.state.value.review
+                    ?.status,
+            )
+            assertNull(model.state.value.heat.trails)
+            assertNull(deps.cache.route("a1", "h1"))
+        }
+
+    @Test
+    fun `a shared reply on the way cannot restore withdrawn access and zooming does not duplicate it`() =
+        runTest {
+            deps.heat = true
+            deps.heatFriends = true
+            api.holdHeat = CompletableDeferred()
+            val model = model()
+            settle(model)
+            settle(model, view(zoom = 14.0))
+            assertEquals(1, api.heatAsked.size)
+            model.forgetFriends()
+            api.holdHeat!!.complete(Unit)
+            advanceTimeBy(1)
+            assertNull(model.state.value.heat.trails)
         }
 
     @Test
@@ -338,14 +449,15 @@ class TripsModelTest {
         runTest {
             deps.heat = true
             val model = model()
-            // A tilted view wider than 64 tiles of its zoom (5.6 degrees at 12): held to them, then widened by the grid.
+            // A tilted view wider than 64 tiles of its zoom (5.6 degrees at 12): keep the entire region.
             val wide = view(5.0, 59.0, 11.5, 60.5, zoom = 12.0)
             settle(model, wide)
             val (sent, zoom) = api.heatAsked.single()
             assertEquals(11, zoom)
-            listOf(sent.west, sent.south, sent.east, sent.north).forEach { assertEquals(0.0, (it / 0.25) - Math.rint(it / 0.25), 1e-6) }
+            assertTrue(Boxes.within(wide.box, sent))
+            assertTrue(Boxes.heatFits(sent, zoom))
             assertEquals(HeatStatus.READY, model.state.value.heat.status)
-            assertNotNull("the coarser cells are drawn", model.state.value.heat.cells)
+            assertNotNull("the same lines are drawn", model.state.value.heat.trails)
 
             // The same view settles again: what was asked is compared with the view's own zoom, so nothing is asked anew.
             settle(model, wide)

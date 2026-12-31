@@ -646,6 +646,7 @@
     <string name="map_layers_contours">Høydekurver</string>
     <string name="map_layers_huts">Hytter</string>
     <string name="map_layers_peaks">Fjelltopper</string>
+    <string name="map_layers_heat_walks">Turer her</string>
     <string name="map_layers_heat_friends">Ta med turer venner har delt med meg</string>
     <string name="map_layers_heat_too_wide">Zoom inn for å se varmekartet.</string>
     <string name="map_layers_heat_failed">Varmekartet kunne ikke hentes.</string>

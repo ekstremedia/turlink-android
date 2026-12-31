@@ -8,9 +8,9 @@ import no.turlink.app.trips.Box
 import no.turlink.app.trips.CachedHeat
 import no.turlink.app.trips.CachedRoute
 import no.turlink.app.trips.Ghost
-import no.turlink.app.trips.HeatCells
 import no.turlink.app.trips.LonLatPoint
 import no.turlink.app.trips.ServerTrack
+import no.turlink.app.trips.heatJson
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -45,7 +45,7 @@ class TripsCacheErasureTest {
         val cache = roomTripsCache(db)
         cache.putGhosts(owner, listOf(Ghost("g", "Tur", 1, 100.0, listOf(listOf(LonLatPoint(10.0, 60.0), LonLatPoint(10.1, 60.1))))))
         cache.follow(owner, CachedRoute("f", "Rute", 1, 10.0, null, null, ServerTrack(listOf(10.0), listOf(60.0), listOf(null), listOf(0))))
-        cache.putHeat(owner, CachedHeat(10, false, Box(0.0, 0.0, 2.0, 2.0), HeatCells(100.0, listOf(1.0), listOf(1.0), listOf(1))))
+        cache.putHeat(owner, CachedHeat(10, false, Box(0.0, 0.0, 2.0, 2.0), heatJson(1)))
     }
 
     @Test

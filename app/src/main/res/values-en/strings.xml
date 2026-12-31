@@ -632,6 +632,7 @@
     <string name="map_layers_contours">Contour lines</string>
     <string name="map_layers_huts">Huts</string>
     <string name="map_layers_peaks">Peaks</string>
+    <string name="map_layers_heat_walks">Walks here</string>
     <string name="map_layers_heat_friends">Include trips friends shared with me</string>
     <string name="map_layers_heat_too_wide">Zoom in to see the heatmap.</string>
     <string name="map_layers_heat_failed">The heatmap could not be loaded.</string>

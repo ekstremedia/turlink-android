@@ -15,7 +15,7 @@ import no.turlink.app.routes.MarkedRoute
 import no.turlink.app.trips.Box
 import no.turlink.app.trips.CachedHeat
 import no.turlink.app.trips.FollowAim
-import no.turlink.app.trips.HeatCells
+import no.turlink.app.trips.heatJson
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -305,7 +305,7 @@ class MigrationTest {
             runBlocking {
                 val cache = roomTripsCache(db)
                 assertTrue(cache.ghosts("a1").isEmpty())
-                val heat = CachedHeat(12, false, Box(10.0, 60.0, 10.5, 60.3), HeatCells(100.0, listOf(10.2), listOf(60.1), listOf(3)))
+                val heat = CachedHeat(12, false, Box(10.0, 60.0, 10.5, 60.3), heatJson(3))
                 cache.putHeat("a1", heat)
                 assertNotNull(cache.heatCovering("a1", 12, false, Box(10.1, 60.1, 10.2, 60.2)))
             }

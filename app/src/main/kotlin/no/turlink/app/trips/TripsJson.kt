@@ -123,15 +123,46 @@ object TripsJson {
         }
     }
 
-    /** The cells of a `heat` answer, or null when it is not one. */
-    fun heat(body: JSONObject?): HeatCells? {
-        val cellM = body?.number("cell_m") ?: return null
-        val cells = body.objectAt("cells") ?: return null
-        val lon = (cells.opt("lon") as? JSONArray)?.numbers() ?: return null
-        val lat = (cells.opt("lat") as? JSONArray)?.numbers() ?: return null
-        val n = (cells.opt("n") as? JSONArray)?.numbers() ?: return null
-        if (lon.size != lat.size || lon.size != n.size) return null
-        return HeatCells(cellM, lon, lat, n.map { it.toInt() })
+    /** The grouped paths from trips/heat?lines=1. A broken sample must never become a bridge across a gap. */
+    fun heat(body: JSONObject?): List<HeatTrail>? {
+        val trails = body?.optJSONArray("trails") ?: return null
+        return List(trails.length()) { i ->
+            val trail = trails.optJSONObject(i) ?: return null
+            val pieces = trail.optJSONArray("parts")?.takeIf { it.length() > 0 } ?: return null
+            val parts =
+                List(pieces.length()) { j ->
+                    val part = pieces.optJSONObject(j) ?: return null
+                    val count = part.number("n")?.takeIf { it in 1.0..12.0 && it % 1.0 == 0.0 } ?: return null
+                    val line = part.optJSONArray("line")?.takeIf { it.length() > 0 } ?: return null
+                    HeatPart(
+                        count.toInt(),
+                        List(line.length()) { k ->
+                            val point = place(line.opt(k)) ?: return null
+                            if (point.lon !in -180.0..180.0 || point.lat !in -90.0..90.0) return null
+                            point
+                        },
+                    )
+                }
+            val rows = trail.optJSONArray("walks")?.takeIf { it.length() > 0 } ?: return null
+            val lines = parts.map { it.line }
+            val walks =
+                List(rows.length()) { j ->
+                    val row = rows.optJSONObject(j) ?: return null
+                    FinderRow(
+                        uuid = row.text("uuid")?.takeIf { it.isNotBlank() } ?: return null,
+                        name = row.text("name"),
+                        startedAtMs = row.number("started_at_ms")?.toLong() ?: return null,
+                        utcOffsetS = 0,
+                        distanceM = row.number("distance_m")?.takeIf { it >= 0 } ?: return null,
+                        lines = lines,
+                        recording = false,
+                        openable = true,
+                        awayM = null,
+                        owner = row.text("owner_name") ?: row.text("owner_username"),
+                    )
+                }
+            HeatTrail(walks, parts)
+        }
     }
 
     /** Whether a `422` of the heat says the box was too wide (`api.error.out_of_range` on `bbox`). */
@@ -258,3 +289,15 @@ object TripsJson {
      */
     const val QUIET_MS = 10 * 60_000L
 }
+
+/** Walks with the same visible path share one set of parts, even when thousands retrace it. */
+data class HeatTrail(
+    val walks: List<FinderRow>,
+    val parts: List<HeatPart>,
+)
+
+/** One independent line or dot, coloured by how many distinct walks used the stretch. */
+data class HeatPart(
+    val n: Int,
+    val line: List<LonLatPoint>,
+)

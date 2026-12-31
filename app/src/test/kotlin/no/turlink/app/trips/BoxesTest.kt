@@ -4,7 +4,6 @@ import no.turlink.app.recording.Zone
 import no.turlink.app.recording.Zones
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -153,48 +152,18 @@ class BoxesTest {
     }
 
     @Test
-    fun `the heat box is held to 64 tiles a side at the zoom and a box that fits is left alone`() {
-        val small = Box(10.0, 60.0, 10.1, 60.05)
-        // Through the plane and back, so equal to a few billionths of a degree.
-        val same = Boxes.heatBox(small, 12)
-        listOf(same.west to small.west, same.south to small.south, same.east to small.east, same.north to small.north)
-            .forEach { (got, expected) -> assertEquals(expected, got, 1e-9) }
-        assertTrue(Boxes.heatFits(small, 12))
-        // At zoom 13 a tile is 0.0439 degree wide: 64 tiles are 2.8 degrees (the contract's number).
-        val wide = Boxes.heatBox(Box(0.0, 50.0, 20.0, 70.0), 13)
-        assertTrue(
-            "held to 2.8 degrees: ${wide.east - wide.west}",
-            wide.east - wide.west <= 64 * 360.0 / 8192 && wide.east - wide.west > 2.5,
-        )
-        assertTrue(Boxes.heatFits(wide, 13))
-        assertTrue(!Boxes.heatFits(Box(0.0, 50.0, 20.0, 70.0), 13))
-        // At zoom 5 and below it is the world (64 tiles of 11,25 degrees are wider than the globe); at 6 the 1 % margin trims it.
-        val world = Boxes.heatBox(Boxes.WORLD, 5)
-        assertEquals(-180.0, world.west, 1e-9)
-        assertEquals(180.0, world.east, 1e-9)
-    }
-
-    @Test
-    fun `a box's middle is in the middle half of a box that was asked`() {
-        val asked = Box(0.0, 0.0, 4.0, 4.0)
-        assertTrue(Boxes.inMiddle(Box(1.5, 1.5, 2.5, 2.5), asked))
-        assertTrue(!Boxes.inMiddle(Box(0.0, 0.0, 0.5, 0.5), asked))
-        assertTrue(Boxes.within(Box(1.0, 1.0, 2.0, 2.0), asked))
-        assertTrue(!Boxes.within(Box(-1.0, 1.0, 2.0, 2.0), asked))
-    }
-
-    @Test
-    fun `the heat squares are the corners of the cell on the plane, round the centre the server gave`() {
-        val squares = Boxes.heatSquares(HeatCells(cellM = 100.0, lon = listOf(10.0), lat = listOf(60.0), n = listOf(3)))
-        assertEquals(1, squares.size)
-        val square = squares.single()
-        assertEquals(3, square.n)
-        assertEquals(5, square.ring.size)
-        assertEquals(square.ring.first(), square.ring.last())
-        // 100 m wide on the plane is 0.000898 degree of longitude, and 50 m each way is half of it.
-        val width = square.ring.maxOf { it.lon } - square.ring.minOf { it.lon }
-        assertEquals(100.0 / 6_378_137.0 * 180 / Math.PI, width, 1e-9)
-        assertNotEquals(0.0, square.ring.maxOf { it.lat } - square.ring.minOf { it.lat }, 0.0)
+    fun `the heat region rounds the centre and span independently, even on a grid line`() {
+        val crossing = Boxes.heatBox(Box(9.9999, 59.9999, 10.0001, 60.0001))
+        val inside = Boxes.heatBox(Box(10.0999, 60.0999, 10.1001, 60.1001))
+        assertEquals(crossing, inside)
+        assertEquals(Box(9.875, 59.875, 10.375, 60.375), inside)
+        assertEquals(Boxes.WORLD, Boxes.heatBox(Boxes.WORLD))
+        val edge = Boxes.heatBox(Box(179.9, 89.9, 180.1, 90.1))
+        assertEquals(180.0, edge.east, 0.0)
+        assertEquals(90.0, edge.north, 0.0)
+        assertTrue(Boxes.within(Box(179.9, 89.9, 180.0, 90.0), edge))
+        assertTrue(Boxes.heatFits(Boxes.WORLD, 5))
+        assertTrue(!Boxes.heatFits(Boxes.WORLD, 7))
     }
 
     @Test

@@ -8,11 +8,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -23,8 +29,11 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
@@ -38,6 +47,8 @@ import no.turlink.app.trips.FakeTripsDeps
 import no.turlink.app.trips.FinderGroups
 import no.turlink.app.trips.FinderRow
 import no.turlink.app.trips.FinderStatus
+import no.turlink.app.trips.HeatPart
+import no.turlink.app.trips.HeatTrail
 import no.turlink.app.trips.LonLatPoint
 import no.turlink.app.trips.TripsModel
 import org.junit.Assert.assertEquals
@@ -80,6 +91,45 @@ class TripListsTest {
 
     private val near = row("near", "Kveldstur", awayM = 800.0)
     private val far = row("far", "Fjelltur")
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Test
+    fun crossingOffersDistinctWalksAndFocusHighlightsOnlyTheChosenPath() {
+        val one = HeatTrail(listOf(near), listOf(HeatPart(1, near.lines!!.single())))
+        val other = HeatTrail(listOf(far), listOf(HeatPart(1, far.lines!!.single())))
+        val heat = HeatWalks(listOf(one, other))
+        heat.pick(sequenceOf(one, other, one), opened::add)
+        lateinit var input: InputModeManager
+        compose.setContent {
+            input = LocalInputModeManager.current
+            Box(Modifier.fillMaxSize()) { HeatList(heat, opened::add) }
+        }
+        compose.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        node("map-heat-walks").assertIsDisplayed()
+        val choice = compose.onNodeWithTag("map-heat-walk-far")
+        choice.assertIsDisplayed().assertTextContains("Fjelltur")
+        choice.assertTextContains("18. des. 2025 · 4,2\u00a0km", substring = true)
+        choice.requestFocus().assertIsFocused()
+        compose.runOnIdle { assertEquals(far, heat.highlighted) }
+        choice.performKeyInput { pressKey(Key.Enter) }
+        compose.runOnIdle {
+            assertEquals(listOf("far"), opened)
+            assertEquals(null, heat.highlighted)
+        }
+        node("map-heat-walks").assertDoesNotExist()
+    }
+
+    @Test
+    fun touchOpensOneWalkAndDismissesTheCrossingPopup() {
+        val trail = HeatTrail(listOf(near, far), listOf(HeatPart(2, near.lines!!.single())))
+        val heat = HeatWalks(listOf(trail))
+        heat.pick(sequenceOf(trail), opened::add)
+        compose.setContent { Box(Modifier.fillMaxSize()) { HeatChooser(heat, opened::add) } }
+        node("map-heat-walks").assertIsDisplayed()
+        node("map-heat-walk-near").performClick()
+        compose.runOnIdle { assertEquals(listOf("near"), opened) }
+        node("map-heat-walks").assertDoesNotExist()
+    }
 
     // ---- Mine spor
 

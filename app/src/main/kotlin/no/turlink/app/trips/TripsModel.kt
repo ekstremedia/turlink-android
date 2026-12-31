@@ -28,6 +28,7 @@ import no.turlink.app.recording.Zone
 import no.turlink.app.sync.LiveSharing
 import no.turlink.app.sync.Login
 import no.turlink.app.sync.Reply
+import org.json.JSONObject
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.floor
@@ -161,7 +162,8 @@ enum class RenameResult { OK, INVALID, GONE, FAILED, SHARED }
 
 data class HeatState(
     val status: HeatStatus = HeatStatus.OFF,
-    val cells: HeatCells? = null,
+    val trails: List<HeatTrail>? = null,
+    val friends: Boolean = false,
 )
 
 /** One place of the profile: where on the map, how high and how far along the trip. */
@@ -351,7 +353,6 @@ class TripsModel(
 
     private data class CoveredHeat(
         val box: Box,
-        val z: Int,
         val friends: Boolean,
         val at: Long,
     )
@@ -408,6 +409,13 @@ class TripsModel(
 
     /** Nothing of a trip stays on the screen: not as a ghost, a row, a picture or a distance. */
     private fun dropFromScreen(uuid: String) {
+        // A removed walk changes the counts on neighbouring trails too. Drop the whole answer, including any in flight.
+        if (mutable.value.heat.trails
+                ?.any { trail -> trail.walks.any { it.uuid == uuid } } == true ||
+            mutable.value.heat.status == HeatStatus.LOADING
+        ) {
+            clearHeat()
+        }
         mutable.update { s ->
             s.copy(
                 ghosts = s.ghosts.filter { it.uuid != uuid },
@@ -469,10 +477,11 @@ class TripsModel(
     // ----------------------------------------------------------------------------------------------------------------
     // The heatmap
 
-    private fun setHeat(
-        status: HeatStatus,
-        cells: HeatCells? = null,
-    ) = mutable.update { it.copy(heat = HeatState(status, cells)) }
+    private fun clearHeat() {
+        heatAsked++
+        coveredHeat = null
+        mutable.update { it.copy(heat = HeatState()) }
+    }
 
     private suspend fun refreshHeat(
         view: SettledView,
@@ -480,75 +489,86 @@ class TripsModel(
     ) {
         val settings = deps.settings()
         val session = if (settings.heat) session() else null
-        if (session == null) {
-            heatAsked++
-            coveredHeat = null
-            if (mutable.value.heat.status != HeatStatus.OFF) setHeat(HeatStatus.OFF)
+        if (session == null || deps.walking()) {
+            clearHeat()
             return
         }
-        // A walk is private: no view is told to the server while one is recorded or paused.
-        if (deps.walking()) return
-        val z = floor(view.zoom).toInt().coerceIn(0, MAX_HEAT_ZOOM)
-        val box = Boxes.heatBox(view.box, z)
+        val friends = settings.heatFriends
+        val sent = Boxes.heatBox(view.box)
         val held = coveredHeat
         if (!fresh &&
             held != null &&
-            held.z == z &&
-            held.friends == settings.heatFriends &&
+            held.friends == friends &&
             deps.now() - held.at < COVER_TTL_MS &&
-            Boxes.inMiddle(view.box, held.box)
+            (Boxes.within(view.box, held.box) || Boxes.within(sent, held.box))
         ) {
             return
         }
         val asked = ++heatAsked
         val mine = epoch
-        // The cells that are drawn stay while the next are on the way: no flicker between two views.
-        setHeat(HeatStatus.LOADING, mutable.value.heat.cells)
-        val zones = deps.zones()
-        val sent = zones?.let { BoxPrivacy.forServer(it, box) }
-        if (mine != epoch || asked != heatAsked) return
-        if (sent == null) {
-            // A view that would place a hidden zone is not sent (R19): nothing is drawn for it, and no note, since nothing failed.
-            coveredHeat = null
-            setHeat(HeatStatus.READY)
+
+        fun current() =
+            asked == heatAsked &&
+                mine == epoch &&
+                !deps.walking() &&
+                deps.settings().let { it.heat && it.heatFriends == friends }
+        // Reserve the region before the read: zooming during a request must not start a second copy.
+        coveredHeat = CoveredHeat(sent, friends, deps.now())
+        val previous =
+            mutable.value.heat
+                .takeIf { it.friends == friends }
+                ?.trails
+        mutable.update { it.copy(heat = HeatState(HeatStatus.LOADING, previous, friends)) }
+        val known = deps.zones() != null
+        if (!current()) return
+        if (!known) {
+            clearHeat()
             return
         }
-        // The grid of a large view can widen it past the 64 tiles of its zoom: it is then asked for coarser cells. What was
-        // asked is still remembered under the view's own zoom, or every settled view would ask again.
+        val z = floor(view.zoom).toInt().coerceIn(0, MAX_HEAT_ZOOM)
         val sentZoom = (z downTo 1).firstOrNull { Boxes.heatFits(sent, it) } ?: 0
-        val reply = heard(session, deps.api.heat(session.token, sent, sentZoom, settings.heatFriends))
-        if (asked != heatAsked || mine != epoch) return
-        coveredHeat = if (reply.status == 200) CoveredHeat(sent, z, settings.heatFriends, deps.now()) else null
-        when {
-            reply.status == 200 -> {
-                val cells = withContext(compute) { TripsJson.heat(reply.body) }
-                if (mine != epoch || asked != heatAsked) return
-                if (cells == null) {
-                    setHeat(HeatStatus.FAILED)
-                } else {
-                    setHeat(HeatStatus.READY, cells)
-                    // The account may have gone while the cells were read: its copy is not written for the next one (D35).
-                    if (stillSignedIn(session)) deps.cache.putHeat(session.owner, CachedHeat(z, settings.heatFriends, sent, cells))
+        val reply = heard(session, deps.api.heat(session.token, sent, sentZoom, friends))
+        if (!current()) return
+        val trails =
+            when {
+                reply.status == 200 -> withContext(compute) { TripsJson.heat(reply.body) }
+                !friends && (reply.status == 0 || reply.status >= SERVER_ERROR) -> {
+                    val kept = deps.cache.heatCovering(session.owner, CachedHeat.LINES, false, view.box)
+                    kept?.let { withContext(compute) { runCatching { TripsJson.heat(JSONObject(it.json)) }.getOrNull() } }
                 }
+                else -> null
             }
-            TripsJson.isTooWide(reply) -> setHeat(HeatStatus.TOO_WIDE)
-            reply.status == 0 || reply.status >= SERVER_ERROR -> {
-                // No network: the cells the device kept for a box that holds the view are drawn instead (D31).
-                val kept = deps.cache.heatCovering(session.owner, z, settings.heatFriends, shrunk(view.box))
-                if (kept != null) setHeat(HeatStatus.READY, kept.cells) else setHeat(HeatStatus.FAILED)
+        if (!stillSignedIn(session) || !current()) return
+        coveredHeat = if (reply.status == 200 && trails != null) CoveredHeat(sent, friends, deps.now()) else null
+        val status =
+            when {
+                trails != null -> HeatStatus.READY
+                TripsJson.isTooWide(reply) -> HeatStatus.TOO_WIDE
+                else -> HeatStatus.FAILED
             }
-            else -> setHeat(HeatStatus.FAILED)
+        mutable.update { it.copy(heat = HeatState(status, trails, friends)) }
+        // A shared walk can be withdrawn. Keep only the owner's reply offline, and only when it fits a Room row.
+        if (reply.status == 200 && !friends && trails != null && trails.none { trail -> trail.walks.any { it.owner != null } }) {
+            val json =
+                withContext(compute) {
+                    // Two coordinates require at least six bytes per sample, even in an all-integer answer.
+                    val samples = trails.sumOf { trail -> trail.parts.sumOf { it.line.size } }
+                    if (samples >
+                        MAX_HEAT_BYTES / 6
+                    ) {
+                        null
+                    } else {
+                        reply.body.toString().takeIf {
+                            it.length <= MAX_HEAT_BYTES &&
+                                it.toByteArray().size <= MAX_HEAT_BYTES
+                        }
+                    }
+                }
+            if (json != null && stillSignedIn(session) && current()) {
+                deps.cache.putHeat(session.owner, CachedHeat(CachedHeat.LINES, false, sent, json))
+            }
         }
     }
-
-    /** A box a hair smaller, so that a view equal to the box that was asked is inside it despite the rounding of the plane. */
-    private fun shrunk(box: Box) =
-        Box(
-            box.west + EDGE_ROUNDING,
-            box.south + EDGE_ROUNDING,
-            box.east - EDGE_ROUNDING,
-            box.north - EDGE_ROUNDING,
-        )
 
     /** The map has settled on a view: asks for its ghosts and its heat once the view has stood still for [SETTLE_MS]. */
     fun viewSettled(view: SettledView) {
@@ -955,7 +975,7 @@ class TripsModel(
         running: Boolean = false,
     ): ReviewTrip? {
         val points = route.track.points()
-        if (points.isEmpty() || (points.size == 1 && !running)) return null
+        if (points.isEmpty()) return null
         val head =
             emptyHead(
                 route.uuid,
@@ -984,7 +1004,6 @@ class TripsModel(
                 val trip = withContext(compute) { TripsJson.trip(reply.body) }
                 if (trip == null || trip.track.lon.isEmpty()) return null
                 val running = trip.access == "owner" && trip.endedAtMs == null
-                if (trip.track.lon.size < 2 && !running) return null
                 val route =
                     CachedRoute(
                         uuid,
@@ -1007,7 +1026,8 @@ class TripsModel(
                 // The sharer's name and the file's permission are the server's word of this read: the kept copy holds neither (D36).
                 return fromCached(route)?.copy(owner = trip.ownerName, gpx = trip.gpx)
             }
-            reply.status == 404 -> {
+            reply.status == 404 || reply.status == 403 -> {
+                synchronized(loaded) { loaded.remove(uuid) }
                 // Not readable any more: nothing of it stays on the device either.
                 deps.owed.forgetTrip(session.owner, uuid)
                 if (mine == epoch) dropFromScreen(uuid)
@@ -1023,7 +1043,12 @@ class TripsModel(
         uuid: String,
         onStats: ((WalkStats) -> Unit)? = null,
     ): ReviewTrip? {
-        synchronized(loaded) { loaded[uuid] }?.let { return it }
+        // A shared heat hit may refer to an older grant. Recheck the current cut when opening it.
+        val sharedHeat =
+            mutable.value.heat.let { heat ->
+                heat.friends && heat.trails?.any { trail -> trail.walks.any { it.uuid == uuid && it.owner != null } } == true
+            }
+        if (!sharedHeat) synchronized(loaded) { loaded[uuid] }?.let { return it }
         val mine = epoch
         val session = session()
         val owner = session?.owner ?: Owners.GUEST
@@ -1335,6 +1360,17 @@ class TripsModel(
             s.copy(
                 ghosts = s.ghosts.map { if (it.uuid == uuid) it.copy(name = name) else it },
                 listed = s.listed.map { if (it.uuid == uuid) it.copy(name = name) else it },
+                heat =
+                    s.heat.copy(
+                        trails =
+                            s.heat.trails?.map { trail ->
+                                if (trail.walks.none { it.uuid == uuid }) {
+                                    trail
+                                } else {
+                                    trail.copy(walks = trail.walks.map { if (it.uuid == uuid) it.copy(name = name) else it })
+                                }
+                            },
+                    ),
                 review =
                     s.review?.takeIf { it.uuid == uuid && it.trip != null }?.let { it.copy(trip = it.trip?.copy(name = name)) } ?: s.review,
             )
@@ -1396,6 +1432,7 @@ class TripsModel(
 
     /** The person ended a friendship themself (Remove, or Block of a friend): nothing of friends' trips stays on the screen, in memory or on the device. */
     suspend fun forgetFriends() {
+        if (mutable.value.heat.friends || coveredHeat?.friends == true) clearHeat()
         val owner = owner()
         // Read before the copies go: it is the kept copy that says whose the followed route is.
         val access =
@@ -1412,10 +1449,7 @@ class TripsModel(
         synchronized(loaded) { loaded.values.removeAll { it.access == FRIEND } }
         val reviewed = mutable.value.review?.trip
         if (reviewed?.access == FRIEND) closeReview()
-        // The counts of the cells cannot be told apart by whose trips they came from: a heat that asked for the friends is dropped whole.
-        val withFriends = deps.settings().heatFriends || coveredHeat?.friends == true
-        if (withFriends) coveredHeat = null
-        mutable.update { s -> s.copy(shared = emptyList(), heat = if (withFriends) HeatState(s.heat.status) else s.heat) }
+        mutable.update { it.copy(shared = emptyList()) }
     }
 
     /** The device's own trips changed (a walk ended, a trip was deleted): the lines drawn from them are read again. */
@@ -1498,6 +1532,6 @@ class TripsModel(
         private const val PROFILE_SAMPLES = 300
         private const val MS_PER_S = 1000.0
         private const val SERVER_ERROR = 500
-        private const val EDGE_ROUNDING = 1e-7
+        private const val MAX_HEAT_BYTES = 1_048_576
     }
 }

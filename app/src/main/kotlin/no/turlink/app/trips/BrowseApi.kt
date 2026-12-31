@@ -90,7 +90,7 @@ interface BrowseApi : SharedReads {
         limit: Int,
     ): Reply
 
-    /** `GET trips/heat`: the squares of the heat inside [box] at zoom [z]. */
+    /** `GET trips/heat`: grouped walk lines in [box]. [z] only limits the request extent. */
     suspend fun heat(
         token: String,
         box: Box,
