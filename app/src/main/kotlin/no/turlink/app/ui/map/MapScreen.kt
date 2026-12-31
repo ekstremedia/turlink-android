@@ -426,6 +426,9 @@ fun MapScreen(
     }
     val dot = if (reviewed != null) model.browse.dot()?.at else null
     val found by model.routes.state.collectHere()
+    var mapDrawn by remember { mutableStateOf(false) }
+    val discovery = settings.routes && !recording && following == null && review == null && trimSubject == null && ui.placing == null
+    RouteDiscovery(model, calls, enabled = inFront && mapDrawn && discovery)
     val catalogue = !recording && ui.showsCatalogue(found.open?.favourite == true)
     val selection = found.open?.takeIf { catalogue }
     val overlay =
@@ -479,9 +482,20 @@ fun MapScreen(
     val picking by model.reports.picking.collectAsStateWithLifecycle(false)
     val reportPin by model.reports.pin.collectAsStateWithLifecycle(null)
     val paths =
-        remember(found, near, zoomStep, catalogue, ui.routeSelected, reportPin) {
+        remember(found, near, zoomStep, discovery, catalogue, ui.finderTab, ui.routeSelected, reportPin) {
             val scale = camera?.metresPerPixel
-            if (catalogue && scale != null) RoutePaths.of(found, near, scale, ui.routeSelected, reportPin) else null
+            if (scale != null && (discovery || selection != null)) {
+                RoutePaths.of(
+                    if (catalogue) found else found.copy(open = null),
+                    near && discovery,
+                    scale,
+                    ui.routeSelected,
+                    reportPin,
+                    listed = discovery && finding && ui.finderTab == FinderTab.PUBLIC,
+                )
+            } else {
+                null
+            }
         }
     // The way of the route that is looked at, else of the one that is followed. A review has the map to itself.
     val markWords =
@@ -628,10 +642,19 @@ fun MapScreen(
                     column = column,
                     finderOpen = ui.finder,
                     onGround = model.routes::groundSeen,
-                    onPaths = model.routes::press,
+                    onPaths = { hits ->
+                        model.setFinder(true)
+                        model.setFinderTab(FinderTab.PUBLIC)
+                        model.routes.press(hits)
+                    },
                     onPart = model.routes.finder::choosePart,
                     // The blank style that stands in while the chosen one is on its way is not the map; late, it is what there is.
-                    onDrawn = { late -> if (late || style?.fallback == false) onDrawn() },
+                    onDrawn = { late ->
+                        if (late || style?.fallback == false) {
+                            onDrawn()
+                            mapDrawn = true
+                        }
+                    },
                     onRest = model::cameraRested,
                     headPx = headPx,
                     onBrokeOff = model::cameraBrokeOff,
@@ -1941,6 +1964,9 @@ internal fun MapPaneLayer(
             LayersMenu(
                 satellite = it.satellite,
                 heat = it.heat,
+                routes = settings.routes,
+                activity = routeWords.chosen(found.activities),
+                onRoutes = { model.update { current -> current.copy(routes = !current.routes) } },
                 details = it.details,
                 onDetails = model::setDetails,
                 onPick = { satellite ->
@@ -1967,7 +1993,11 @@ internal fun MapPaneLayer(
                 onMine = onMine,
                 twoColumns = columns,
                 width = menuWide,
-                modifier = Modifier.touchedAs(TouchedPart.LAYERS, taps).onSizeChanged { menuPx = it.height },
+                modifier =
+                    Modifier.heightIn(max = rooms.area * (2f / 3f)).touchedAs(TouchedPart.LAYERS, taps).onSizeChanged {
+                        menuPx =
+                            it.height
+                    },
                 weather =
                     model.radar.takeIf { radar -> radar.offers }?.let { radar ->
                         {

@@ -201,7 +201,7 @@ class RoutesOnMap(
     /** Routes were pressed on the map, the nearest first. */
     fun press(hits: List<PathHit>) {
         val words = words()
-        finder.press(hits.map { RoutePick.Unlisted(it.id, words.titleOnMap(it.name, it.number, it.activity, it.boat)) })
+        finder.press(hits.map { RoutePick.Unlisted(it.id, words.titleOnMap(it.name, it.number, it.activity, it.boat, it.place)) })
     }
 
     /** "Zoom in to see the routes": to where they show and the server has tiles. A walker's line needs none. */

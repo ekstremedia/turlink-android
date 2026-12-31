@@ -26,6 +26,7 @@ class LayerDetailsMenuTest {
     @get:Rule
     val compose = createComposeRule()
 
+    private var routesPressed = false
     private val asked = mutableListOf<MapDetails>()
 
     private val buttons = ZoomButtons(onIn = {}, onOut = {}, canIn = true, canOut = true)
@@ -37,6 +38,9 @@ class LayerDetailsMenuTest {
         TurLinkForestTheme(darkTheme = false) {
             LayersMenu(
                 satellite = false,
+                routes = true,
+                activity = "Gåtur",
+                onRoutes = { routesPressed = true },
                 heat = HeatMenu(on = false, friends = false, signedIn = false, note = null, askSignIn = false),
                 details = details,
                 onPick = {},
@@ -68,6 +72,9 @@ class LayerDetailsMenuTest {
         compose.onNodeWithText("Høydekurver").assertExists()
         compose.onNodeWithText("Hytter").assertExists()
         compose.onNodeWithText("Fjelltopper").assertExists()
+        assertSwitch("map-routes", "På")
+        compose.onNodeWithText("Turruter · Gåtur").performClick()
+        assertEquals(true, routesPressed)
         assertSwitch("map-layer-paths", "Av")
         assertSwitch("map-layer-contours", "Av")
         assertSwitch("map-layer-huts", "På")

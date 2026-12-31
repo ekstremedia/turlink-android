@@ -92,6 +92,8 @@ data class RouteSummary(
     val followReason: String? = null,
     /** Of a route that a walker has made and published: its own version, in which it is asked for. Null of the catalogue's. */
     val communityRevision: String? = null,
+    /** A place near an unnamed path, supplied with the published catalogue. */
+    val place: String? = null,
 ) {
     val byWalker: Boolean get() = communityRevision != null
 

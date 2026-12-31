@@ -208,7 +208,7 @@ data class MapColumn(
  * [contours] makes the contour lines' tiles ([rememberContours]), null until they have been wanted.
  *
  * [course] has the arrows and named ends of the route of the catalogue that is looked at or followed ([CourseLayers]).
- * [paths] are the finder's marked routes ([RouteLayers]), null while it is not open; [onPaths] and [onPart] tell of a press on them.
+ * [paths] are the marked routes ([RouteLayers]), unless discovery is off; [onPaths] and [onPart] tell of a press on them.
  * [trim] is the cut of a trip as it is being set ([TrimLayers]); the end that is moved is kept in view.
  * [covered] is how many pixels at the bottom the finder's panel or the trimmer lies over: what is framed stands above it, and [onGround] tells of the
  * ground seen there, also when the finder opens ([finderOpen]). [column] is the finder or the own list where it stands beside the map
@@ -287,7 +287,7 @@ internal fun MapCanvas(
     val partPressed by rememberUpdatedState(onPart)
     val hidden by rememberUpdatedState(covered)
     val side by rememberUpdatedState(column)
-    val routesShown by rememberUpdatedState(paths.takeIf { finderOpen })
+    val routesShown by rememberUpdatedState(paths)
     var routes by remember { mutableStateOf<RouteLayers?>(null) }
     var pins by remember { mutableStateOf<RoutePinLayer?>(null) }
     var courses by remember { mutableStateOf<CourseLayers?>(null) }

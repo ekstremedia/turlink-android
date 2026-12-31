@@ -548,6 +548,9 @@ internal data class LayersFoot(
 internal fun LayersMenu(
     satellite: Boolean,
     heat: HeatMenu,
+    routes: Boolean,
+    activity: String,
+    onRoutes: () -> Unit,
     details: MapDetails,
     onPick: (satellite: Boolean) -> Unit,
     onHeat: () -> Unit,
@@ -585,6 +588,13 @@ internal fun LayersMenu(
     }
     val trips: @Composable () -> Unit = {
         Heading(R.string.map_layers_trips, Modifier.padding(top = 6.dp))
+        SwitchRow(
+            stringResource(R.string.map_finder_tab_public) + " · " + activity,
+            routes,
+            "map-routes",
+            onRoutes,
+            R.drawable.ic_web_route,
+        )
         if (onMine != null) {
             ActionRow(stringResource(R.string.map_tracks_switch), R.drawable.ic_web_route, "map-mine-open", onMine, opens = true)
         }

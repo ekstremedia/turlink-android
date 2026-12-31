@@ -1079,11 +1079,11 @@ class MapScreenModel(
 
     private fun watchRoutes() {
         viewModelScope.launch {
-            combine(mutableUi, recorder, mapInFront) { ui, walk, front ->
+            combine(mutableUi, recorder, mapInFront, following) { ui, walk, front, guidance ->
                 when {
                     ui.finderMode == FinderMode.CLOSED || walk.phase != Phase.IDLE -> RouteFinder.Shown.CLOSED
                     ui.routeSelected -> RouteFinder.Shown.SELECTED
-                    ui.finderTab != FinderTab.PUBLIC || !front -> RouteFinder.Shown.HELD
+                    ui.finderTab != FinderTab.PUBLIC || !front || guidance != null -> RouteFinder.Shown.HELD
                     else -> RouteFinder.Shown.SHOWN
                 }
             }.distinctUntilChanged().collect(routes.finder::show)

@@ -292,6 +292,7 @@ class RouteFinder(
     private var opening: Job? = null
     private var following: Job? = null
     private var tiles: Job? = null
+    private var tilesEnabled = false
 
     // ----------------------------------------------------------------------------------------------------------------
     // What the screen says
@@ -302,7 +303,7 @@ class RouteFinder(
         shown = next
         when (next) {
             Shown.CLOSED -> close()
-            Shown.HELD -> settling?.cancel()
+            Shown.HELD -> pauseList()
             Shown.SELECTED -> keepSelection()
             Shown.SHOWN -> resumeList()
         }
@@ -336,6 +337,7 @@ class RouteFinder(
 
     /** The network is back: what it failed is asked once more. */
     fun online() {
+        if (now.tiles == null) askTiles()
         if (now.problem != RouteProblem.NO_NETWORK) return
         anew = true
         rested()
@@ -414,6 +416,7 @@ class RouteFinder(
 
     /** The one button of a list that did not all come. Another publication has no rest to give, and is searched again. */
     fun fetchRest() {
+        if (shown != Shown.SHOWN || now.open != null || now.choices != null) return
         if (now.rest != RouteFinderState.Rest.STOPPED || now.waitS != null || search?.isActive == true) return
         if (now.restProblem == RouteProblem.STALE) return again(asked)
         search = scope.launch { takeRest() }
@@ -421,7 +424,8 @@ class RouteFinder(
 
     /** One or several routes were pressed on the map, the nearest first. Several are listed, to choose one by name. */
     fun press(found: List<RoutePick.Unlisted>) {
-        if (shown != Shown.SHOWN || found.isEmpty()) return
+        if (found.isEmpty()) return
+        pauseList()
         stopWidening()
         val rows = now.rows.orEmpty()
         val picks =
@@ -438,7 +442,7 @@ class RouteFinder(
 
     fun select(pick: RoutePick) {
         stopWidening()
-        typing?.cancel()
+        pauseList()
         following?.cancel()
         fetchPreview(pick, latest = false)
     }
@@ -543,19 +547,23 @@ class RouteFinder(
 
     /** Keep the line, its pending detail and the list to go back to. A dismissed Follow must never start later. */
     private fun keepSelection() {
+        pauseList()
+        following?.cancel()
+        if (now.open?.press == RoutePress.Loading) mutable.update { it.copy(open = it.open?.copy(press = null)) }
+    }
+
+    /** Pagination and debounced searches belong only to the visible public list. */
+    private fun pauseList() {
         settling?.cancel()
         typing?.cancel()
-        following?.cancel()
-        tiles?.cancel()
         if (search?.isActive == true) {
             search?.cancel()
             anew = true
         }
-        if (now.open?.press == RoutePress.Loading) mutable.update { it.copy(open = it.open?.copy(press = null)) }
     }
 
     private fun close() {
-        listOf(search, typing, settling, waiting, opening, following, tiles).forEach { it?.cancel() }
+        listOf(search, typing, settling, waiting, opening, following).forEach { it?.cancel() }
         asked = null
         askedFor = null
         baseline = null
@@ -563,7 +571,7 @@ class RouteFinder(
         cursor = null
         anew = false
         // What was chosen stays while the app lives; what was found does not.
-        mutable.value = RouteFinderState(activities = now.activities)
+        mutable.value = RouteFinderState(activities = now.activities, tiles = now.tiles)
     }
 
     // ----------------------------------------------------------------------------------------------------------------
@@ -654,6 +662,7 @@ class RouteFinder(
         area: RouteArea,
         followed: Boolean = false,
     ) {
+        if (shown != Shown.SHOWN || now.open != null || now.choices != null) return
         typing?.cancel()
         settling?.cancel()
         search?.cancel()
@@ -691,7 +700,6 @@ class RouteFinder(
                         want.text.takeIf { it.isNotEmpty() }?.let(deps::askedText),
                         want.activities,
                         FIRST_ROWS,
-                        admitted = ::askTiles,
                     )
                 lateness.cancel()
                 when (outcome) {
@@ -870,9 +878,25 @@ class RouteFinder(
     // ----------------------------------------------------------------------------------------------------------------
     // The paths, and the route that is looked at
 
-    /** The address is one publication's and says nothing when it has passed, so it is asked for again beside each search. */
+    /** The base map has drawn and public discovery is allowed. This never sends an area. */
+    fun showTiles(enabled: Boolean) {
+        if (tilesEnabled == enabled) return
+        tilesEnabled = enabled
+        if (enabled) {
+            askTiles()
+        } else {
+            tiles?.cancel()
+            mutable.update { it.copy(tiles = null) }
+        }
+    }
+
+    /** A tile returned 404. Late misses from the previous publication must not refresh its replacement. */
+    fun tilesGone(prefix: String) {
+        if (now.tiles?.url?.substringBefore("{z}") == prefix) askTiles()
+    }
+
     private fun askTiles() {
-        if (tiles?.isActive == true) return
+        if (!tilesEnabled || tiles?.isActive == true) return
         tiles =
             scope.launch {
                 when (val outcome = deps.client.tiles()) {

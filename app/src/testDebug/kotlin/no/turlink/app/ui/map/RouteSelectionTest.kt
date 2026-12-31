@@ -106,7 +106,7 @@ class RouteSelectionTest : WarningPanesHarness() {
         settle()
         val selected = RoutePaths.of(model.routes.state.value, near = true, metresPerDp = 5.0, selectedOnly = true)
         assertEquals(line, selected.chosen)
-        assertTrue(selected.dots.isEmpty() && !selected.near)
+        assertTrue(selected.dots.isEmpty() && selected.near)
         assertNull(selected.tiles)
         press("map-credits-button")
         here("map-credits-routes")

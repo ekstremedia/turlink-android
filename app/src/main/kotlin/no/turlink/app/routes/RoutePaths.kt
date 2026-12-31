@@ -54,7 +54,7 @@ data class RoutePin(
     }
 }
 
-/** What the map draws of the marked routes, including the one left after the panel closes. */
+/** R39. The vector tiles are independent of the public list and remain tappable behind a selection. */
 data class RoutePaths(
     val tiles: RouteTiles?,
     val activities: List<RouteActivity>,
@@ -75,6 +75,14 @@ data class RoutePaths(
     val course: RouteCourse? = null,
     /** The places that walkers have written of, while the route's panel is open. */
     val pins: List<RoutePin> = emptyList(),
+    /** Name search: show only [front], including an empty result. */
+    val filtering: Boolean = false,
+    /** The Mine tab or a selected walk also softens public routes. */
+    val dimmed: Boolean = false,
+    /** Lift this tile feature immediately, while its own line is on the way. */
+    val selectedId: String? = null,
+    /** The two ends of a pressed line. Loops and branching lines have none. */
+    val ends: List<LonLatPoint> = emptyList(),
 ) {
     companion object {
         private fun pinsOf(
@@ -102,22 +110,20 @@ data class RoutePaths(
             metresPerDp: Double,
             selectedOnly: Boolean = false,
             own: ReportPin? = null,
+            listed: Boolean = !selectedOnly && state.open?.favourite != true,
         ): RoutePaths {
-            // R39. The chosen line stands alone even before the details arrive.
             val kept = state.open
-            if (kept != null) {
-                return RoutePaths(
-                    tiles = null,
-                    activities = state.activities,
-                    near = false,
-                    chosen = kept.lines,
-                    part = kept.part,
-                    open = true,
-                    course = kept.course,
-                    pins = if (selectedOnly) emptyList() else pinsOf(kept, own),
-                )
-            }
-            val rows = state.rows.orEmpty()
+            val chosen = kept?.lines.orEmpty()
+            val summary = kept?.looked?.summary
+            val line = chosen.singleOrNull { it.first == kept?.part }?.second.orEmpty()
+            val ends =
+                if (summary?.shape == RouteShape.LOOP || summary?.finish == RouteFinish.LOOP || line.firstOrNull() == line.lastOrNull()) {
+                    emptyList()
+                } else {
+                    listOf(line.first(), line.last())
+                }
+            val rows = if (listed) state.rows.orEmpty() else emptyList()
+            val filtering = listed && state.named
             val dotted =
                 rows.filter { row ->
                     val route = row.summary
@@ -129,7 +135,15 @@ data class RoutePaths(
                 tiles = state.tiles,
                 activities = state.activities,
                 near = near,
-                front = if (state.named) rows.mapTo(HashSet()) { it.summary.routeId ?: it.id } else emptySet(),
+                chosen = chosen,
+                ends = ends,
+                part = kept?.part,
+                open = kept != null,
+                selectedId = (kept?.pick as? RoutePick.Listed)?.row?.summary?.routeId ?: kept?.pick?.id,
+                course = kept?.course,
+                pins = if (selectedOnly) emptyList() else pinsOf(kept, own),
+                filtering = filtering,
+                front = if (filtering) rows.mapTo(HashSet()) { it.summary.routeId ?: it.id } else emptySet(),
                 dots = dotted.map { RouteDot(it.id, it.marker) },
                 walkers = walkers.map { WalkerPath(it.id, it.summary.name, it.summary.activity, it.walkerPath) },
             )
@@ -147,12 +161,42 @@ data class PathHit(
     val activity: String? = null,
     val boat: Boolean = false,
     val dot: Boolean = false,
+    /** Zero-based geometry section, distinct from both the search marker and the number shown. */
+    val part: Int? = null,
+    val parts: Int? = null,
+    val position: Int? = null,
+    val lengthM: Double? = null,
+    val grade: String? = null,
+    val place: String? = null,
 )
+
+/** Optional tile properties arrived after the original catalogue. Numbers can be decoded as doubles. */
+internal fun tileHit(
+    id: String,
+    dp: Double,
+    text: (String) -> String?,
+): PathHit {
+    fun count(key: String) = text(key)?.toDoubleOrNull()?.takeIf { it >= 0 && it.toInt().toDouble() == it }?.toInt()
+    return PathHit(
+        id,
+        dp,
+        text("name"),
+        text("number"),
+        text("activity"),
+        boat = text("boat") == "true",
+        part = count("part"),
+        parts = count("parts"),
+        position = count("position")?.takeIf { it > 0 },
+        lengthM = text("length_m")?.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 },
+        grade = text("grade"),
+        place = text("place"),
+    )
+}
 
 /** Which routes a press on the map means. The numbers are the web's (`route-paths.ts`). */
 object PathHits {
     /** How near a finger a path must be, and a dot, which is small. */
-    const val REACH_DP = 16.0
+    const val REACH_DP = 18.0
     const val DOT_REACH_DP = 20.0
 
     /** What is this near the nearest one is not clearly farther: both are meant. */

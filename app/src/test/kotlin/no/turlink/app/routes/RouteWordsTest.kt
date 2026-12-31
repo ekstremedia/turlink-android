@@ -58,6 +58,11 @@ class RouteWordsTest {
         assertEquals("Løype uten navn", words().title(line.copy(label = RouteLabel.UNNAMED, name = null, activity = RouteActivity.SKIING)))
         assertEquals("Båtoverfart", words().title(line.copy(label = RouteLabel.UNNAMED, name = null, crossing = "all")))
         assertEquals("Sti uten navn", words().titleOnMap(null, null, "walking", boat = false))
+        val local = line.copy(name = null, label = RouteLabel.UNNAMED, place = "Sletta")
+        assertEquals("Sti ved Sletta", words().title(local))
+        assertEquals(local, RoutesJson.summaryOf(RoutesJson.write(local)))
+        assertEquals("Ski trail near Sletta", words("en").titleOnMap(null, null, "skiing", boat = false, place = "Sletta"))
+        assertEquals("Båtoverfart", words().titleOnMap(null, null, "walking", boat = true, place = "Sletta"))
     }
 
     @Test

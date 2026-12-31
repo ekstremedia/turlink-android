@@ -44,7 +44,7 @@ class RouteWords(
             route.label == RouteLabel.NAMED && name.isNotEmpty() -> name
             route.label == RouteLabel.NUMBERED && !route.number.isNullOrEmpty() -> numbered(route.number)
             route.boat -> t(R.string.routes_path_boat)
-            else -> path(route.activity)
+            else -> path(route.activity, route.place)
         }
     }
 
@@ -69,20 +69,38 @@ class RouteWords(
         number: String?,
         activity: String?,
         boat: Boolean,
+        place: String? = null,
     ): String {
         val own = name?.let(::shownName).orEmpty()
         return when {
             own.isNotEmpty() -> own
             !number.isNullOrEmpty() -> numbered(number)
             boat -> t(R.string.routes_path_boat)
-            else -> path(activity?.let(RouteActivity::of) ?: RouteActivity.OTHER)
+            else -> path(activity?.let(RouteActivity::of) ?: RouteActivity.OTHER, place)
         }
     }
 
     private fun numbered(number: String) = t(R.string.routes_name_numbered, number)
 
-    private fun path(activity: RouteActivity) =
-        t(
+    private fun path(
+        activity: RouteActivity,
+        place: String? = null,
+    ): String {
+        if (!place.isNullOrBlank()) {
+            val near =
+                when (activity) {
+                    RouteActivity.WALKING -> R.string.routes_path_near_walking
+                    RouteActivity.SKIING -> R.string.routes_path_near_skiing
+                    RouteActivity.CYCLING -> R.string.routes_path_near_cycling
+                    RouteActivity.PADDLING -> R.string.routes_path_near_paddling
+                    RouteActivity.RIDING -> R.string.routes_path_near_riding
+                    RouteActivity.SNOWSHOEING -> R.string.routes_path_near_snowshoeing
+                    RouteActivity.CLIMBING -> R.string.routes_path_near_climbing
+                    RouteActivity.OTHER -> R.string.routes_path_near_other
+                }
+            return t(near, place)
+        }
+        return t(
             when (activity) {
                 RouteActivity.WALKING -> R.string.routes_path_walking
                 RouteActivity.SKIING -> R.string.routes_path_skiing
@@ -94,6 +112,7 @@ class RouteWords(
                 RouteActivity.OTHER -> R.string.routes_path_other
             },
         )
+    }
 
     fun activity(activity: RouteActivity): String =
         t(

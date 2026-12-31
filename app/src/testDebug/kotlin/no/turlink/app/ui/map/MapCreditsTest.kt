@@ -42,6 +42,7 @@ import no.turlink.app.routes.MarkedRoute
 import no.turlink.app.routes.OpenRoute
 import no.turlink.app.routes.RouteFinderState
 import no.turlink.app.routes.RoutePick
+import no.turlink.app.routes.RouteTiles
 import no.turlink.app.routes.RoutesJson
 import no.turlink.app.routes.previewBody
 import no.turlink.app.routes.routeBody
@@ -350,6 +351,9 @@ class MapCreditsTest {
             favourite: Boolean = false,
         ) = copy(open = OpenRoute(RoutePick.Unlisted("w", itself = true, favourite = favourite), preview = RoutesJson.preview(body)))
         credits()
+        val tiles = RouteTiles("https://turlink.no/map", 6, 12)
+        box(catalogueShown(RouteFinderState(tiles = tiles), null, finding = false))
+        node("map-credits-routes").assertTextEquals(kartverket)
         box(catalogueShown(list(routeBody("a")), null, finding = true))
         node("map-credits-routes").assertTextEquals(kartverket)
         node("map-credits-walker").assertDoesNotExist()

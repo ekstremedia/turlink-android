@@ -47,6 +47,8 @@ class MapChoiceSyncTest {
     fun `only what a press changed is a choice, under the account's keys`() {
         val before = DeviceSettings()
         assertEquals(mapOf("paths" to true), MapChoices.pressed(before, before.copy(paths = true)))
+        assertEquals(mapOf("routes" to false), MapChoices.pressed(before, before.copy(routes = false)))
+        assertEquals(before.copy(routes = false, paths = true), MapChoices.apply(before, mapOf("routes" to false, "paths" to true)))
         assertEquals(mapOf("contours" to true), MapChoices.pressed(before, before.copy(contours = true)))
         assertEquals(
             mapOf("layer" to "satellite", "heat_friends" to true),

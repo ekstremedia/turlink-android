@@ -105,7 +105,7 @@ internal fun catalogueShown(
     found: RouteFinderState,
     following: FollowState?,
     finding: Boolean,
-    /** A dismissed preview's route stands alone. */
+    /** A card has no rows to credit. */
     selectedOnly: Boolean = false,
 ): CatalogueShown? {
     val marked = following?.marked
@@ -117,7 +117,7 @@ internal fun catalogueShown(
     val notices = listOfNotNull(looked?.notice, found.notice.takeIf { listed })
     val catalogue =
         looked?.notice?.byWalker == false ||
-            (listed && found.tiles != null) ||
+            found.tiles != null ||
             lists(walkers = false) ||
             (marked != null && marked.walker == null)
     val walkers =

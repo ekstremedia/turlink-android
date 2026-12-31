@@ -121,7 +121,7 @@ class RoutePathsTest {
     }
 
     @Test
-    fun `selecting a route hides the other paths and dots until the list returns`() {
+    fun `selecting a route leaves the other paths visible and selectable`() {
         val state = found(named = false, walkers("w"), walkers("ski", RouteActivity.SKIING), walkers("open"))
         assertEquals(listOf("w", "open"), lines(RoutePaths.of(state, near = true, metresPerDp = 10.0)))
         assertEquals(listOf("ski"), lines(RoutePaths.of(state.copy(activities = listOf(RouteActivity.SKIING)), true, 10.0)))
@@ -131,13 +131,31 @@ class RoutePathsTest {
         for (selected in listOf(coming, come)) {
             val paths = RoutePaths.of(selected, near = true, metresPerDp = 10.0)
             assertTrue(paths.open)
-            assertTrue(paths.walkers.isEmpty())
+            assertEquals(listOf("w", "open"), lines(paths))
             assertTrue(paths.dots.isEmpty())
-            assertFalse(paths.near)
+            assertTrue(paths.near)
             assertTrue(paths.front.isEmpty())
         }
         assertEquals(come.open!!.lines, RoutePaths.of(come, true, 10.0).chosen)
         assertEquals(listOf("w", "open"), lines(RoutePaths.of(come.copy(open = null), true, 10.0)))
+    }
+
+    @Test
+    fun `only a single open line has two white end marks`() {
+        val base = requireNotNull(RoutesJson.preview(walkerPreviewBody("open")))
+        val line = listOf(row("open").marker, further)
+
+        fun ends(
+            shape: RouteShape,
+            points: List<LonLatPoint>,
+        ): List<LonLatPoint> {
+            val preview = base.copy(summary = base.summary.copy(shape = shape, finish = null), lines = listOf(points))
+            val selected = OpenRoute(RoutePick.Listed(walkers("open")), preview = preview)
+            return RoutePaths.of(found(false).copy(open = selected), true, 10.0).ends
+        }
+        assertEquals(line, ends(RouteShape.LINE, line))
+        assertTrue(ends(RouteShape.LOOP, line).isEmpty())
+        assertTrue(ends(RouteShape.LINE, line + line.first()).isEmpty())
     }
 
     @Test
@@ -164,12 +182,33 @@ class RoutePathsTest {
         assertEquals(listOf("a"), dots(RoutePaths.of(found(named = true, row("a")), near = false, metresPerDp = 200.0)))
     }
 
+    @Test
+    fun `a name with no matches filters every path only until leaving the public tab`() {
+        val state = found(named = true).copy(tiles = RouteTiles("https://turlink.no/x", 6, 12))
+        val listed = RoutePaths.of(state, near = true, metresPerDp = 10.0)
+        assertTrue(listed.filtering)
+        assertTrue(listed.front.isEmpty())
+        val map = RoutePaths.of(state, near = true, metresPerDp = 10.0, listed = false)
+        assertFalse(map.filtering)
+        assertEquals(state.tiles, map.tiles)
+    }
+
+    @Test
+    fun `today's line and a new tile identify the same route without confusing position and section`() {
+        val old = mapOf("name" to "Stien", "activity" to "walking")
+        val first = tileHit("a", 2.0, old::get)
+        assertEquals(PathHit("a", 2.0, name = "Stien", activity = "walking"), first)
+        val current = old + mapOf("part" to "1.0", "position" to "6", "parts" to "9", "length_m" to "4210", "grade" to "easy")
+        assertEquals(first.copy(part = 1, position = 6, parts = 9, lengthM = 4210.0, grade = "easy"), tileHit("a", 2.0, current::get))
+    }
+
     private fun ids(vararg hits: PathHit) = PathHits.meant(hits.toList()).map { it.id }
 
     @Test
     fun `a press means the nearest and those that share its trail there`() {
         assertEquals(listOf("a", "b"), ids(PathHit("b", 6.0, "B"), PathHit("a", 4.0, "A"), PathHit("c", 9.0, "C"), PathHit("a", 12.0, "A")))
-        assertEquals(emptyList<String>(), ids(PathHit("a", 17.0, "A")))
+        assertEquals(listOf("a"), ids(PathHit("a", 18.0, "A")))
+        assertEquals(emptyList<String>(), ids(PathHit("a", 18.1, "A")))
         assertEquals("a dot is small, so it is reached from farther", listOf("d"), ids(PathHit("d", 19.0, dot = true)))
     }
 
@@ -187,13 +226,13 @@ class RoutePathsTest {
     }
 
     @Test
-    fun `what a favourite opened is drawn alone, with no paths or dots of the public list`() {
+    fun `a favourite keeps the map routes without the filters or dots of the public list`() {
         val small = row("small", Box(10.0, 60.0, 10.0001, 60.0001))
         val kept = OpenRoute(RoutePick.Unlisted("kept", "Toppturen", itself = true, favourite = true))
         val paths = RoutePaths.of(found(named = true, small).copy(open = kept), near = true, metresPerDp = 10.0)
         assertTrue(paths.open)
         assertNull(paths.tiles)
-        assertFalse(paths.near)
+        assertTrue(paths.near)
         assertEquals(emptySet<String>(), paths.front)
         assertEquals(emptyList<String>(), dots(paths))
     }

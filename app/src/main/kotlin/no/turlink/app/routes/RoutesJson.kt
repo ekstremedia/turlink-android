@@ -183,6 +183,7 @@ object RoutesJson {
             put("follow", summary.follow)
             putOpt("follow_reason", summary.followReason)
             putOpt("community_revision", summary.communityRevision)
+            putOpt("place", summary.place)
         }
 
     /** Keep only the public notes and figures for offline guidance. Their optional presence never affects the saved line. */
@@ -287,6 +288,7 @@ object RoutesJson {
             follow = getBoolean("follow") || branches,
             followReason = reason.takeUnless { branches },
             communityRevision = textOrNull("community_revision"),
+            place = textOrNull("place"),
         )
     }
 

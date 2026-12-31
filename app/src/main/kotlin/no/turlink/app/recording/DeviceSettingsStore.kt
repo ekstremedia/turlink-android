@@ -38,6 +38,7 @@ class PreferencesSettingsStore(
                 putBoolean(TRACKS, next.tracks)
                 putBoolean(HEAT, next.heat)
                 putBoolean(HEAT_FRIENDS, next.heatFriends)
+                putBoolean(ROUTES, next.routes)
                 putBoolean(PATHS, next.paths)
                 putBoolean(CONTOURS, next.contours)
                 putBoolean(HUTS, next.huts)
@@ -70,6 +71,7 @@ class PreferencesSettingsStore(
             tracks = preferences.getBoolean(TRACKS, defaults.tracks),
             heat = preferences.getBoolean(HEAT, defaults.heat),
             heatFriends = preferences.getBoolean(HEAT_FRIENDS, defaults.heatFriends),
+            routes = preferences.getBoolean(ROUTES, defaults.routes),
             paths = preferences.getBoolean(PATHS, defaults.paths),
             contours = preferences.getBoolean(CONTOURS, defaults.contours),
             huts = preferences.getBoolean(HUTS, defaults.huts),
@@ -96,6 +98,7 @@ class PreferencesSettingsStore(
         private const val TRACKS = "tracks"
         private const val HEAT = "heat"
         private const val HEAT_FRIENDS = "heat_friends"
+        private const val ROUTES = "routes"
         private const val PATHS = "paths"
         private const val CONTOURS = "contours"
         private const val HUTS = "huts"

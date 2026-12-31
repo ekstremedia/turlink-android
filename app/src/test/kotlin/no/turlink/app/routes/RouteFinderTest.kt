@@ -76,6 +76,60 @@ class RouteFinderTest {
     private fun rows(vararg ids: String) = ids.map { routeBody(it) }
 
     @Test
+    fun `the ready map needs no area and closing the public list keeps its tiles`() =
+        test { finder ->
+            finder.showTiles(true)
+            finder.showTiles(true)
+            view = THERE
+            finder.viewChanged()
+            advanceTimeBy(1_000)
+            assertEquals(1, api.maps)
+            val first = finder.state.value.tiles
+            assertNotNull(first)
+            assertTrue(api.searches.isEmpty())
+            finder.show(Shown.SHOWN)
+            runCurrent()
+            finder.show(Shown.CLOSED)
+            assertEquals(first, finder.state.value.tiles)
+            finder.tilesGone(first!!.url.substringBefore("{z}"))
+            runCurrent()
+            assertEquals(2, api.maps)
+            assertEquals(1, api.searches.size)
+            finder.showTiles(false)
+            finder.online()
+            advanceTimeBy(1_000)
+            assertNull(finder.state.value.tiles)
+            assertEquals(2, api.maps)
+        }
+
+    @Test
+    fun `a running or unread recording holds back even the tile address`() =
+        test { finder ->
+            for (running in listOf(true, null)) {
+                walk = running
+                finder.showTiles(true)
+                runCurrent()
+                assertNull(finder.state.value.tiles)
+                finder.showTiles(false)
+            }
+            assertEquals(0, api.maps)
+        }
+
+    @Test
+    fun `switching away from the public list cancels a delayed search before it can ask for page two`() =
+        test { finder ->
+            api.hold = CompletableDeferred()
+            api.searchReply = { Reply(200, searchBody(rows("a"), cursor = "next".takeIf { _ -> it.cursor == null })) }
+            finder.show(Shown.SHOWN)
+            runCurrent()
+            finder.show(Shown.HELD)
+            api.hold?.complete(Unit)
+            advanceTimeBy(5_000)
+            assertEquals(1, api.searches.size)
+            assertNull(finder.state.value.rows)
+        }
+
+    @Test
     fun `opening asks once, for walks in what the map shows`() =
         test { finder ->
             finder.show(Shown.SHOWN)
@@ -85,7 +139,7 @@ class RouteFinderTest {
             assertNull(asked.text)
             assertEquals(listOf(RouteActivity.WALKING), asked.activities)
             assertEquals(listOf("a"), ids(finder))
-            assertEquals(1, api.maps)
+            assertEquals("the public list does not own the tile source", 0, api.maps)
             advanceTimeBy(60_000)
             assertEquals(1, api.searches.size)
         }
