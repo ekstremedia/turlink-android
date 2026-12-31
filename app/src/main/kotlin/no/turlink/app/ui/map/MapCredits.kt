@@ -28,6 +28,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,6 +68,7 @@ import no.turlink.app.routes.RouteFinderState
 import no.turlink.app.routes.RouteNotice
 import no.turlink.app.ui.LocalInFront
 import no.turlink.app.ui.settings.Credits
+import no.turlink.app.ui.theme.AppDialog
 import no.turlink.app.ui.theme.FramedButton
 import no.turlink.app.ui.theme.LocalStatusGround
 import no.turlink.app.ui.theme.Motion
@@ -365,6 +369,29 @@ private fun MapWords(
     }
 }
 
+/** A small inset map cannot fit the expanded credits. Keep the names together and open a scrollable dialog. */
+@Composable
+internal fun PreviewCredits(modifier: Modifier) {
+    var open by remember { mutableStateOf(false) }
+    Box(modifier) {
+        CreditsWords(false, false, false, OnPaper, { open = true }, singleLine = true)
+    }
+    if (open) {
+        AppDialog(
+            title = stringResource(R.string.map_credits_label),
+            onDismiss = { open = false },
+            tag = "map-credits-box",
+            answers = {
+                FramedButton({ open = false }, Modifier.fillMaxWidth().testTag("map-credits-ok")) {
+                    Text(stringResource(R.string.map_credits_ok))
+                }
+            },
+        ) {
+            Text(Credits.onMap(satellite = false, contours = false))
+        }
+    }
+}
+
 /**
  * The credits in short, which are the button. It is no higher than its words, so that what stands over the line is as near as over anything
  * else at the foot: Compose lets a finger take hold of a small button from 48 dp round it all the same.
@@ -376,23 +403,26 @@ private fun CreditsWords(
     radar: Boolean,
     paper: Paper,
     onOpen: () -> Unit,
+    singleLine: Boolean = false,
 ) {
     val name = stringResource(R.string.map_credits_label)
     Column(
         Modifier
-            .sizeIn(minWidth = 48.dp)
+            .sizeIn(minWidth = 48.dp, minHeight = if (singleLine) 44.dp else 0.dp)
             .clip(RoundedCornerShape(6.dp))
             .clickable(role = Role.Button, onClick = onOpen)
             .semantics(mergeDescendants = true) { contentDescription = name }
             .testTag("map-credits-button"),
         horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.Bottom,
     ) {
         // NVE's line stands over the map's own while its warnings are drawn (R52).
         val open = expandVertically(Motion.pane()) + Motion.fade()
         val fold = shrinkVertically(Motion.pane()) + Motion.fadeAway()
         MotionPane(visible = warned, enter = open, exit = fold) { MapWords(stringResource(R.string.map_warnings_credit_short), paper) }
         MotionPane(visible = radar, enter = open, exit = fold) { MapWords(stringResource(R.string.map_radar_credit_short), paper) }
-        MapWords(together(stringResource(if (satellite) R.string.map_credits_satellite else R.string.map_credits_outdoor)), paper)
+        val words = together(stringResource(if (satellite) R.string.map_credits_satellite else R.string.map_credits_outdoor))
+        MapWords(if (singleLine) words.replace(' ', '\u00A0') else words, paper)
     }
 }
 

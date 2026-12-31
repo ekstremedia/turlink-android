@@ -11,10 +11,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -25,6 +26,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -39,6 +42,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -57,11 +61,14 @@ import no.turlink.app.contributions.SavedWalk
 import no.turlink.app.contributions.WalkMap
 import no.turlink.app.contributions.WalkPhoto
 import no.turlink.app.contributions.WalkPlace
+import no.turlink.app.contributions.WalkPoint
+import no.turlink.app.recording.Geodesy
 import no.turlink.app.recording.LatLon
 import no.turlink.app.ui.map.PhotoImage
 import no.turlink.app.ui.theme.ButtonShape
 import no.turlink.app.ui.theme.FramedButton
 import no.turlink.app.ui.theme.MainButton
+import no.turlink.app.ui.theme.WebIcon
 import java.util.UUID
 
 /** A picker grant belongs to this visit. Never save it or an unfinished position into a Bundle. */
@@ -74,6 +81,22 @@ internal sealed interface Page {
     ) : Page {
         val draft = mutableStateOf(place ?: WalkPlace(UUID.randomUUID().toString(), "other", start, "", "", false, false, 0.0))
         val placed = mutableStateOf(place != null)
+
+        /** Like the server, measure directly to each end even for a marker off the line. */
+        fun move(
+            at: LatLon,
+            points: kotlin.collections.List<WalkPoint>,
+        ) {
+            val edge = minOf(Geodesy.between(at, points.first().at), Geodesy.between(at, points.last().at))
+            draft.value = draft.value.copy(at = at, edge = edge, showNearEnds = false)
+            placed.value = true
+        }
+
+        fun canShowNearEnds(hideEndsM: Int) = placed.value && !draft.value.onlyForMe && draft.value.edge < hideEndsM
+
+        fun setPrivate(onlyForMe: Boolean) {
+            draft.value = draft.value.copy(onlyForMe = onlyForMe, showNearEnds = false)
+        }
     }
 
     class Photo(
@@ -152,10 +175,20 @@ internal class WalkEditorState(
     }
 }
 
+/** Always read the current zones, even for a previously allowed marker. */
+internal suspend fun ContributionApi.savePlace(
+    walkId: String,
+    place: WalkPlace,
+) {
+    checkPositions(zones(), place.at)
+    request("PUT", "trips/$walkId/places/${place.id}", place.body())
+}
+
 /** Edit places on the owner's saved walk and choose photos from the system picker. */
 @Composable
 internal fun WalkEditor(
     walk: SavedWalk,
+    hideEndsM: Int,
     api: ContributionApi,
     reload: () -> Unit,
     back: () -> Unit,
@@ -199,12 +232,31 @@ internal fun WalkEditor(
             editor.error = R.string.walk_editor_invalid
         }
     }
-    Column(Modifier.fillMaxSize().imePadding().testTag("walk-editor")) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(::leave, Modifier.testTag("walk-editor-back"), enabled = !busy) {
-                Text(stringResource(R.string.account_back))
+    Column(Modifier.fillMaxSize().testTag("walk-editor")) {
+        // The keyboard takes Back first. Leave its header space to the focused field on short screens.
+        if (page !is Page.Place || !WindowInsets.isImeVisible) {
+            Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton(::leave, Modifier.testTag("walk-editor-back"), enabled = !busy) {
+                    Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.account_back))
+                }
+                val title =
+                    when (page) {
+                        Page.List -> walk.name
+                        is Page.Place -> {
+                            val label = if (page.place == null) R.string.walk_editor_add_place else R.string.walk_editor_edit_place
+                            stringResource(label)
+                        }
+                        is Page.Photo -> stringResource(R.string.walk_editor_photo, walk.photos.indexOf(page.photo) + 1, walk.photos.size)
+                        is Page.Picked -> stringResource(R.string.walk_editor_photo, page.index + 1, page.items.size)
+                    }
+                Text(
+                    title,
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = if (page == Page.List) 1 else Int.MAX_VALUE,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-            Text(walk.name, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         editor.error?.let {
@@ -217,11 +269,8 @@ internal fun WalkEditor(
         when (page) {
             Page.List -> EditorOverview(walk, api, list, editor::open, ::pick)
             is Page.Place ->
-                PlaceForm(walk, page, busy, { editor.deleting = true }) { place ->
-                    editor.write(reload) {
-                        checkPositions(api.zones(), place.at)
-                        api.request("PUT", "trips/${walk.id}/places/${place.id}", place.body())
-                    }
+                PlaceForm(walk, page, hideEndsM, busy, { editor.deleting = true }) { place ->
+                    editor.write(reload) { api.savePlace(walk.id, place) }
                 }
             is Page.Photo ->
                 SavedPicture(walk, page, api, busy, { editor.deleting = true }) { pin ->
@@ -321,18 +370,24 @@ private fun EditorOverview(
         }
         items(walk.places, key = { it.id }) { place ->
             HorizontalDivider()
-            FramedButton(
-                { open(Page.Place(place, place.at)) },
-                Modifier.fillMaxWidth().testTag("walk-place-${place.id}"),
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .testTag("walk-place-${place.id}")
+                    .clickable { open(Page.Place(place, place.at)) }
+                    .padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(place.title())
-            }
-            if (place.note.isNotBlank()) Text(place.note, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            if (place.onlyForMe) {
-                Text(
-                    stringResource(R.string.walk_editor_private),
-                    style = MaterialTheme.typography.labelMedium,
-                )
+                PlaceIcon(place.kind)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(place.title(), style = MaterialTheme.typography.titleMedium)
+                    if (place.note.isNotBlank()) Text(place.note, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    if (place.onlyForMe) {
+                        Text(stringResource(R.string.walk_editor_private), style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                WebIcon(R.drawable.ic_web_chevron_right)
             }
             Album(walk.photos.filter { it.placeId == place.id }, api, "walk-place-photo") { open(Page.Photo(it)) }
             if (walk.photos.size < 30) {

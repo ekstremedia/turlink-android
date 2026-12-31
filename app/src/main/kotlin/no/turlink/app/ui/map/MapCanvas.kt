@@ -906,7 +906,8 @@ private fun aimAt(
     return true
 }
 
-private fun MapLibreMap.cameraInfo(): CameraInfo {
+/** Read the view used by camera glides on the main map and in the walk editor. */
+internal fun MapLibreMap.cameraInfo(): CameraInfo {
     val position = cameraPosition
     val target = position.target ?: LatLng(MapDefaults.FIRST_LAT, MapDefaults.FIRST_LON)
     return CameraInfo(
@@ -919,7 +920,7 @@ private fun MapLibreMap.cameraInfo(): CameraInfo {
 }
 
 /** Puts the camera at [view] at once. */
-private fun MapLibreMap.put(view: CameraInfo) =
+internal fun MapLibreMap.put(view: CameraInfo) =
     moveCamera(
         CameraUpdateFactory.newCameraPosition(
             CameraPosition

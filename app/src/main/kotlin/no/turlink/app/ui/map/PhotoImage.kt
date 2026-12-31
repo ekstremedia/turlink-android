@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
@@ -18,6 +19,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -38,6 +41,7 @@ internal fun PhotoImage(
     description: String,
     modifier: Modifier = Modifier,
     full: Boolean = false,
+    shape: Shape? = null,
     load: suspend () -> ByteArray?,
 ) {
     var bitmap by remember(key, full) { mutableStateOf<Bitmap?>(null) }
@@ -62,7 +66,14 @@ internal fun PhotoImage(
                 Image(
                     ready.asImageBitmap(),
                     description,
-                    Modifier.fillMaxSize(),
+                    // Clip the displayed picture itself, including when the frame is wider than a portrait.
+                    if (full &&
+                        shape != null
+                    ) {
+                        Modifier.aspectRatio(ready.width.toFloat() / ready.height).clip(shape)
+                    } else {
+                        Modifier.fillMaxSize()
+                    },
                     contentScale = if (full) ContentScale.Fit else ContentScale.Crop,
                 )
             failed ->

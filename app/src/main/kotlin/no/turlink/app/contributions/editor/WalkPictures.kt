@@ -44,6 +44,12 @@ internal fun checkPositions(
 /** The same measured, segmented line as Follow, without starting guidance. */
 internal fun photoLine(points: List<WalkPoint>): Route? = Route.of(points.map { RoutePoint(it.at.lat, it.at.lon, it.start) })
 
+/** At a pause both ends have the same distance along the walk. Keep the end nearest the tap. */
+internal fun Route.photoPinAt(at: LatLon): PhotoPin {
+    val along = locate(at.lat, at.lon, null).alongM
+    return PhotoPin(atBy(along, at), "manual", along)
+}
+
 /** Prefer a camera position. A distant camera must never be overridden by a coincidental time match. */
 internal fun guessPin(
     line: Route?,
@@ -51,10 +57,9 @@ internal fun guessPin(
     gps: Boolean,
 ): PhotoPin? {
     if (line == null || source == null) return null
-    val along = line.locate(source.lat, source.lon, null).alongM
-    val pin = line.atBy(along, source)
-    if (Geodesy.between(source, pin) > 100) return null
-    return PhotoPin(pin, if (gps) "gps" else "time", along)
+    val pin = line.photoPinAt(source)
+    if (Geodesy.between(source, pin.at) > 100) return null
+    return pin.copy(method = if (gps) "gps" else "time")
 }
 
 /** A shutter time can only identify a real fix in a continuous minute of the walk. */

@@ -37,10 +37,22 @@ import no.turlink.app.contributions.editor.WalkEditor
 import no.turlink.app.ui.SecureWindow
 import no.turlink.app.ui.theme.FramedButton
 import no.turlink.app.ui.theme.MainButton
+import no.turlink.app.ui.theme.TurLinkForestTheme
 
 /** Shared entry from the save note, a trip review and the account menu. */
 @Composable
 internal fun ContributionScreen(
+    visit: ContributionSession,
+    language: String,
+    leave: () -> Unit,
+) {
+    TurLinkForestTheme {
+        ContributionContent(visit, language, leave)
+    }
+}
+
+@Composable
+private fun ContributionContent(
     visit: ContributionSession,
     language: String,
     leave: () -> Unit,
@@ -69,7 +81,7 @@ internal fun ContributionScreen(
             val rows = visit.listings
             Column(Modifier.widthIn(max = 660.dp).fillMaxSize()) {
                 if (visit.edit && walk != null) {
-                    WalkEditor(walk, visit.api, { visit.load() }, leave, visit.editor)
+                    WalkEditor(walk, visit.hideEndsM, visit.api, { visit.load() }, leave, visit.editor)
                 } else {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                         TextButton(::back, enabled = !visit.busy) { Text(stringResource(R.string.account_back)) }

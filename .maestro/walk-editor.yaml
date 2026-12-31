@@ -43,35 +43,40 @@ env:
     id: "walk-place-add"
 - extendedWaitUntil:
     visible:
-      id: "walk-place-map"
+      id: "walk-map-fit"
     timeout: 10000
+- assertVisible:
+    id: "walk-place-save"
+    enabled: false
+# A drag on the map must leave Save disabled. Check double-tap timing and pinch with the visual walk.
+- swipe:
+    from:
+      id: "walk-place-map"
+    direction: LEFT
+    duration: 500
 - waitForAnimationToEnd
-- longPressOn:
+- assertVisible:
+    id: "walk-place-save"
+    enabled: false
+- tapOn:
+    id: "walk-map-fit"
+- tapOn:
     id: "walk-place-map"
-- scrollUntilVisible:
-    centerElement: true
-    element:
-      id: "walk-place-kind-hut"
+- assertVisible:
+    id: "walk-place-save"
+    enabled: true
+- tapOn:
+    id: "walk-place-kind"
 - tapOn:
     id: "walk-place-kind-hut"
-- scrollUntilVisible:
-    centerElement: true
-    element:
-      id: "walk-place-name"
+- assertNotVisible:
+    id: "walk-place-kind-hut"
 - tapOn:
     id: "walk-place-name"
 - inputText: "Maestro"
 - hideKeyboard
-- scrollUntilVisible:
-    centerElement: true
-    element:
-      id: "walk-place-private"
 - tapOn:
     id: "walk-place-private"
-- scrollUntilVisible:
-    centerElement: true
-    element:
-      id: "walk-place-save"
 - tapOn:
     id: "walk-place-save"
 - extendedWaitUntil:
@@ -84,17 +89,18 @@ env:
       text: ".*Maestro$"
 - tapOn:
     text: ".*Maestro$"
-- scrollUntilVisible:
-    centerElement: true
-    element:
-      id: "walk-place-private"
 - assertVisible:
     id: "walk-place-private"
     checked: true
-- scrollUntilVisible:
-    centerElement: true
-    element:
-      id: "walk-place-delete"
+- runFlow:
+    when:
+      notVisible:
+        id: "walk-place-delete"
+    commands:
+      - swipe:
+          start: "50%,78%"
+          end: "50%,52%"
+          duration: 500
 - tapOn:
     id: "walk-place-delete"
 - tapOn:

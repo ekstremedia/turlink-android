@@ -76,6 +76,21 @@ emulator, run `WALK_EDITOR_ONLY=1 WALK_EDITOR_PHOTOS=1 scripts/e2e-trim.sh`. If 
 another port, set `API` to its loopback URL. This checks the original walk, the private album,
 the copy sent for review and withdrawal. Omit `WALK_EDITOR_PHOTOS` on a site without image storage.
 
+For the editor, use a saved synthetic walk and two test images from the system picker.
+Check System, Light and Dark, including a confirmation dialog and the clock.
+
+1. Drag in each direction, pinch and double tap before placing a marker. **Save** must stay disabled.
+   Tap once, move the marker, change its type and repeat the gestures. Only a placement may move
+   the marker. Try to save immediately after tapping a second position. **Save** must wait for
+   the confirmed tap. Check that only **Show the whole walk** restores the full view.
+2. With TalkBack, focus and activate **Use the middle of the map**, then choose a type in the sheet.
+   Near an end, enable the exception and move the marker. Check that the switch resets.
+3. On a small screen at 200% text size, type a name and note with the keyboard open. Check the map,
+   field edges and **Save** in portrait and landscape.
+4. Skip the first picture. Check the second picture’s orientation, camera notice and **Upload photo**.
+   Tap the map, adjust the slider and clear the pin. Drag inside and outside the map to check
+   which surface moves. Repeat on a saved picture and verify that a place photo stays attached.
+
 For the public preview, open the seeded community route in the app with a VIEW intent for
 `/kart?r=<route id>`. Use a route with elevation, two approved photos and a picture on the
 first place. Run `maestro test .maestro/route-showcase.yaml`. Inspect the gallery, elevation
