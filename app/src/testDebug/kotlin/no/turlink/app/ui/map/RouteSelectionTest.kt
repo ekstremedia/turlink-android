@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -174,6 +175,44 @@ class RouteSelectionTest : WarningPanesHarness() {
         gone("map-credits-routes")
     }
 
+    private fun badgeWithWarning(forecast: Boolean) {
+        warningsServed()
+        if (forecast) weatherServed()
+        screen()
+        rest()
+        idle(1000)
+        val before = bounds("map-weather")
+        if (!forecast) assertEquals(44.dp, before.width)
+        press("map-find")
+        change { model.routes.groundSeen(HERE) }
+        settle()
+        press("route-row-a")
+        settle()
+        press("map-finder-close")
+        settle()
+
+        val chip = bounds("map-weather")
+        val name = bounds("route-selected-open")
+        assertEquals(before.width, chip.width)
+        assertEquals(before.height, chip.height)
+        assertEquals(chip.left, name.left)
+        assertTrue(name.top >= chip.bottom + 7.dp)
+        assertTrue(bounds("route-selected-clear").height >= 48.dp)
+        if (forecast) {
+            press("map-weather")
+            settle()
+            idle(1000)
+            here("map-weather-box")
+            gone("route-selected-open", "route-selected-clear")
+        }
+    }
+
+    @Test
+    fun `a warning sign keeps its size above the name when there is no forecast`() = badgeWithWarning(false)
+
+    @Test
+    fun `a forecast with warnings keeps its normal width and opening it hides the selected name`() = badgeWithWarning(true)
+
     @Test
     fun `the single line badge keeps the unbroken name for accessibility`() {
         api.previewReply = { Reply(200, previewBody(routeBody(it) { put("name", "Juvvasshytta-Styggebrean") })) }
@@ -181,7 +220,9 @@ class RouteSelectionTest : WarningPanesHarness() {
         press("route-row-a")
         settle()
         press("map-finder-close")
+        gone("map-weather")
         compose.onNodeWithTag("route-selected-open").assertTextEquals("Juvvasshytta-Styggebrean")
+        assertTrue(bounds("route-selected-clear").height >= 48.dp)
     }
 
     /** Where each line begins is all that keeps them apart on the device. */
