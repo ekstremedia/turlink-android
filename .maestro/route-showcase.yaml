@@ -1,0 +1,58 @@
+# Start the app with a VIEW intent for /kart?r=<seeded public route id> first, as in map-link.yaml.
+# Use a community route with height samples, at least two approved photos and a photo on its first place.
+appId: no.turlink.app
+---
+- extendedWaitUntil:
+    visible:
+      id: "route-preview-title"
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: "route-details-ascent"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "route-profile-handle"
+- tapOn:
+    id: "route-profile-handle"
+- assertVisible:
+    id: "route-profile-readout"
+- scrollUntilVisible:
+    element:
+      id: "photo-carousel"
+- tapOn:
+    id: "open-route-photos"
+    index: 0
+- extendedWaitUntil:
+    visible:
+      id: "route-photo-gallery"
+    timeout: 15000
+- tapOn:
+    id: "route-photo-next"
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: "route-photo-retry"
+- tapOn:
+    id: "route-photo-close"
+- scrollUntilVisible:
+    element:
+      id: "route-places-toggle"
+- tapOn:
+    id: "route-places-toggle"
+- scrollUntilVisible:
+    element:
+      id: "route-place-open"
+      index: 0
+- tapOn:
+    id: "route-place-open"
+    index: 0
+- assertVisible:
+    id: "route-place-dialog"
+- assertVisible:
+    id: "photo-carousel"
+- tapOn:
+    id: "route-place-zoom"
+- assertNotVisible:
+    id: "route-place-dialog"
+- assertVisible:
+    id: "route-preview"

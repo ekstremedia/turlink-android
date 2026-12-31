@@ -1,0 +1,17 @@
+# After the parent test has checked which copies reached review, withdraw this fixture only.
+appId: no.turlink.app
+---
+- tapOn:
+    text: "Mine turforslag"
+    index: 1
+- extendedWaitUntil:
+    visible: "Til vurdering"
+    timeout: 20000
+- tapOn:
+    id: "walk-withdraw-.*"
+- tapOn: "Trekk tilbake"
+- extendedWaitUntil:
+    visible: "Trukket tilbake"
+    timeout: 20000
+- assertNotVisible:
+    id: "walk-withdraw-.*"

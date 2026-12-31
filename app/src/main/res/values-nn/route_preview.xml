@@ -1,0 +1,23 @@
+<resources>
+    <string name="route_place_show">Vis på kartet</string>
+    <string name="route_places_one">1 stad langs ruta</string>
+    <string name="route_places_count">%1$s stader langs ruta</string>
+    <string name="route_place_locate">Vis %1$s på kartet</string>
+    <string name="route_photos_retry">Prøv igjen</string>
+    <string name="route_photos_none">Ingen bilete enno.</string>
+    <string name="route_photos_loading">Hentar bilete …</string>
+    <string name="route_photos_failure">Får ikkje vist bilete.</string>
+    <string name="route_photos_previous">Førre bilete</string>
+    <string name="route_photos_next">Neste bilete</string>
+    <string name="route_photos_title">Bilete</string>
+    <string name="route_preview_children">Barn</string>
+    <string name="route_preview_wheelchair">Rullestol</string>
+    <string name="route_preview_stroller">Barnevogn</string>
+    <string name="route_preview_season">Sesong</string>
+    <string name="route_preview_suitable">Passar for</string>
+    <string name="route_preview_ascent">Stigning</string>
+    <string name="route_preview_time">Rekna tid</string>
+    <string name="route_preview_walked">Gått i %1$s</string>
+    <string name="route_preview_walked_on">Gått %1$s</string>
+    <string name="route_follow_details">Rutedetaljar</string>
+</resources>

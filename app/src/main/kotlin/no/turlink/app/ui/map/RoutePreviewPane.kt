@@ -79,9 +79,13 @@ import no.turlink.app.ui.theme.wordsAtStart
 import no.turlink.app.ui.warnings.AlongRow
 import no.turlink.app.ui.warnings.AlongSaid
 import java.time.LocalDate
+import java.time.Month
+import java.time.YearMonth
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+import kotlin.math.roundToInt
+import java.time.format.TextStyle as CalendarStyle
 
 /**
  * A route that is looked at (`docs/map-screen.md`, "The preview"), read from what one decides by to what one may want to know: its name and
@@ -104,6 +108,13 @@ internal fun RoutePreviewPane(
     val part = open.part?.let { preview?.parts?.getOrNull(it) }
     val summary = preview?.summary ?: (open.pick as? RoutePick.Listed)?.row?.summary
     val figures = preview?.let { figuresOf(it, part, words) }.orEmpty()
+    val details =
+        actions.showcase?.takeIf {
+            preview != null &&
+                it.story.summary.id == preview.summary.id &&
+                it.story.revision == preview.revision
+        }
+    if (details != null) RouteShowcaseDialogs(details, actions.onRetry)
     var everyPart by rememberSaveable { mutableStateOf(false) }
     // A page begins with its rows closed, also when the finder has moved to the side: nothing in it asks for a press on the map.
     LaunchedEffect(Unit) { report.reporting.pick(false) }
@@ -134,6 +145,7 @@ internal fun RoutePreviewPane(
                         }
                     if (facts.isNotEmpty()) Facts(facts, Modifier.padding(top = 3.dp), MaterialTheme.typography.bodyMedium)
                     preview?.notice?.takeIf { it.byWalker }?.let { Muted(madeBy(it), "route-author", Modifier.padding(top = 3.dp)) }
+                    preview?.notes?.let { SharedDate(it) }
                 }
             }
             if (preview == null) {
@@ -161,6 +173,13 @@ internal fun RoutePreviewPane(
                         Text(it, Modifier.padding(top = GAP).testTag("route-preview-start"), style = plain())
                     }
                 }
+            }
+            if (details != null) {
+                item(key = "profile") { RouteProfile(open.whole?.lines?.firstOrNull() ?: preview.lines.firstOrNull(), details, words) }
+                item(key = "photos") {
+                    Column(eased().padding(top = GAP)) { RouteCarousel(details, actions.onRetry) }
+                }
+                item(key = "places") { RoutePlaces(details) }
             }
             item(key = "rows") {
                 Column(eased().padding(top = GAP)) {
@@ -288,6 +307,19 @@ private fun figuresOf(
             val label = if (combined) R.string.routes_details_mapped else R.string.routes_details_length
             add(RouteFigure("route-details-length", stringResource(label), it))
         }
+        preview.notes?.ascentM?.let {
+            add(RouteFigure("route-details-ascent", stringResource(R.string.route_preview_ascent), words.count(it.roundToInt()) + " m"))
+        }
+        preview.notes?.durationS?.takeIf { it > 0 }?.let {
+            val minutes = (it / 60).roundToInt().coerceAtLeast(1)
+            val value =
+                if (minutes < 60) {
+                    stringResource(R.string.units_duration_minutes, words.count(minutes))
+                } else {
+                    stringResource(R.string.units_duration_hours, words.count(minutes / 60), words.count(minutes % 60))
+                }
+            add(RouteFigure("route-details-time", stringResource(R.string.route_preview_time), value))
+        }
         if (!whole) return@buildList
         preview.segmentCount?.let {
             add(RouteFigure("route-details-segments", stringResource(R.string.routes_details_segments), words.count(it)))
@@ -338,13 +370,41 @@ private fun About(
     }
 }
 
+/** The author decides how much of the walk date to publish. Do not invent a day for a shared month. */
+@Composable
+internal fun SharedDate(notes: WalkerNotes) {
+    val label =
+        when {
+            notes.walkedOn != null -> stringResource(R.string.route_preview_walked_on, days()(notes.walkedOn))
+            notes.month != null -> {
+                val locale = Locale.forLanguageTag(AppLocale.of(LocalConfiguration.current).tag)
+                val month = YearMonth.parse(notes.month).format(DateTimeFormatter.ofPattern("MMMM yyyy", locale))
+                stringResource(R.string.route_preview_walked, month)
+            }
+            else -> return
+        }
+    Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
 /** What the walker who has made the route tells of it, and of how to get to it. */
 @Composable
-private fun Told(
+internal fun Told(
     notes: WalkerNotes,
     modifier: Modifier,
 ) {
-    if (notes.description == null && notes.access == null) return
+    val locale = Locale.forLanguageTag(AppLocale.of(LocalConfiguration.current).tag)
+    val season = notes.months.joinToString(" · ") { Month.of(it).getDisplayName(CalendarStyle.SHORT, locale) }
+    val suitable =
+        notes.suitable
+            .mapNotNull {
+                when (it) {
+                    "children" -> stringResource(R.string.route_preview_children)
+                    "stroller" -> stringResource(R.string.route_preview_stroller)
+                    "wheelchair" -> stringResource(R.string.route_preview_wheelchair)
+                    else -> null
+                }
+            }.joinToString(" · ")
+    if (notes.description == null && notes.access == null && suitable.isEmpty() && season.isEmpty()) return
     Column(modifier.padding(top = GAP), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         notes.description?.let { Text(it, Modifier.testTag("route-description"), style = plain()) }
         notes.access?.let {
@@ -354,6 +414,20 @@ private fun Told(
                     append(" $it")
                 }
             Text(said, Modifier.testTag("route-access"), style = plain())
+        }
+        if (season.isNotEmpty()) {
+            Text(
+                stringResource(R.string.route_preview_season) + " · " + season,
+                Modifier.testTag("route-season"),
+                style = plain(),
+            )
+        }
+        if (suitable.isNotEmpty()) {
+            Text(
+                stringResource(R.string.route_preview_suitable) + " · " + suitable,
+                Modifier.testTag("route-suitable"),
+                style = plain(),
+            )
         }
     }
 }

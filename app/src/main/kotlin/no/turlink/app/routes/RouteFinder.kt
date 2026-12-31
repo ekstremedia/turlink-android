@@ -93,8 +93,25 @@ data class OpenRoute(
         val summary = checkNotNull(looked).summary
         val day = looked.notice.sourceDay
         val walker = looked.notice.takeIf { it.byWalker }
-        if (summary.outing) return MarkedRoute(summary.id, finish = line.finish, turnsAt = line.turnsAt, sourceDay = day, walker = walker)
-        return MarkedRoute(summary.id, part, closed = summary.shape == RouteShape.LOOP, sourceDay = day, ways = line.branches)
+        val story = RouteStory(looked)
+        if (summary.outing) {
+            return MarkedRoute(
+                summary.id,
+                finish = line.finish,
+                turnsAt = line.turnsAt,
+                sourceDay = day,
+                walker = walker,
+                story = story,
+            )
+        }
+        return MarkedRoute(
+            summary.id,
+            part,
+            closed = summary.shape == RouteShape.LOOP,
+            sourceDay = day,
+            ways = line.branches,
+            story = story,
+        )
     }
 
     /** What is drawn of the route: its lines, each with the part it belongs to (null outside the told parts). */

@@ -302,6 +302,23 @@ class UploaderTest {
         }
 
     @Test
+    fun `one explicit upload cannot enable another trip or another account`() =
+        rig { _ ->
+            seed("running", 2, running = true)
+            seed("ended", 2)
+            seed("other", 2)
+            settings = DeviceSettings(upload = UploadMode.NEVER)
+            uploader.uploadOnce("a2", "other")
+            uploader.uploadOnce("a1", "running")
+            uploader.uploadOnce("a1", "ended")
+            uploader.flush()
+            assertEquals(setOf("ended"), server.calls.mapNotNull { it.uuid }.toSet())
+            assertTrue(walk("ended").endSent)
+            assertFalse(walk("other").putSent)
+            assertEquals(UploadMode.NEVER, settings.upload)
+        }
+
+    @Test
     fun `the upload mode decides what goes up`() =
         rig { _ ->
             seed("running", 2, running = true, startedAtMs = TestClock.START - 100_000)

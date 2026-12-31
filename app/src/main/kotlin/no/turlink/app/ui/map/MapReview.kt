@@ -79,6 +79,7 @@ internal class ReviewActions(
     val onOpenPage: (ReviewTrip) -> Unit,
     val onTrim: (ReviewTrip) -> Unit,
     val onStats: () -> Unit = {},
+    val onSuggest: ((ReviewTrip) -> Unit)? = null,
 )
 
 /**
@@ -217,6 +218,26 @@ private fun TripMenu(
         // A menu is its own window: the root's testTagsAsResourceId does not reach into it, and the rows would have no id to test by.
         modifier = Modifier.width(wide).semantics { testTagsAsResourceId = true },
     ) {
+        if (ReviewMenu.mayEdit(trip) && actions.onSuggest != null) {
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.contribute_suggest)) },
+                leadingIcon = { WebIcon(R.drawable.ic_web_route, tint = MaterialTheme.colorScheme.secondary) },
+                onClick = {
+                    onClose()
+                    actions.onSuggest(trip)
+                },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("walk-suggest"),
+            )
+            DropdownMenuItem(
+                text = { Text(stringResource(R.string.contribute_edit)) },
+                leadingIcon = { WebIcon(R.drawable.ic_web_pencil, tint = MaterialTheme.colorScheme.secondary) },
+                onClick = {
+                    onClose()
+                    actions.onEdit()
+                },
+                modifier = Modifier.heightIn(min = 48.dp).testTag("walk-edit"),
+            )
+        }
         ReviewMenu.entries(trip, trim).forEach { entry ->
             val row = rowOf(entry, actions)
             DropdownMenuItem(
@@ -323,7 +344,7 @@ internal fun ReviewController(
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.weight(1f).testTag("map-review-progress"),
                 )
-                // The pencil changes the trip's line: it is the owner's, never a friend's or a link's.
+                // The pencil edits places and photos: it is the owner's, never a friend's or a link's.
                 if (ReviewMenu.mayEdit(trip)) {
                     val edit = stringResource(R.string.map_review_edit)
                     FramedButton(

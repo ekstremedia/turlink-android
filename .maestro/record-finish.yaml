@@ -44,6 +44,14 @@ env:
 - assertNotVisible:
     id: "map-numbers"
 
+# The saved-walk card replaces the brief save message. Both actions belong to this recording.
+- extendedWaitUntil:
+    visible:
+      id: "walk-suggest"
+    timeout: 20000
+- assertVisible:
+    id: "walk-edit"
+
 # The trip is in "Mine spor" (D48), with the name that was typed, and is on the map. Its eye takes it off, the switch puts all back.
 - runFlow: steps/open-mine.yaml
 - assertVisible:

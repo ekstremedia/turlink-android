@@ -75,13 +75,14 @@ internal class ApiCaller(
         }
 
     /**
-     * `GET` [path] as the bytes it is, without a credential: null where it cannot be had, or is longer than [maxBytes], of which no
+     * `GET` [path] as bytes, anonymous unless the owner requests a private image: null where it cannot be had, or is longer than [maxBytes], of which no
      * more is then read.
      */
     suspend fun file(
         path: String,
         accept: String,
         maxBytes: Long,
+        token: String? = null,
     ): ByteArray? =
         withContext(io) {
             val url = (baseUrl + path).toHttpUrlOrNull() ?: return@withContext null
@@ -90,6 +91,7 @@ internal class ApiCaller(
                     .Builder()
                     .url(url)
                     .header("Accept", accept)
+                    .apply { if (token != null) header("Authorization", "Bearer $token") }
                     .header("User-Agent", "TurLink-Android/$appVersion")
                     .build()
             send(request, null) { response ->

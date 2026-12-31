@@ -192,6 +192,14 @@ data class WalkerNotes(
     /** What they have changed of [original]. */
     val changes: String?,
     val original: Original?,
+    val places: List<WalkerPlace> = emptyList(),
+    val months: List<Int> = emptyList(),
+    val suitable: List<String> = emptyList(),
+    val ascentM: Double? = null,
+    val durationS: Double? = null,
+    val walkedOn: String? = null,
+    val month: String? = null,
+    val profile: List<HeightSample> = emptyList(),
 ) {
     /** The walker's route that this one was made from, whose licence asks for a credit of its own. */
     data class Original(

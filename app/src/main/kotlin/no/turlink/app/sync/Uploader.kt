@@ -375,9 +375,36 @@ class Uploader(
 
     private suspend fun currentLogin(): Login? = withContext(deps.io) { deps.login.current() }
 
+    // Held only inside exclusive, never inherited by a scheduled round or a different recording.
+    private var requestedWalk: String? = null
+
+    /** Explicit consent to upload just this finished walk, even when automatic uploads are off. */
+    internal suspend fun uploadOnce(
+        owner: Owner,
+        uuid: String,
+    ) = exclusive {
+        val login = currentLogin() ?: return@exclusive
+        if (login.owner != owner ||
+            owner == Owners.GUEST ||
+            refusedToken == login.token ||
+            !deps.network() ||
+            rateLimitedUntil > now
+        ) {
+            return@exclusive
+        }
+        val walk = deps.walks.walk(uuid) ?: return@exclusive
+        if (walk.owner != owner || walk.running || walk.endSent || walk.failed != null) return@exclusive
+        requestedWalk = uuid
+        try {
+            sendWalk(walk, force = true)
+        } finally {
+            requestedWalk = null
+        }
+    }
+
     /** The walk belongs to the account that is signed in now, and the person lets walks go up. */
     private suspend fun forThisAccount(walk: Walk): Boolean =
-        currentLogin()?.owner == walk.owner && deps.settings().upload != UploadMode.NEVER
+        currentLogin()?.owner == walk.owner && (deps.settings().upload != UploadMode.NEVER || (!walk.running && requestedWalk == walk.uuid))
 
     /**
      * Sends a request with the token of [owner], and only if [owner] is signed in now: a walk is never sent under another account

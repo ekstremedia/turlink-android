@@ -63,7 +63,9 @@ class MapClientTest : MapPaneHarness() {
         frames = ALL
         compose.setContent {
             key(number) {
-                Behind(behind) { MapScreen(model, AccountUiState.SignedOut(), {}, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, {}) }
+                Behind(
+                    behind,
+                ) { MapScreen(model, AccountUiState.SignedOut(), {}, {}, {}, {}, {}, { _, _ -> }, { _, _ -> }, { _, _ -> }, {}) }
             }
         }
         compose.waitForIdle()

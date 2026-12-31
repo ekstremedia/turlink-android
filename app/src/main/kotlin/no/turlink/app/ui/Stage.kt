@@ -46,6 +46,7 @@ internal data class Shown(
  * secret (D36). Not a data class, so that no text of it shows one.
  */
 internal class About(
+    val contribution: no.turlink.app.contributions.ContributionSession? = null,
     val friends: FriendsModel? = null,
     val share: SocialViewModel.ShareTarget? = null,
     val shares: SharesModel? = null,

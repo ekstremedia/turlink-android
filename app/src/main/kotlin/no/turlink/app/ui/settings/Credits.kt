@@ -131,6 +131,13 @@ object Credits {
                 attribution = "Copyright (c) 2026 Lucide Icons and Contributors. Copyright (c) 2013-present Cole Bemis (Feather).",
             ),
             Credit("MapLibre Native", R.string.credits_licence_bsd2, "https://github.com/maplibre/maplibre-native", CreditKind.Library),
+            Credit(
+                "AndroidX ExifInterface",
+                R.string.credits_licence_apache,
+                "https://developer.android.com/jetpack/androidx/releases/exifinterface",
+                CreditKind.Library,
+            ),
+            Credit("libavif", R.string.credits_licence_bsd2, "https://github.com/AOMediaCodec/libavif", CreditKind.Library),
             Credit("ALTCHA", R.string.credits_licence_mit, "https://github.com/altcha-org/altcha-lib-java", CreditKind.Library),
             Credit("OkHttp", R.string.credits_licence_apache, "https://square.github.io/okhttp/", CreditKind.Library),
             Credit("Okio", R.string.credits_licence_apache, "https://square.github.io/okio/", CreditKind.Library),

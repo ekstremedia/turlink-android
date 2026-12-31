@@ -267,6 +267,10 @@ dependencies {
     implementation(libs.androidx.credentials)
     implementation(libs.androidx.credentials.play.services.auth)
 
+    // Read only metadata the system picker supplied. Decode AVIF on phones without a platform decoder.
+    implementation(libs.androidx.exif)
+    implementation(libs.avif)
+
     // The account API's HTTP client (docs/decisions.md D10): HttpURLConnection cannot send PATCH.
     implementation(libs.okhttp)
     // Android supplies org.json. The JVM tests declare their own copy below.
