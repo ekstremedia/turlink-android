@@ -82,9 +82,9 @@ data class RoutePaths(
             own: ReportPin?,
         ): List<RoutePin> {
             val told =
-                open?.messages.orEmpty().mapNotNull { message ->
+                open?.messages.orEmpty().mapIndexedNotNull { index, message ->
                     val kind = if (message.kind == RouteMessage.Kind.DANGER) RoutePin.Kind.DANGER else RoutePin.Kind.CAUTION
-                    message.at?.let { RoutePin(it, kind) }
+                    message.at?.let { RoutePin(it, kind, "report-$index") }
                 }
             val mine = own?.takeIf { it.of == open?.preview?.version } ?: return told
             return told + RoutePin(mine.at, RoutePin.Kind.OWN)
@@ -103,8 +103,8 @@ data class RoutePaths(
             selectedOnly: Boolean = false,
             own: ReportPin? = null,
         ): RoutePaths {
-            // A dismissed preview and a favourite over "Mine and shared" (R51) both stand alone.
-            val kept = state.open?.takeIf { selectedOnly || it.favourite }
+            // R39. The chosen line stands alone even before the details arrive.
+            val kept = state.open
             if (kept != null) {
                 return RoutePaths(
                     tiles = null,
@@ -124,12 +124,7 @@ data class RoutePaths(
                     val pathless = route.outing && !route.coversRoute && row.walkerPath.isEmpty()
                     if (near) RouteAreas.tiny(route.bounds, metresPerDp) || pathless else state.named
                 }
-            val drawn =
-                state.open
-                    ?.takeIf { it.lines.isNotEmpty() }
-                    ?.pick
-                    ?.id
-            val walkers = rows.filter { it.walkerPath.isNotEmpty() && it.summary.activity in state.activities && it.id != drawn }
+            val walkers = rows.filter { it.walkerPath.isNotEmpty() && it.summary.activity in state.activities }
             return RoutePaths(
                 tiles = state.tiles,
                 activities = state.activities,
@@ -137,11 +132,6 @@ data class RoutePaths(
                 front = if (state.named) rows.mapTo(HashSet()) { it.summary.routeId ?: it.id } else emptySet(),
                 dots = dotted.map { RouteDot(it.id, it.marker) },
                 walkers = walkers.map { WalkerPath(it.id, it.summary.name, it.summary.activity, it.walkerPath) },
-                chosen = state.open?.lines.orEmpty(),
-                part = state.open?.part,
-                open = state.open != null,
-                course = state.open?.course,
-                pins = pinsOf(state.open, own),
             )
         }
     }

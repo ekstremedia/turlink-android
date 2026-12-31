@@ -793,7 +793,11 @@ class RoutePaneTest {
     }
 
     private fun press(tag: String) {
-        node(tag).performScrollTo().performClick()
+        if (tag in setOf("route-report-submit", "route-report-cancel")) {
+            node(tag).assertIsDisplayed().performClick()
+        } else {
+            node(tag).performScrollTo().performClick()
+        }
         compose.waitForIdle()
     }
 
@@ -810,7 +814,7 @@ class RoutePaneTest {
     }
 
     @Test
-    fun `a report is written in the row, sent, and thanked for in the form's place`() {
+    fun `a report is written in a dialog, sent and thanked for in the preview`() {
         reported()
         node("route-report-open").assertDoesNotExist()
         node("route-report-submit").assertIsNotEnabled()
@@ -833,6 +837,27 @@ class RoutePaneTest {
         press("route-report-open")
         node("route-report-sent").assertDoesNotExist()
         assertEquals("", inTheField())
+    }
+
+    @Test
+    fun closingTheReportKeepsTheDraftAndItsAudience() {
+        reported()
+        node("route-report-dialog").assertExists()
+        node("route-report-message").performScrollTo().performTextInput("Broa er borte.")
+        press("route-report-audience-turlink")
+        press("route-report-cancel")
+        press("route-report-open")
+        assertEquals("Broa er borte.", inTheField())
+        node("route-report-audience-turlink").assertIsSelected()
+        node("route-report-photos").assertExists()
+        press("route-report-submit")
+        assertEquals(
+            "turlink",
+            reports.sent
+                .single()
+                .second
+                .getString("audience"),
+        )
     }
 
     private fun inTheField() = node("route-report-message").fetchSemanticsNode().config[SemanticsProperties.EditableText].text
@@ -858,8 +883,10 @@ class RoutePaneTest {
     fun `Send and Cancel have air between them also where they stand over one another`() {
         fontScale = 2f
         reported()
-        node("route-report-cancel").performScrollTo()
-        assertTrue(top("route-report-cancel") >= bottom("route-report-submit") + 8.dp)
+        node("route-report-cancel").assertIsDisplayed()
+        val cancel = node("route-report-cancel").getUnclippedBoundsInRoot()
+        val send = node("route-report-submit").getUnclippedBoundsInRoot()
+        assertTrue(cancel.left >= send.right + 8.dp || cancel.top >= send.bottom + 8.dp)
     }
 
     /** As a description the label would be read in place of what is written. */
@@ -890,10 +917,10 @@ class RoutePaneTest {
     @Test
     fun `who will see it is said, and of a matter of privacy that nobody else will`() {
         reported()
-        compose.onNodeWithText("Vi sjekker meldingen før vi viser den", substring = true).assertExists()
+        compose.onNodeWithText("Vi vurderer meldingen og bildene før vi viser dem", substring = true).assertExists()
         press("route-report-category-privacy")
         compose.onNodeWithText("Bare de som behandler saken, får se meldingen.").assertExists()
-        compose.onNodeWithText("Vi sjekker meldingen før vi viser den", substring = true).assertDoesNotExist()
+        compose.onNodeWithText("Vi vurderer meldingen og bildene før vi viser dem", substring = true).assertDoesNotExist()
     }
 
     private val picking get() =
@@ -901,16 +928,16 @@ class RoutePaneTest {
             .picking
 
     @Test
-    fun `the mark's button waits for a press on the map, and a closed row ends the wait`() {
+    fun `the mark's button waits for a press on the map, and pressing again returns to the dialog`() {
         reported()
         node("route-report-message").performScrollTo().performTextInput("Broa er borte.")
         press("route-report-pin")
         assertTrue(picking)
         compose.onNodeWithText("Trykk på kartet for å plassere merket").assertExists()
-        node("route-report-submit").assertIsNotEnabled()
-        press("route-messages-toggle")
-        assertFalse("the row is closed", picking)
-        press("route-messages-toggle")
+        node("route-report-dialog").assertDoesNotExist()
+        node("route-report-submit").assertDoesNotExist()
+        press("route-report-pin")
+        assertFalse("the picker is closed", picking)
         node("route-report-message").assertTextContains("Broa er borte.")
 
         press("route-report-pin")
@@ -951,9 +978,9 @@ class RoutePaneTest {
     fun `everything in the form begins on one line, and a finger can hit all of it`() {
         reported()
         val fields = listOf("route-report-observed", "route-report-message", "route-report-pin", "route-report-submit")
-        val lefts = (fields + "route-report-category").associateWith { node(it).performScrollTo().getUnclippedBoundsInRoot().left }
+        val lefts = (fields + "route-report-category").associateWith { node(it).getUnclippedBoundsInRoot().left }
         assertEquals("$lefts", 1, lefts.values.distinct().size)
-        for (tag in fields + "route-report-cancel") node(tag).performScrollTo().assertHeightIsAtLeast(48.dp)
+        for (tag in fields + "route-report-cancel") node(tag).assertHeightIsAtLeast(48.dp)
     }
 
     @Test

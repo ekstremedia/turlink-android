@@ -1,5 +1,6 @@
 package no.turlink.app.routes
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -16,6 +17,7 @@ import no.turlink.app.sync.Login
 import no.turlink.app.trips.BoxPrivacy
 import no.turlink.app.trips.LonLatPoint
 import no.turlink.app.weather.Oslo
+import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
 
@@ -46,7 +48,19 @@ enum class ReportTrouble {
     /** The route has changed or is gone. */
     CHANGED,
 
+    PHOTO,
+    LIMIT,
     FAILED,
+}
+
+internal const val MAX_REPORT_PHOTOS = 3
+
+/** Locally re-encoded pixels. The camera point is used only for the hidden-zone check. */
+class ReportPhoto internal constructor(
+    internal val jpeg: ByteArray,
+    internal val camera: LonLatPoint?,
+) {
+    internal var reservation: String? = null
 }
 
 /** A report being written. It is in memory alone, and goes with the account that wrote it. */
@@ -58,10 +72,16 @@ data class ReportDraft(
     /** The next press on the map marks the place. */
     val picking: Boolean = false,
     val pin: LonLatPoint? = null,
+    val privateOnly: Boolean = false,
+    val photos: List<ReportPhoto> = emptyList(),
+    val open: Boolean = true,
+    val preparing: Boolean = false,
     val sending: Boolean = false,
     val trouble: ReportTrouble? = null,
 ) {
-    val ready get() = !sending && !picking && text.isNotBlank()
+    val busy get() = preparing || sending
+    val forTeam get() = privateOnly || kind == ReportKind.PRIVACY
+    val ready get() = !busy && !picking && text.isNotBlank()
 }
 
 /** What the row of messages reads of the reports. */
@@ -122,6 +142,9 @@ class RouteReporting(
     val pin: Flow<ReportPin?> =
         state.map { now -> now.draft?.let { draft -> draft.pin?.let { ReportPin(draft.of, it) } } }.distinctUntilChanged()
 
+    /** Let a tap anywhere on the map reach the location picker, even over an interactive photo. */
+    val picking: Flow<Boolean> = state.map { it.draft?.picking == true }.distinctUntilChanged()
+
     private var owner: Owner? = null
 
     /** The version whose panel is on show. */
@@ -159,7 +182,10 @@ class RouteReporting(
     /** Begins a report of [version], or goes on with the one there is. */
     fun write(version: RouteVersion) {
         val draft = mutable.value.draft
-        if (draft?.of == version) return
+        if (draft?.of == version) {
+            edit { it.copy(open = true) }
+            return
+        }
         generation++
         mutable.value = ReportingState(draft?.let { carried(it, version) } ?: ReportDraft(version, deps.today()))
     }
@@ -171,10 +197,61 @@ class RouteReporting(
     private fun carried(
         draft: ReportDraft,
         version: RouteVersion?,
-    ): ReportDraft? =
-        version?.takeIf { it.id == draft.of.id && !draft.sending }?.let { draft.copy(of = it, picking = false, trouble = null) }
+    ): ReportDraft? = version?.takeIf { it.id == draft.of.id && !draft.busy }?.let { draft.copy(of = it, picking = false, trouble = null) }
 
-    fun cancel() = mutable.update { now -> now.copy(draft = now.draft?.takeIf { it.sending }) }
+    fun cancel() {
+        if (mutable.value.draft?.sending == true) return
+        generation++
+        mutable.update { it.copy(draft = null) }
+    }
+
+    /** Dismissing the dialog keeps the draft in memory for the current preview. */
+    fun close() = edit { it.copy(open = false, picking = false) }
+
+    /** A privacy report is always private, irrespective of the earlier choice. */
+    fun privateOnly(value: Boolean) = edit { it.copy(privateOnly = value) }
+
+    /** Load one photo at a time. A late picker result cannot attach to a different draft or account. */
+    internal fun attach(
+        draft: ReportDraft,
+        count: Int,
+        read: suspend (Int) -> ReportPhoto,
+    ) {
+        if (draft !== mutable.value.draft || draft.busy || count <= 0) return
+        if (count > MAX_REPORT_PHOTOS - draft.photos.size) {
+            edit { it.copy(trouble = ReportTrouble.LIMIT) }
+            return
+        }
+        val at = ++generation
+        mutable.update { it.copy(draft = draft.copy(preparing = true, trouble = null)) }
+        scope.launch {
+            val photos = mutableListOf<ReportPhoto>()
+            var trouble: ReportTrouble? = null
+            try {
+                for (i in 0 until count) {
+                    val picture = read(i)
+                    if (generation != at) return@launch
+                    if (picture.camera != null && deps.zones()?.let { BoxPrivacy.hides(it, picture.camera) } != false) {
+                        trouble = ReportTrouble.HIDDEN
+                        break
+                    }
+                    photos.add(picture)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                trouble = ReportTrouble.PHOTO
+            }
+            if (at == generation) {
+                mutable.update { now ->
+                    now.copy(draft = now.draft?.copy(preparing = false, trouble = trouble, photos = draft.photos + photos))
+                }
+            }
+        }
+    }
+
+    /** Remove the local preview. Unused private uploads expire on the server. */
+    internal fun remove(photo: ReportPhoto) = edit { it.copy(photos = it.photos - photo, trouble = null) }
 
     fun choose(kind: ReportKind) = edit { it.copy(kind = kind) }
 
@@ -210,7 +287,7 @@ class RouteReporting(
         val at = ++generation
         mutable.update { it.copy(draft = draft.copy(sending = true, trouble = null)) }
         scope.launch {
-            val trouble = deliver(draft)
+            val trouble = deliver(draft, at)
             if (at != generation) return@launch
             mutable.update { now ->
                 if (trouble == null) {
@@ -222,30 +299,55 @@ class RouteReporting(
         }
     }
 
-    private suspend fun deliver(draft: ReportDraft): ReportTrouble? {
-        val who = owner?.takeIf { it != Owners.GUEST }
-        if (deps.recording() != false) return ReportTrouble.FAILED
-        // Another account's login by now: what was written is not its to send.
+    private suspend fun deliver(
+        draft: ReportDraft,
+        at: Int,
+    ): ReportTrouble? {
+        val who = owner?.takeUnless { it == Owners.GUEST } ?: return ReportTrouble.FAILED
         val login = deps.login()?.takeIf { it.owner == who } ?: return ReportTrouble.FAILED
-        if (draft.pin != null) {
-            val zones = deps.zones()
-            if (zones == null || BoxPrivacy.hides(zones, draft.pin)) return ReportTrouble.HIDDEN
+        val points = listOfNotNull(draft.pin) + draft.photos.mapNotNull { it.camera }
+
+        suspend fun blocked(): ReportTrouble? {
+            if (points.isNotEmpty()) {
+                val zones = deps.zones() ?: return ReportTrouble.HIDDEN
+                if (points.any { BoxPrivacy.hides(zones, it) }) return ReportTrouble.HIDDEN
+            }
+            if (deps.recording() != false || !current(login) || at != generation || owner != who) return ReportTrouble.FAILED
+            return null
         }
-        // The app became another's while that was read.
-        if (owner != who) return ReportTrouble.FAILED
+
+        for (photo in draft.photos) {
+            if (photo.reservation != null) continue
+            blocked()?.let { return it }
+            val upload = deps.api.upload(login.token, photo.jpeg)
+            if (upload.status == REFUSED) refused(login, upload.message)
+            if (upload.status != 201) return ReportTrouble.FAILED
+            val id = upload.body?.optString("id")?.takeIf { RoutesJson.PHOTO_ID.matches(it) } ?: return ReportTrouble.FAILED
+            if (draft.photos.any { it.reservation == id }) return ReportTrouble.FAILED
+            photo.reservation = id
+        }
+        blocked()?.let { return it }
         val reply = deps.api.send(login.token, bodyOf(draft))
+        // A manual retry can reserve the same local pictures again after the one-hour deadline.
+        if (reply.status == 422) draft.photos.forEach { it.reservation = null }
         return when (reply.status) {
             in RECEIVED -> null
             in CHANGED -> ReportTrouble.CHANGED
             REFUSED -> {
-                // They may have logged out and in again meanwhile: the login that was refused is then no longer the one they have.
-                if (owner == who && deps.login()?.token == login.token && owner == who) {
-                    deps.refused(login.owner, reply.message == ACCOUNT_DELETED)
-                }
+                refused(login, reply.message)
                 ReportTrouble.FAILED
             }
             else -> ReportTrouble.FAILED
         }
+    }
+
+    private suspend fun current(login: Login): Boolean = deps.login()?.let { it.owner == login.owner && it.token == login.token } == true
+
+    private suspend fun refused(
+        login: Login,
+        message: String?,
+    ) {
+        if (current(login) && owner == login.owner) deps.refused(login.owner, message == ACCOUNT_DELETED)
     }
 
     private fun bodyOf(draft: ReportDraft): JSONObject {
@@ -257,13 +359,15 @@ class RouteReporting(
                 .put("message", draft.text.trim())
                 .put("observed_on", draft.seenOn.toString())
                 .put("locale", deps.language())
+        body.put("audience", if (draft.forTeam) "turlink" else "walkers")
+        if (draft.photos.isNotEmpty()) body.put("photo_ids", JSONArray(draft.photos.map { checkNotNull(it.reservation) }))
         draft.pin?.let { body.put("lon", it.lon).put("lat", it.lat) }
         return body
     }
 
     /** Nothing is changed while it is on its way: the answer is of what was sent. */
     private fun edit(change: (ReportDraft) -> ReportDraft) =
-        mutable.update { now -> now.copy(draft = now.draft?.let { if (it.sending) it else change(it) }) }
+        mutable.update { now -> now.copy(draft = now.draft?.let { if (it.busy) it else change(it) }) }
 
     companion object {
         /** The most characters of a report, as the server counts them. */

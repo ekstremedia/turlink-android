@@ -30,8 +30,8 @@ private suspend fun photo(
     id: String,
     thumbnail: Boolean,
     token: String?,
+    prefix: String = if (token == null) "routes/photos" else "route-photos",
 ): ByteArray {
-    val prefix = if (token == null) "routes/photos" else "route-photos"
     val size = if (thumbnail) "thumbnail" else "image"
     require(id.matches(Regex("[a-zA-Z0-9-]+")))
     return caller.file("/$prefix/$id/$size", "image/avif,image/jpeg", if (thumbnail) 1024L * 1024 else 12L * 1024 * 1024, token)
@@ -40,6 +40,12 @@ private suspend fun photo(
 
 /** Guests and signed-in walkers see the same approved gallery. Do not attach account credentials. */
 internal object PublicPhotos {
+    /** Only published report photos can be read. No gallery URL or account credential is valid here. */
+    suspend fun reportImage(
+        id: String,
+        thumbnail: Boolean,
+    ) = photo(id, thumbnail, null, "routes/report-photos")
+
     suspend fun list(
         id: String,
         revision: String,

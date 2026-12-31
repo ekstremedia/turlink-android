@@ -1,6 +1,9 @@
 package no.turlink.app.ui.map
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,13 +21,19 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -88,12 +97,21 @@ internal fun RouteCarousel(
                 modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp).testTag("photo-carousel"),
             ) {
                 itemsIndexed(photos, key = { _, photo -> photo.id }) { index, photo ->
+                    val pointer = remember { MutableInteractionSource() }
+                    val hovered by pointer.collectIsHoveredAsState()
+                    var focused by remember { mutableStateOf(false) }
+                    DisposableEffect(details, hovered, focused) {
+                        if (hovered || focused) details.pointedPhoto = photo.id
+                        onDispose { if (details.pointedPhoto == photo.id) details.pointedPhoto = null }
+                    }
                     PhotoImage(
                         key = photo.id,
                         description = stringResource(R.string.walk_editor_photo, index + 1, photos.size),
                         modifier =
                             Modifier
                                 .size(100.dp)
+                                .hoverable(pointer)
+                                .onFocusChanged { focused = it.isFocused }
                                 .clip(ButtonShape)
                                 .testTag("route-photo-open-${photo.id}")
                                 .clickable(role = Role.Button) { details.album = RouteShowcase.Album(photos, index) },
@@ -149,7 +167,7 @@ internal fun RouteGallery(
                     Step(previous = true, enabled = index > 0) { scope.launch { pager.animateScrollToPage(index - 1) } }
                     photo.at?.let { at ->
                         TextButton(
-                            onClick = { details.show(at) },
+                            onClick = { details.show(at, photo) },
                             modifier = Modifier.weight(1f).testTag("route-photo-locate"),
                         ) { Text(stringResource(R.string.route_place_show)) }
                     }
@@ -181,7 +199,7 @@ private fun Caption(
 }
 
 @Composable
-private fun Step(
+internal fun Step(
     previous: Boolean,
     enabled: Boolean,
     step: () -> Unit,

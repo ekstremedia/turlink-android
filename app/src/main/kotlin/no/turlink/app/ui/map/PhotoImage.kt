@@ -47,7 +47,7 @@ internal fun PhotoImage(
         failed = false
         bitmap =
             try {
-                withContext(Dispatchers.IO) { load()?.let(::decodeRoutePhoto) }
+                withContext(Dispatchers.IO) { load()?.let { decodeRoutePhoto(it, full) } }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
@@ -75,12 +75,21 @@ internal fun PhotoImage(
 }
 
 /** Both TurLink sizes are at most 2048 pixels long. Load the native codec only when Android cannot read AVIF itself. */
-internal fun decodeRoutePhoto(bytes: ByteArray): Bitmap? {
+internal fun decodeRoutePhoto(
+    bytes: ByteArray,
+    full: Boolean = true,
+): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
     if (bounds.outWidth > PHOTO_LIMIT || bounds.outHeight > PHOTO_LIMIT) return null
     if (bounds.outWidth > 0 && bounds.outHeight > 0) {
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.let { return it }
+        // A draft's picked JPEG can be full resolution even when shown in an 80 dp thumbnail.
+        bounds.inJustDecodeBounds = false
+        bounds.inSampleSize = 1
+        if (!full) {
+            while (maxOf(bounds.outWidth, bounds.outHeight) / bounds.inSampleSize > 512) bounds.inSampleSize *= 2
+        }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)?.let { return it }
     }
     if (bytes.size < 12 || String(bytes, 4, 4, Charsets.US_ASCII) != "ftyp") return null
     return try {

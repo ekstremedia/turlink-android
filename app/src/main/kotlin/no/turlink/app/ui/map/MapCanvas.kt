@@ -274,6 +274,7 @@ internal fun MapCanvas(
     val inFront = LocalInFront.current
     val settled by rememberUpdatedState(onSettled)
     val tapped by rememberUpdatedState(onTrip)
+    val tracksVisible by rememberUpdatedState(overlay.tracks.owners.isNotEmpty() || overlay.tracks.markers.isNotEmpty())
     val heat by rememberUpdatedState(remember(overlay.heat, overlay.emptied) { HeatWalks(overlay.heat) })
     val drawn by rememberUpdatedState(onDrawn)
     val rested by rememberUpdatedState(onRest)
@@ -307,7 +308,7 @@ internal fun MapCanvas(
     val placed by rememberUpdatedState(onPlace)
     val highlighted by rememberUpdatedState(showcase)
     val aiming by rememberUpdatedState(aim)
-    // Moves with every frame the camera moves: the friend's card is placed anew by it, and nothing else.
+    // Moves with every frame the camera moves: only the friend's card and route thumbnails need it.
     val moves = remember { mutableIntStateOf(0) }
     // The json the style on the map was made of: the details' filters start from its own.
     var styled by remember { mutableStateOf<String?>(null) }
@@ -458,7 +459,7 @@ internal fun MapCanvas(
                 if (details != null) {
                     val key =
                         loaded
-                            .queryRenderedFeatures(screen, RoutePinLayer.Group.PUBLISHED.id)
+                            .queryRenderedFeatures(screen, RoutePinLayer.Group.PUBLISHED.id, RoutePinLayer.Group.TOLD.id)
                             .firstNotNullOfOrNull { if (it.hasProperty("key")) it.getStringProperty("key") else null }
                     if (key != null && details.press(key)) return@addOnMapClickListener true
                 }
@@ -468,9 +469,13 @@ internal fun MapCanvas(
                 val rect = RectF(screen.x - r, screen.y - r, screen.x + r, screen.y + r)
 
                 fun tripAt(layer: String) =
-                    loaded
-                        .queryRenderedFeatures(rect, layer)
-                        .firstNotNullOfOrNull { f -> if (f.hasProperty("trip")) f.getStringProperty("trip") else null }
+                    if (!tracksVisible) {
+                        null
+                    } else {
+                        loaded
+                            .queryRenderedFeatures(rect, layer)
+                            .firstNotNullOfOrNull { f -> if (f.hasProperty("trip")) f.getStringProperty("trip") else null }
+                    }
                 // A footprint is an explicit button. Else heat wins over overlapping My tracks lines (R30).
                 val marker = tripAt("tl-markers")
                 if (marker == null && heat.pick(heat.hits(loaded, rect), tapped)) return@addOnMapClickListener true
@@ -784,6 +789,9 @@ internal fun MapCanvas(
 
     Box(modifier.fillMaxSize()) {
         AndroidView(factory = { mapView }, modifier = touch.fillMaxSize().testTag("map-canvas"), update = { it.reach(inFront) })
+        if (showcase != null && map != null && ready > 0) {
+            RoutePhotoMarkers(showcase, moves, map!!, column?.beside ?: 0, headPx, covered)
+        }
         HeatChooser(heat, onTrip)
         friends?.let { shown ->
             FriendCardPane(shown, moves) { at ->
@@ -1133,7 +1141,6 @@ private fun addOverlayLayers(
             PropertyFactory.lineDasharray(arrayOf(2f, 2f)),
         ),
     )
-    style.addHeatLayers(colours.heat)
     // The outline is the same line, so a gap in a track stays a gap; a tap is still looked for on `tl-tracks-line` alone.
     if (tracks.outlineWidth > 0f) {
         style.addLayer(
@@ -1155,6 +1162,8 @@ private fun addOverlayLayers(
             PropertyFactory.lineCap("round"),
         ),
     )
+    // A single track can otherwise cover the entire colour scale. Footprints still sit above heat.
+    style.addHeatLayers(colours.heat)
     line(SRC_HEAT_FOCUS, colours.track, Expression.literal(5f), Expression.literal(8f))
     style.addLayer(
         CircleLayer("tl-heat-focus-dot", SRC_HEAT_FOCUS).withFilter(Expression.raw("""["==",["geometry-type"],"Point"]""")).withProperties(

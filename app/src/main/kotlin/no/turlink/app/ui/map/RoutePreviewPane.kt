@@ -68,6 +68,7 @@ import no.turlink.app.routes.RoutePreview
 import no.turlink.app.routes.RouteProblem
 import no.turlink.app.routes.RouteWords
 import no.turlink.app.routes.WalkerNotes
+import no.turlink.app.routes.version
 import no.turlink.app.trips.LonLatPoint
 import no.turlink.app.ui.theme.FramedButton
 import no.turlink.app.ui.theme.Leaving
@@ -114,7 +115,7 @@ internal fun RoutePreviewPane(
                 it.story.summary.id == preview.summary.id &&
                 it.story.revision == preview.revision
         }
-    if (details != null) RouteShowcaseDialogs(details, actions.onRetry)
+    if (preview != null) ReportDialog(preview.version, report, days())
     var everyPart by rememberSaveable { mutableStateOf(false) }
     // A page begins with its rows closed, also when the finder has moved to the side: nothing in it asks for a press on the map.
     LaunchedEffect(Unit) { report.reporting.pick(false) }
@@ -181,10 +182,11 @@ internal fun RoutePreviewPane(
                 }
                 item(key = "places") { RoutePlaces(details) }
             }
+            item(key = "report") { RouteReport(preview.version, report) }
             item(key = "rows") {
                 Column(eased().padding(top = GAP)) {
                     Eased(said?.takeIf { it.none != null || it.notes.isNotEmpty() }) { RouteWarnings(it) }
-                    RouteMessagesRow(open, report, words, days())
+                    RouteMessagesRow(open, words, days())
                 }
             }
             item(key = "foot") { Foot(preview, open.looked?.summary?.follow == true, eased()) }

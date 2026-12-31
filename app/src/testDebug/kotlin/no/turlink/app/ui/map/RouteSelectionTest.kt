@@ -79,7 +79,7 @@ class RouteSelectionTest : WarningPanesHarness() {
     }
 
     @Test
-    fun `closing a listed route keeps the line and its name beside the weather until cleared`() {
+    fun `closing a listed route keeps the line and its name below the weather until cleared`() {
         weatherServed()
         find()
         rest()
@@ -95,8 +95,8 @@ class RouteSelectionTest : WarningPanesHarness() {
         here("route-selected-open", "route-selected-clear", "map-weather")
         val weather = bounds("map-weather")
         val route = bounds("route-selected-open")
-        assertTrue(route.left >= weather.right + 7.dp)
-        assertTrue(route.top < weather.bottom && route.bottom > weather.top)
+        assertEquals(weather.left, route.left)
+        assertTrue(route.top >= weather.bottom + 7.dp)
         assertTrue(route.width >= 48.dp)
         assertTrue(bounds("route-selected-clear").width >= 48.dp)
         compose.onNodeWithTag("route-selected-open").assertTextEquals("Rute a")
@@ -175,13 +175,13 @@ class RouteSelectionTest : WarningPanesHarness() {
     }
 
     @Test
-    fun `a name with a hyphen in it may go to the next line there, beside the weather as in the panel`() {
+    fun `the single line badge keeps the unbroken name for accessibility`() {
         api.previewReply = { Reply(200, previewBody(routeBody(it) { put("name", "Juvvasshytta-Styggebrean") })) }
         find()
         press("route-row-a")
         settle()
         press("map-finder-close")
-        compose.onNodeWithTag("route-selected-open").assertTextEquals("Juvvasshytta-\u200BStyggebrean")
+        compose.onNodeWithTag("route-selected-open").assertTextEquals("Juvvasshytta-Styggebrean")
     }
 
     /** Where each line begins is all that keeps them apart on the device. */

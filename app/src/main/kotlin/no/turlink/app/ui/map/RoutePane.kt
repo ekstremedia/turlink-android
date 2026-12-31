@@ -723,9 +723,8 @@ internal fun SelectedRoute(
     title: String,
     onOpen: () -> Unit,
     onClear: () -> Unit,
-    compact: Boolean,
 ) {
-    Pane(Modifier.widthIn(max = 340.dp)) {
+    Pane(Modifier.widthIn(max = 440.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Row(
                 Modifier
@@ -737,9 +736,8 @@ internal fun SelectedRoute(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (!compact) WebIcon(R.drawable.ic_web_route, tint = MaterialTheme.colorScheme.secondary)
-                val name = title.breaksAtHyphens()
-                Text(name, style = MaterialTheme.typography.titleSmall.words(), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                WebIcon(R.drawable.ic_web_route, tint = MaterialTheme.colorScheme.secondary)
+                Text(title, style = MaterialTheme.typography.titleSmall.words(), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             CloseCross(stringResource(R.string.routes_selection_clear), "route-selected-clear", onClear)
         }

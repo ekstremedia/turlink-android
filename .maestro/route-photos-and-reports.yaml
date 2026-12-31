@@ -1,0 +1,73 @@
+# Open a synthetic public route as a signed-in test user on a phone. It must have a group of
+# at least two ordinary photos in view and a published report with a picture. Never submit.
+appId: no.turlink.app
+---
+- extendedWaitUntil:
+    visible:
+      id: "route-photo-marker"
+    timeout: 20000
+- tapOn:
+    id: "route-photo-marker"
+    index: 0
+- assertVisible:
+    id: "route-photo-strip"
+- tapOn:
+    id: "route-photo-open-.*"
+    index: 1
+- assertVisible:
+    id: "route-photo-gallery"
+- tapOn:
+    id: "route-photo-locate"
+- waitForAnimationToEnd
+- tapOn:
+    id: "map-finder-close"
+- assertVisible:
+    id: "route-selected-open"
+- extendedWaitUntil:
+    visible:
+      id: "route-photo-pin"
+    timeout: 10000
+- tapOn:
+    id: "route-selected-open"
+- scrollUntilVisible:
+    element:
+      id: "route-messages-toggle"
+- tapOn:
+    id: "route-messages-toggle"
+- scrollUntilVisible:
+    element:
+      id: "route-report-photo-.*"
+- tapOn:
+    id: "route-report-photo-.*"
+    index: 0
+- assertNotVisible:
+    id: "route-photo-retry"
+- scrollUntilVisible:
+    direction: UP
+    element:
+      id: "route-report-open"
+- tapOn:
+    id: "route-report-open"
+- assertVisible:
+    id: "route-report-dialog"
+- tapOn:
+    id: "route-report-category-privacy"
+- assertNotVisible:
+    id: "route-report-audience-walkers"
+- assertVisible:
+    id: "route-report-audience-turlink"
+- tapOn:
+    id: "route-report-pin"
+- assertNotVisible:
+    id: "route-report-dialog"
+- back
+- assertVisible:
+    id: "route-report-dialog"
+- tapOn:
+    id: "route-report-cancel"
+- tapOn:
+    id: "map-finder-close"
+- tapOn:
+    id: "route-selected-clear"
+- assertNotVisible:
+    id: "route-photo-pin"
