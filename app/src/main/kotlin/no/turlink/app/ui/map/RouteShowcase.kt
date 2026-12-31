@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -35,6 +36,7 @@ import no.turlink.app.R
 import no.turlink.app.contributions.ContributionFailure
 import no.turlink.app.contributions.PublicPhotos
 import no.turlink.app.contributions.editor.placeLabel
+import no.turlink.app.routes.RouteMessage
 import no.turlink.app.routes.RoutePhoto
 import no.turlink.app.routes.RoutePin
 import no.turlink.app.routes.RouteStory
@@ -57,6 +59,12 @@ internal class RouteShowcase(
 ) {
     val places = story.notes?.places.orEmpty()
     var requested by mutableStateOf(false)
+    var collapsed by mutableStateOf(false)
+    var badge by mutableStateOf(Rect.Zero)
+    var selectedPhoto by mutableStateOf<String?>(null)
+    var pointedPhoto by mutableStateOf<String?>(null)
+    var message by mutableStateOf<RouteMessage?>(null)
+    var messages by mutableStateOf(emptyList<RouteMessage>())
     var place by mutableStateOf<WalkerPlace?>(null)
     var cursor by mutableStateOf<LonLatPoint?>(null)
     var album by mutableStateOf<Album?>(null)
@@ -73,12 +81,23 @@ internal class RouteShowcase(
         val first: Int,
     )
 
+    val placedPhotos by derivedStateOf {
+        // A place shows its own pictures. Only pull one out when Highlight or Show on map explicitly requests it.
+        val highlighted = pointedPhoto ?: selectedPhoto
+        photos.orEmpty().filter { it.at != null && (it.kind == null || it.id == highlighted) }
+    }
+
     val pins by derivedStateOf {
-        val pictures =
-            photos.orEmpty().mapNotNull { photo ->
-                photo.at?.takeUnless { places.any(photo::belongsTo) }?.let { RoutePin(it, RoutePin.Kind.PHOTO, photo.id) }
+        if (collapsed) {
+            emptyList()
+        } else {
+            places.mapIndexed {
+                index,
+                place,
+                ->
+                RoutePin(place.at, RoutePin.Kind.ofPlace(place.kind), "place-$index")
             }
-        pictures + places.mapIndexed { index, place -> RoutePin(place.at, RoutePin.Kind.ofPlace(place.kind), "place-$index") }
+        }
     }
 
     suspend fun load() {
@@ -97,7 +116,13 @@ internal class RouteShowcase(
     }
 
     fun press(key: String): Boolean {
+        if (key.startsWith("report-")) {
+            val id = key.removePrefix("report-").toIntOrNull() ?: return false
+            message = messages.getOrNull(id)?.takeIf { it.at != null } ?: return false
+            return true
+        }
         val index = key.removePrefix("place-").toIntOrNull()
+        if (collapsed && index != null) return false
         if (index != null) {
             place = places.getOrNull(index) ?: return false
         } else {
@@ -109,12 +134,37 @@ internal class RouteShowcase(
         return true
     }
 
-    fun show(at: LonLatPoint) {
+    fun show(
+        at: LonLatPoint,
+        photo: RoutePhoto? = null,
+    ) {
+        selectedPhoto = photo?.id
         place = null
         album = null
         cursor = null
         locate(at)
     }
+}
+
+/** Own the gallery for the entire selection. A lazy row may never enter composition on a short phone. */
+@Composable
+internal fun SelectedRoutePhotos(
+    details: RouteShowcase,
+    messages: List<RouteMessage>,
+    collapsed: Boolean,
+    refresh: () -> Unit,
+) {
+    LaunchedEffect(details, collapsed, messages) {
+        details.requested = true
+        details.collapsed = collapsed
+        details.messages = if (collapsed) emptyList() else messages
+        if (details.message !in details.messages) details.message = null
+        if (collapsed) {
+            details.place = null
+            details.cursor = null
+        }
+    }
+    RouteShowcaseDialogs(details, refresh)
 }
 
 /** A place opened from the list or its map sign, with the gallery on top when a picture was chosen. */
@@ -128,6 +178,8 @@ internal fun RouteShowcaseDialogs(
     val album = details.album
     if (album != null) {
         RouteGallery(album, details)
+    } else if (details.message != null) {
+        ReportDetail(details.message!!) { details.message = null }
     } else if (place != null) {
         val kind = stringResource(placeLabel(place.kind))
         val close = { details.place = null }

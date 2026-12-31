@@ -31,6 +31,19 @@ class FakeReports(
 
     override val api get() = this
 
+    val uploads = mutableListOf<ByteArray>()
+    var afterUpload: () -> Unit = {}
+    var uploadReply: Reply? = null
+
+    override suspend fun upload(
+        token: String,
+        jpeg: ByteArray,
+    ): Reply {
+        uploads += jpeg
+        afterUpload()
+        return uploadReply ?: Reply(201, JSONObject().put("id", "12000000-0000-4000-8000-" + uploads.size.toString().padStart(12, '0')))
+    }
+
     override suspend fun send(
         token: String,
         report: JSONObject,

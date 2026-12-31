@@ -37,4 +37,19 @@ class HttpReportsApiTest {
             assertEquals(0, api.send("tok", JSONObject()).status)
             assertEquals(1, server.requests.size)
         }
+
+    @Test
+    fun `an upload contains only the encoded jpeg and authentication`() =
+        runBlocking {
+            server.answer = ScriptedAnswer(201, "{}", emptyMap())
+            assertEquals(201, api.upload("tok", byteArrayOf(1, 2, 3)).status)
+            val asked = server.requests.single()
+            assertEquals("POST /api/route-reports/photos", "${asked.method} ${asked.path}")
+            assertEquals("Bearer tok", asked.headers["authorization"])
+            assertNull(asked.headers["cookie"])
+            assertEquals("", asked.query)
+            val body = JSONObject(asked.body)
+            assertEquals(1, body.length())
+            assertEquals("AQID", body.getString("image"))
+        }
 }

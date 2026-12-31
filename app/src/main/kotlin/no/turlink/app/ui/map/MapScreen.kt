@@ -83,6 +83,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.Dp
@@ -418,6 +419,9 @@ fun MapScreen(
         if (trimSubject != null && trimHeight > 0) model.fitTo(trimSubject.fixes.map { LatLon(it.lat, it.lon) }, own = true)
     }
     val dot = if (reviewed != null) model.browse.dot()?.at else null
+    val found by model.routes.state.collectHere()
+    val catalogue = !recording && ui.showsCatalogue(found.open?.favourite == true)
+    val selection = found.open?.takeIf { catalogue }
     val overlay =
         Overlay(
             walk = state.line,
@@ -425,7 +429,7 @@ fun MapScreen(
             // A walk is private (R19, R41): while one is recorded nothing of other trips is drawn.
             tracks =
                 when {
-                    recording -> TracksView(emptyList(), emptyList(), emptyList())
+                    recording || selection != null -> TracksView(emptyList(), emptyList(), emptyList())
                     // The trip that is trimmed is drawn by the trimmer alone, or its cut ends would show under the dashes (R44).
                     trimSubject != null -> tracks.without(trimming?.uuid)
                     else -> tracks
@@ -433,6 +437,7 @@ fun MapScreen(
             heat =
                 if (signedIn &&
                     settings.heat &&
+                    selection == null &&
                     !recording &&
                     settings.heatFriends == browse.heat.friends
                 ) {
@@ -450,20 +455,22 @@ fun MapScreen(
             emptied = emptied,
         )
 
-    // ---- The marked routes of the finder. Closing a preview leaves just its line on the map.
-    val found by model.routes.state.collectHere()
+    // ---- The finder. Collapsing the preview keeps its line and photo covers.
     val finding = ui.finder && !recording
     val near = RoutesOnMap.near(camera)
     // A route too small to be seen as a line has a dot. That changes slowly with the zoom, so it is worked out for halves of it.
     val zoomStep = camera?.let { floor(it.zoom * 2) }
-    val catalogue = !recording && ui.showsCatalogue(found.open?.favourite == true)
     val visible = inFront && !LocalVeiled.current && !ui.fullscreen
-    val displayed = found.open?.preview?.takeIf { visible && catalogue && finding && !ui.routeSelected }
+    val displayed = selection?.preview?.takeIf { visible }
     val walking = following?.marked?.story?.takeIf { visible && ui.pair == PairHalf.ROUTE && paired(following, browse, ui, recording) }
     val showcase =
         remember(displayed, walking) {
             (displayed?.let(::RouteStory) ?: walking)?.let { RouteShowcase(it, model.routes::locate) }
         }
+    if (displayed != null && showcase != null) {
+        SelectedRoutePhotos(showcase, selection.messages.orEmpty(), ui.routeSelected, model.routes.finder::retry)
+    }
+    val picking by model.reports.picking.collectAsStateWithLifecycle(false)
     val reportPin by model.reports.pin.collectAsStateWithLifecycle(null)
     val paths =
         remember(found, near, zoomStep, catalogue, ui.routeSelected, reportPin) {
@@ -605,7 +612,7 @@ fun MapScreen(
                     onSettled = model::viewSettled,
                     onTrip = model::openReview,
                     paths = paths,
-                    showcase = showcase,
+                    showcase = showcase.takeUnless { picking },
                     course = course,
                     trim = trimLine?.let { line -> trimming?.let { TrimShown(line, it.ends) } },
                     covered = underPanel,
@@ -1419,20 +1426,22 @@ internal fun MapPaneLayer(
                     ?.summary
                     ?.takeIf { ui.routeSelected && !recording && !reviewing && !placing && !ui.weather }
                     ?.let(routeWords::title)
+            // Leave the clear button available on very short maps where notes or radar leave room for one card.
+            val bothHeight = with(density) { (PaneInset + ToolSize + 8.dp + 48.dp + StackGap).roundToPx() }
+            val fitsBoth by remember(bothHeight) { derivedStateOf { footTop.intValue >= bothHeight } }
+            val weatherHere = onChip.takeIf { routeName == null || fitsBoth }
             SlotPane(
-                (onChip to routeName).takeIf { onChip != null || routeName != null },
+                (weatherHere to routeName).takeIf { weatherHere != null || routeName != null },
                 if (chipGrows && weatherGrow.arrival != null) EnterTransition.None else Motion.slideIn(Motion.Edge.LEFT),
                 if (chipAimedAt || (chipGrows && weatherGrows)) ExitTransition.None else Motion.slideOut(Motion.Edge.LEFT),
                 Modifier.padding(start = PaneInset, top = PaneInset, end = PaneInset + ToolStrip),
             ) { (weather, route) ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.semantics { isTraversalGroup = true }) {
                     if (weather != null) {
-                        // Let rain and warnings wrap before taking the room for the name and its separate clear button.
-                        val room = (widthDp.dp - PaneInset * 2 - ToolStrip - 8.dp - 128.dp).coerceAtLeast(64.dp)
                         WeatherChip(
                             weather,
                             grow = weatherGrow,
-                            modifier = if (route != null) Modifier.widthIn(max = room) else Modifier,
+                            modifier = Modifier,
                             onOpen = {
                                 if (weather.card != null) {
                                     model.openWeather(alone = !wide)
@@ -1444,12 +1453,15 @@ internal fun MapPaneLayer(
                         )
                     }
                     MotionPane(route, Motion.fade(), Motion.fadeAway()) { name ->
-                        Box(Modifier.padding(start = if (weather != null) 8.dp else 0.dp)) {
+                        Box(
+                            Modifier
+                                .padding(top = if (weather != null) 8.dp else 0.dp)
+                                .onGloballyPositioned { showcase?.badge = it.boundsInRoot() },
+                        ) {
                             SelectedRoute(
                                 name,
                                 onOpen = { model.setFinder(true) },
                                 onClear = { model.setFinder(false) },
-                                compact = weather != null && !wide,
                             )
                         }
                     }

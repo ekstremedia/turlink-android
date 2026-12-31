@@ -66,7 +66,7 @@ class RoutePathsTest {
                 written(RouteMessage.Kind.OBSTRUCTION, further),
             )
         val state = found(named = false).copy(open = OpenRoute(RoutePick.Listed(row("a")), messages = messages))
-        val pins = listOf(RoutePin(there, RoutePin.Kind.DANGER), RoutePin(further, RoutePin.Kind.CAUTION))
+        val pins = listOf(RoutePin(there, RoutePin.Kind.DANGER, "report-0"), RoutePin(further, RoutePin.Kind.CAUTION, "report-2"))
         assertEquals(pins, RoutePaths.of(state, near = true, metresPerDp = 10.0).pins)
         val favourite = state.copy(open = state.open!!.copy(pick = RoutePick.Unlisted("a", itself = true, favourite = true)))
         assertEquals("a favourite's too", pins, RoutePaths.of(favourite, near = true, metresPerDp = 10.0).pins)
@@ -121,15 +121,23 @@ class RoutePathsTest {
     }
 
     @Test
-    fun `of the walkers' lines only the chosen activities' are drawn, and not the one whose own line is there`() {
+    fun `selecting a route hides the other paths and dots until the list returns`() {
         val state = found(named = false, walkers("w"), walkers("ski", RouteActivity.SKIING), walkers("open"))
         assertEquals(listOf("w", "open"), lines(RoutePaths.of(state, near = true, metresPerDp = 10.0)))
         assertEquals(listOf("ski"), lines(RoutePaths.of(state.copy(activities = listOf(RouteActivity.SKIING)), true, 10.0)))
 
         val coming = state.copy(open = OpenRoute(RoutePick.Listed(walkers("open"))))
-        assertEquals("until its own line has come", listOf("w", "open"), lines(RoutePaths.of(coming, true, 10.0)))
-        val come = state.copy(open = coming.open!!.copy(preview = RoutesJson.preview(walkerPreviewBody("open"))))
-        assertEquals(listOf("w"), lines(RoutePaths.of(come, true, 10.0)))
+        val come = coming.copy(open = coming.open!!.copy(preview = RoutesJson.preview(walkerPreviewBody("open"))))
+        for (selected in listOf(coming, come)) {
+            val paths = RoutePaths.of(selected, near = true, metresPerDp = 10.0)
+            assertTrue(paths.open)
+            assertTrue(paths.walkers.isEmpty())
+            assertTrue(paths.dots.isEmpty())
+            assertFalse(paths.near)
+            assertTrue(paths.front.isEmpty())
+        }
+        assertEquals(come.open!!.lines, RoutePaths.of(come, true, 10.0).chosen)
+        assertEquals(listOf("w", "open"), lines(RoutePaths.of(come.copy(open = null), true, 10.0)))
     }
 
     @Test

@@ -76,6 +76,15 @@ object RoutesJson {
                     text = text("message"),
                     seenOn = known(day(text("observed_on"))),
                     at = if (lon != null && lat != null) LonLatPoint(lon, lat) else null,
+                    photoIds =
+                        if (has("photo_ids")) {
+                            val ids = array("photo_ids")
+                            need(ids.length() <= MAX_REPORT_PHOTOS)
+                            List(ids.length()) { i -> ids.getString(i).also { need(PHOTO_ID.matches(it)) } }
+                                .also { need(it.distinct().size == it.size) }
+                        } else {
+                            emptyList()
+                        },
                 )
             }
         }
@@ -349,7 +358,7 @@ object RoutesJson {
                 }.also { photos -> need(photos.distinctBy { it.id }.size == photos.size) }
         }
 
-    private val PHOTO_ID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", RegexOption.IGNORE_CASE)
+    internal val PHOTO_ID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", RegexOption.IGNORE_CASE)
 
     /** What a walker has written under [key]. Not written is `null` there, unlike elsewhere, where the key is missing. */
     private fun JSONObject.told(key: String): String? = if (isNull(key)) null else text(key).trim().ifEmpty { null }

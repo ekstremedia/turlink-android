@@ -5,6 +5,9 @@ Record Google Play dates and versions only after public availability is confirme
 
 ## Unreleased
 
+- 2026-12-31 · [turlink#77](https://github.com/ekstremedia/turlink/issues/77) · Tap photos, places and published reports on a route. Include up to three pictures in a report and choose who can see it. A selected route hides unrelated lines until cleared, and My tracks no longer covers the heatmap colours.
+- 2026-12-31 · [turlink#78](https://github.com/ekstremedia/turlink/issues/78) · Place the selected route below the weather so that long names leave room for the forecast and the clear button.
+
 - 2026-12-31 · [turlink#48](https://github.com/ekstremedia/turlink/issues/48), [D112](docs/decisions/guidance.md#d112) · The heatmap now follows the walks as you zoom. Tap a line to open the walk or choose one where several meet.
 - 2026-12-31 · [turlink#59](https://github.com/ekstremedia/turlink/issues/59) · Add places and photos to saved walks and submit a separate public route from your phone. Check review decisions and withdraw a submission. See photos, places, seasons and elevation before choosing a route. This lets walkers contribute and use detailed routes without opening the web editor.
 

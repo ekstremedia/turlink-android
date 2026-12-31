@@ -183,4 +183,15 @@ class RoutesJsonTest {
         assertNull(RoutesJson.whole(body, "a", "8"))
         assertNull(RoutesJson.whole(body.put("section_lines", org.json.JSONArray(listOf(3))), "a", "7"))
     }
+
+    @Test
+    fun publishedReportImagesAreValidatedAndRetainedInOrder() {
+        val first = "10000000-0000-4000-8000-000000000001"
+        val next = "10000000-0000-4000-8000-000000000002"
+
+        fun read(vararg ids: String) = RoutesJson.messages(reportsBody(reportBody().put("photo_ids", org.json.JSONArray(ids.toList()))))
+        assertNull(read("../private"))
+        assertNull(read(first, first))
+        assertEquals(listOf(first, next), read(first, next)!!.single().photoIds)
+    }
 }

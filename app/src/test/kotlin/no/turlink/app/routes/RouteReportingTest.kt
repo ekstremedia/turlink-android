@@ -68,6 +68,7 @@ class RouteReportingTest {
                     "route_id" to "a",
                     "revision" to "4",
                     "category" to "obstruction",
+                    "audience" to "walkers",
                     "message" to "Et tre ligger over stien.",
                     "observed_on" to "2026-07-12",
                     "locale" to "nn",
@@ -372,5 +373,152 @@ class RouteReportingTest {
             val reports = written()
             reports.cancel()
             assertEquals(ReportingState(), reports.state.value)
+        }
+
+    private val hidden = listOf(Zone(1, 60.0, 10.0, 200.0, shiftBearing = 0.0, shiftFraction = 0.2))
+    private val point = LonLatPoint(10.0, 60.0)
+
+    @Test
+    fun `private photos travel as ordered reservations only and a deliberate retry reuses them`() =
+        runTest {
+            val reports = written()
+            reports.privateOnly(true)
+            reports.attach(reports.draft!!, 3) { ReportPhoto(byteArrayOf(it.toByte()), point) }
+            runCurrent()
+            reports.remove(reports.draft!!.photos[1])
+            reports.close()
+            reports.write(route)
+            app.reply = Reply(503)
+            reports.send()
+            runCurrent()
+            assertEquals(listOf(0, 2), app.uploads.map { it.single().toInt() })
+            val body = app.sent.single().second
+            assertEquals("turlink", body.getString("audience"))
+            assertFalse(body.has("lon") || body.has("lat") || body.has("image"))
+            val ids = body.getJSONArray("photo_ids")
+            assertEquals(2, ids.length())
+            assertEquals("12000000-0000-4000-8000-000000000001", ids.getString(0))
+            assertEquals("12000000-0000-4000-8000-000000000002", ids.getString(1))
+            app.reply = Reply(201)
+            reports.send()
+            runCurrent()
+            assertEquals(2, app.uploads.size)
+            assertEquals(
+                ids.toString(),
+                app.sent
+                    .last()
+                    .second
+                    .getJSONArray("photo_ids")
+                    .toString(),
+            )
+            assertNull(reports.draft)
+        }
+
+    @Test
+    fun `the picker cannot overfill a draft or deliver its pictures to a different account`() =
+        runTest {
+            val reports = written()
+            val gate = CompletableDeferred<Unit>()
+            reports.attach(reports.draft!!, 4) { error("no file should be read") }
+            assertEquals(ReportTrouble.LIMIT, reports.draft!!.trouble)
+            reports.attach(reports.draft!!, 1) {
+                gate.await()
+                ReportPhoto(byteArrayOf(1), null)
+            }
+            runCurrent()
+            assertFalse(reports.draft!!.ready)
+            reports.setOwner(other)
+            reports.write(route)
+            gate.complete(Unit)
+            runCurrent()
+            assertTrue(reports.draft!!.photos.isEmpty())
+            assertTrue(app.uploads.isEmpty())
+        }
+
+    @Test
+    fun `hidden or unreadable zones prevent attaching a geotagged picture`() =
+        runTest {
+            for (zones in listOf(hidden, null)) {
+                app.zones = zones
+                val reports = written()
+                reports.attach(reports.draft!!, 1) { ReportPhoto(byteArrayOf(1), point) }
+                runCurrent()
+                assertEquals(ReportTrouble.HIDDEN, reports.draft!!.trouble)
+                assertTrue(reports.draft!!.photos.isEmpty())
+            }
+        }
+
+    @Test
+    fun `pin and camera zones are rechecked between uploads and before the final report`() =
+        runTest {
+            for (count in 1..2) {
+                for (camera in listOf(true, false)) {
+                    app.zones = emptyList()
+                    val reports = written()
+                    if (!camera) {
+                        reports.pick(true)
+                        assertTrue(reports.place(point))
+                    }
+                    reports.attach(reports.draft!!, count) { ReportPhoto(byteArrayOf(1), point.takeIf { camera }) }
+                    runCurrent()
+                    app.uploads.clear()
+                    app.afterUpload = { app.zones = hidden }
+                    reports.send()
+                    runCurrent()
+                    assertEquals(1, app.uploads.size)
+                    assertEquals(ReportTrouble.HIDDEN, reports.draft!!.trouble)
+                    assertTrue(app.sent.isEmpty())
+                }
+            }
+        }
+
+    @Test
+    fun `a replaced login or a recording stops a multi-photo submission`() =
+        runTest {
+            for (changeLogin in listOf(true, false)) {
+                app.login = Login("tok", mari)
+                val reports = written()
+                reports.attach(reports.draft!!, 2) { ReportPhoto(byteArrayOf(1), null) }
+                runCurrent()
+                app.uploads.clear()
+                app.afterUpload = { if (changeLogin) app.login = Login("new", mari) else app.walking = true }
+                reports.send()
+                runCurrent()
+                assertEquals(1, app.uploads.size)
+                assertEquals(ReportTrouble.FAILED, reports.draft!!.trouble)
+                assertTrue(app.sent.isEmpty())
+            }
+        }
+
+    @Test
+    fun `bad upload replies never submit and an expired reservation is refreshed on manual retry`() =
+        runTest {
+            val reports = written()
+            reports.choose(ReportKind.PRIVACY)
+            reports.privateOnly(false)
+            reports.attach(reports.draft!!, 1) { ReportPhoto(byteArrayOf(1), null) }
+            runCurrent()
+            app.uploadReply = Reply(201, JSONObject().put("id", "../wrong"))
+            reports.send()
+            runCurrent()
+            assertTrue(app.sent.isEmpty())
+            app.uploadReply = null
+            app.reply = Reply(422)
+            reports.send()
+            runCurrent()
+            assertEquals(
+                "turlink",
+                app.sent
+                    .single()
+                    .second
+                    .getString("audience"),
+            )
+            assertEquals(2, app.uploads.size)
+            app.reply = Reply(201)
+            reports.send()
+            runCurrent()
+            assertEquals(3, app.uploads.size)
+            assertEquals(2, app.sent.size)
+            assertNull(reports.draft)
         }
 }

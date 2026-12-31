@@ -81,6 +81,12 @@ For the public preview, open the seeded community route in the app with a VIEW i
 first place. Run `maestro test .maestro/route-showcase.yaml`. Inspect the gallery, elevation
 readout, map marker and detail sheet in both themes and with large text.
 
+For the group and report flow, use a signed-in test account and a route with a group of ordinary
+photos in view and a published report with a photo. Open it again on a phone, then run
+`maestro test .maestro/route-photos-and-reports.yaml`. This flow leaves without submitting.
+Also tap the report pin and expand its picture. Check the collapsed name with the forecast open and closed,
+in landscape, and with large text. Test submissions only against a disposable local service.
+
 ## Live sharing
 
 On the disposable emulator, run `maestro test .maestro/live-sharing.yaml` after the signed-in

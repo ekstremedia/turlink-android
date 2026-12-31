@@ -180,6 +180,7 @@ internal class RouteLayers(
         at: PointF,
         density: Float,
     ): List<PathHit> {
+        if (kept.first) return emptyList() // Fading paths no longer take a tap.
         val found = map.queryRenderedFeatures(around(at, PathHits.DOT_REACH_DP * density), BASE, WALKERS, DOTS)
         return PathHits.meant(found.mapNotNull { hit(map, at, density, it) })
     }

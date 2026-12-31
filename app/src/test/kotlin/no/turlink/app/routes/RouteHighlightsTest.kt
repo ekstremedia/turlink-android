@@ -95,10 +95,22 @@ class RouteHighlightsTest {
                     photos
                 })
             details.load()
-            assertEquals(listOf(RoutePin.Kind.PHOTO, RoutePin.Kind.WATER), details.pins.map { it.kind })
+            assertEquals(listOf(RoutePin.Kind.WATER), details.pins.map { it.kind })
+            assertEquals(listOf(second), details.placedPhotos.map { it.id })
+            details.collapsed = true
+            assertTrue(details.pins.isEmpty())
+            assertFalse(details.press("place-0"))
+            assertTrue(details.press(second))
+            assertEquals(1, details.album!!.first)
+            details.show(point.at, photos.last())
+            assertEquals(second, details.selectedPhoto)
+            details.collapsed = false
             assertTrue(details.press("place-0"))
             assertEquals(point, details.place)
+            details.show(point.at, photos.first())
+            assertEquals(listOf(first, second), details.placedPhotos.map { it.id })
             details.show(point.at)
+            assertEquals(listOf(second), details.placedPhotos.map { it.id })
             assertEquals(point.at, zoom)
             assertNull(details.place)
             assertTrue(details.press(second))

@@ -24,7 +24,7 @@ import kotlin.math.ceil
 
 /**
  * The places on the map that walkers have written of, while the panel of their route is open: a sign on a disc, as the web's places have
- * (`resources/js/place-icons.ts`). Report pins are read in the panel (`route-messages`). A place or photo opens directly from its pin.
+ * (`resources/js/place-icons.ts`). Report and place pins open their details. Thumbnails are drawn by [RoutePhotoMarkers].
  *
  * The place marked for a report that is being written lies over them, in a layer of its own: it comes and goes by itself.
  *

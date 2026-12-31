@@ -241,6 +241,8 @@ data class RouteMessage(
     val seenOn: String,
     /** Where, if the walker marked a place. */
     val at: LonLatPoint?,
+    /** Ordered public attachments, available only while the report is published. */
+    val photoIds: List<String> = emptyList(),
 ) {
     enum class Kind(
         val code: String,

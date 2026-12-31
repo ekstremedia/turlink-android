@@ -18,7 +18,8 @@ import no.turlink.app.R
 import no.turlink.app.routes.OpenRoute
 import no.turlink.app.routes.RouteMessage
 import no.turlink.app.routes.RouteWords
-import no.turlink.app.routes.version
+import no.turlink.app.ui.theme.AppDialog
+import no.turlink.app.ui.theme.DialogAnswer
 
 /**
  * What walkers have written about the route (`route-messages`), in their own words and apart from the official warnings, and the way to
@@ -28,7 +29,6 @@ import no.turlink.app.routes.version
 @Composable
 internal fun RouteMessagesRow(
     open: OpenRoute,
-    report: ReportSlot,
     words: RouteWords,
     day: (String) -> String,
     modifier: Modifier = Modifier,
@@ -53,8 +53,6 @@ internal fun RouteMessagesRow(
             },
         tag = "route-messages",
         modifier = modifier,
-        // A closed row waits for no press on the map. What is written is there when it opens again.
-        onTurned = { opened -> if (!opened) report.reporting.pick(false) },
     ) {
         if (messages.isNotEmpty()) {
             Text(
@@ -64,7 +62,6 @@ internal fun RouteMessagesRow(
             )
         }
         messages.forEachIndexed { index, message -> Message(message, day(message.seenOn), Modifier.testTag("route-message-$index")) }
-        open.preview?.let { RouteReport(it.version, report, day) }
     }
 }
 
@@ -87,6 +84,25 @@ private fun Message(
         Text(day, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     Text(message.text, style = MaterialTheme.typography.bodyMedium)
+    PublishedReportPhotos(message.photoIds)
+}
+
+/** Show the same date, words and photographs from the map as from the route panel. */
+@Composable
+internal fun ReportDetail(
+    message: RouteMessage,
+    close: () -> Unit,
+) {
+    AppDialog(
+        title = stringResource(kindOf(message)),
+        tag = "route-report-detail",
+        onDismiss = close,
+        answers = { DialogAnswer(stringResource(R.string.nav_close), "route-report-detail-close", close) },
+    ) {
+        Text(days()(message.seenOn))
+        Text(message.text)
+        PublishedReportPhotos(message.photoIds)
+    }
 }
 
 private fun kindOf(message: RouteMessage): Int =
