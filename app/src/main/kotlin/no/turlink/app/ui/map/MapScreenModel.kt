@@ -1100,6 +1100,8 @@ class MapScreenModel(
         if (waiting != null) {
             taken = null
             commandChannel.trySend(waiting)
+        } else if (routes.state.value.open != null) {
+            routes.refit()
         } else if (mutableCamera.value == null) {
             val route =
                 browse.state.value.review
@@ -1928,13 +1930,34 @@ class MapScreenModel(
     /** "Zoom out to see more" on the radar's strip (R54): round the middle the map has. */
     fun widenForRadar() = command(MapCommand.ZoomTo(MapRadar.WIDE))
 
-    /** Fit (R38): the walk, else the tracks shown, else the position. */
+    /** Fit (R38) keeps a review independent of nearby tracks and the current location. */
     fun fit() {
         val state = recorder.value
+        val review = browse.state.value.review
+        if (state.phase == Phase.IDLE && review != null) {
+            review.trip?.let { frameReview(it, own = false) }
+            return
+        }
         val shown = tracks.value.lines.map { line -> line.map { LatLon(it.lat, it.lon) } }
         val target = Fit.target(state.line, shown, position.value?.at)
         mutableUi.update { it.copy(locate = Locate.fit(it.locate)) }
         if (target != null) command(MapCommand.Fit(target, own = false))
+    }
+
+    /** An entirely hidden walk has no bounds. A remote recording may have a single visible fix. */
+    internal fun frameReview(
+        trip: ReviewTrip,
+        own: Boolean,
+    ) {
+        val line = trip.segments.flatten().map { LatLon(it.lat, it.lon) }
+        if (line.isNotEmpty()) {
+            fitTo(line, own)
+        } else if (trip.running) {
+            trip.samples
+                .firstOrNull()
+                ?.at
+                ?.let { fitTo(listOf(LatLon(it.lat, it.lon)), own) }
+        }
     }
 
     /** Frames [points] (a trip chosen in the finder); [own]: the app's own framing, no choice of the person's (R46). */
@@ -2473,17 +2496,7 @@ class MapScreenModel(
                 say(R.string.map_review_failed, tag = "map-note-review-failed")
                 browse.closeReview()
             } else {
-                // A trip with no place outside the hidden zones has no line to frame: the map stays where it is.
-                val line = trip.segments.flatten().map { LatLon(it.lat, it.lon) }
-                if (line.isNotEmpty()) {
-                    fitTo(line, own = false)
-                } else if (trip.running) {
-                    // A remote recording may still have just one fix. Frame the review dot without inventing a line.
-                    trip.samples
-                        .firstOrNull()
-                        ?.at
-                        ?.let { fitTo(listOf(LatLon(it.lat, it.lon)), own = false) }
-                }
+                frameReview(trip, own = false)
                 opened()
             }
         }

@@ -312,6 +312,27 @@ class MapScreenModelTest {
     }
 
     @Test
+    fun `Fit frames only the reviewed walk when other tracks are visible`() {
+        walkOf(Owners.GUEST, "first")
+        walkOf(Owners.GUEST, "second")
+        model.refresh()
+        eventually {
+            model.tracks.value.lines
+                .takeIf { it.size == 2 }
+        }
+        runBlocking { model.browse.openReview("second") }
+        val line =
+            model.browse.state.value.review!!
+                .trip!!
+                .segments
+                .flatten()
+                .map { LatLon(it.lat, it.lon) }
+        model.fit()
+        val fit = runBlocking { withTimeoutOrNull(500) { model.commands.first() } } as? MapCommand.Fit
+        assertEquals(line, fit?.target?.points)
+    }
+
+    @Test
     fun `the camera obeys the latest command, not a queue of stale ones`() =
         runBlocking {
             model.zoom(true)

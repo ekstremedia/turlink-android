@@ -267,7 +267,7 @@ fun MapScreen(
             model.followTrips()
         }
     }
-    LaunchedEffect(inFront) { if (inFront) model.mapOpened() }
+    LaunchedEffect(inFront, LocalWindowInfo.current.containerSize) { if (inFront) model.mapOpened() }
     LaunchedEffect(inFront) {
         // A request made over another screen waits for the map.
         if (!inFront) return@LaunchedEffect
@@ -407,6 +407,12 @@ fun MapScreen(
     val trimming by model.trimmer.state.collectHere()
     val trimSubject = trimming?.subject
     val trimLine = remember(trimSubject) { trimSubject?.let { TrimLine(it.fixes) } }
+    val reviewRoom = remember(reviewed?.uuid, LocalWindowInfo.current.containerSize) { ReviewRoom() }
+    LaunchedEffect(reviewRoom, reviewRoom.head, reviewRoom.foot, trimSubject == null) {
+        if (reviewed != null && trimSubject == null && reviewRoom.ready(reviewed.running)) {
+            model.frameReview(reviewed, own = true)
+        }
+    }
     var trimHeight by remember { mutableIntStateOf(0) }
     // What the forecast's sheet lies over at the bottom of a phone's map, in pixels (R46); 0 without it.
     var forecastCovers by remember { mutableIntStateOf(0) }
@@ -519,13 +525,16 @@ fun MapScreen(
     val underPanel =
         with(LocalDensity.current) {
             val bar = stillInsets.getBottom(this)
+            val reviewFoot = if (reviewed != null && trimSubject == null) reviewRoom.foot else 0
             footCovered(
                 finder =
                     ((finderHeight(configuration.screenHeightDp.dp) + FootMargin).roundToPx() + bar)
                         .takeIf { finding && configuration.screenWidthDp < WIDE_FROM_DP },
                 forecast = forecastCovers,
                 forecastOpen = ui.weather,
-                trimmer = (trimHeight + UnderTrimmer.roundToPx() + bar).takeIf { trimSubject != null && trimHeight > 0 },
+                trimmer =
+                    (trimHeight + UnderTrimmer.roundToPx() + bar).takeIf { trimSubject != null && trimHeight > 0 }
+                        ?: (reviewFoot + UnderTrimmer.roundToPx() + bar).takeIf { reviewFoot > 0 },
             )
         }
 
@@ -578,7 +587,7 @@ fun MapScreen(
                 } else {
                     52.dp
                 }
-            stillInsets.getTop(this) + header.roundToPx()
+            stillInsets.getTop(this) + header.roundToPx() + (reviewRoom.head.takeIf { reviewed != null && trimSubject == null } ?: 0)
         }
     // While the route's sheet is open a press on the route is a goal (R27), where there is a way to it.
     val aimed = following?.takeIf { it.way != null && ui.pair == PairHalf.ROUTE && !ui.fullscreen && paired(it, browse, ui, recording) }
@@ -655,6 +664,7 @@ fun MapScreen(
                     browse = browse,
                     trimming = trimming,
                     onTrimHeight = { trimHeight = it },
+                    reviewRoom = reviewRoom,
                     onForecastCovers = { forecastCovers = it },
                     onPairCovers = { pairCovers = it },
                     signedIn = signedIn,
@@ -779,6 +789,7 @@ internal fun MapPaneLayer(
     trimming: Trimming?,
     /** How high the trimmer is, in pixels: the track is framed over it. */
     onTrimHeight: (Int) -> Unit,
+    reviewRoom: ReviewRoom = remember { ReviewRoom() },
     signedIn: Boolean,
     accountOwner: String,
     uploadLate: Boolean,
@@ -1390,7 +1401,10 @@ internal fun MapPaneLayer(
                     Modifier
                         .padding(start = 12.dp, top = 12.dp, end = 12.dp + ToolStrip)
                         .widthIn(max = CARD_WIDTH)
-                        .onSizeChanged { size -> cardPx = size.height + with(density) { 12.dp.roundToPx() } },
+                        .onSizeChanged { size ->
+                            cardPx = size.height + with(density) { 12.dp.roundToPx() }
+                            reviewRoom.head = cardPx
+                        },
                     trimming = trimming,
                     trim =
                         it.trip?.let { trip ->
@@ -1698,7 +1712,7 @@ internal fun MapPaneLayer(
                     it,
                     language,
                     reviewActions,
-                    Modifier.padding(horizontal = 12.dp).heightIn(max = reviewMost),
+                    Modifier.padding(horizontal = 12.dp).heightIn(max = reviewMost).onSizeChanged { size -> reviewRoom.foot = size.height },
                     showProfile = !lowScreen,
                 )
             }
