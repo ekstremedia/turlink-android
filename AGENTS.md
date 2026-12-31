@@ -8,8 +8,13 @@ Read [Contributing](CONTRIBUTING.md), [Handoff](HANDOFF.md) and
 - Run `make context` and `make doctor`. Check issues, open PRs, worktrees and connected
   devices. Use a separate branch and worktree for each task. Leave unrelated work intact.
 - Track cross-platform issues in the [server project](https://github.com/ekstremedia/turlink).
-  Mark active work in progress. Return unfinished issues to ready with a progress note.
-  Remove the platform label when done. Keep the issue open while other platforms need work.
+  Before any code, label the issue `in-progress` and comment with the branch. If it already
+  has `in-progress` or `pr-ready`, stop and ask. Replace the label with `pr-ready` when the
+  PR is ready. If you stop early, remove it and leave a progress note.
+- After the merge, remove `needs:android` and `pr-ready`. Write `Closes ekstremedia/turlink#123`
+  in the PR only when no other platform needs work. Otherwise write `Part of` and keep the
+  issue open. The [server's workflow](https://github.com/ekstremedia/turlink/blob/main/docs/development-workflow.md#show-who-has-an-issue)
+  has the commands.
 - Read the server's `docs/app-api.md`, `docs/map-screen.md` and `docs/design.md` alongside
   the [mobile feature log](docs/mobile-features.md) before changing shared features.
   Update the contract first for a new test tag or API change. Pair PRs by branch name.
