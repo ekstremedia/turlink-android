@@ -89,6 +89,15 @@ class ReviewMenuTest {
     }
 
     @Test
+    fun aReviewOpenedBeforeAOneOffUploadGetsTheAccountActionsAsSoonAsItFinishes() {
+        val opened = trip(onDevice = true)
+        val ready = ReviewMenu.entries(opened, ReviewMenu.trim(opened, walk, signedIn = true))
+        assertTrue(MenuEntry.SHARE in ready && MenuEntry.OPEN_PAGE in ready)
+        assertFalse(MenuEntry.SHARE in ReviewMenu.entries(opened, MenuEntry.TRIM_WAITING))
+        assertFalse(MenuEntry.SHARE in ReviewMenu.entries(trip(onDevice = true, access = "friend"), MenuEntry.TRIM))
+    }
+
+    @Test
     fun `R41 statistics needs a completed owner upload`() {
         val device = trip(onDevice = true, onServer = true)
         assertTrue(MenuEntry.STATS in ReviewMenu.entries(device, MenuEntry.TRIM))

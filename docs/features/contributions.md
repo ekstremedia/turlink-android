@@ -1,0 +1,13 @@
+# Suggest a public route
+
+[All mobile features](../mobile-features.md) · [API](https://github.com/ekstremedia/turlink/blob/main/docs/app-api.md#submit-and-manage-a-suggestion)
+
+## Suggest and manage routes
+
+- **What a person sees and can do** — Choose **Suggest as public route** after saving or from the review menu in My tracks. Select a section, describe it, choose eligible places and photos, preview and confirm. Open **My submissions** to see a decision, read the reason and withdraw a pending or published route.
+- **Rules it obeys** — R19–R21, R23, R41 and R45. A walk that has not been sent yet requires a separate upload choice. Only an owned, finished walk can supply the public copy. A permanent upload refusal ends the attempt. When an upload finishes, the review menu makes Share and Open page available. Start by hiding the account’s end margin (200 m by default) on longer walks and a fifth of shorter walks where enough points remain. Allow restoring the initial cut. Warn about legs over 500 m, ask about straight joins and warn separately if a line crosses a zone. A hidden point, marker, pin or camera position blocks submission. Keep the first submission’s places and photos unselected. A place photo requires its exact marker, even off the path.
+- **Decisions behind it** — [D111](../decisions/guidance.md#d111).
+- **Shared across platforms** — Use the indices from the full revision returned by `GET trips/{uuid}/corrections?editor=1`. Read current terms and status with `GET contributed-routes`, send an independent copy with `POST contributed-routes` and withdraw with `POST contributed-routes/{id}/withdraw` and the latest revision. A previously approved version may still be visible during review. Wording follows `community.editor.*` and `community.photos.*`. The account menu uses `my-contributions`. The saved walk actions are `walk-edit` and `walk-suggest`. In `walk-publication`, use `walk-cut-start`, `walk-cut-end`, `walk-join`, `walk-title`, `walk-description`, `walk-access`, `walk-suitable-{kind}`, `walk-include-place-{id}`, `walk-include-photo-{id}`, `walk-author`, `walk-walked`, `walk-accepted`, `walk-next`, `walk-submit`, `walk-submitted` and `walk-withdraw-{id}`.
+- **Android's own mechanism** — Screen.Contributions keeps the open draft in memory across rotation. The map uses the outdoor style. A single explicit upload does not change the device setting.
+- **Where the code is** — `contributions/`, `ui/map/SavedWalkNote.kt`, `ui/map/MapReview.kt`, `sync/Uploader.kt`.
+- **How it was checked** — PublicationTest, UploaderTest, ReviewMenuTest and the walk-editor and walk-withdraw Maestro flows. Check moderation and email on a configured site.

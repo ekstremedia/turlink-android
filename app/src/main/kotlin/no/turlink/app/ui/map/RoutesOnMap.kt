@@ -170,6 +170,12 @@ class RoutesOnMap(
         if (unchosen) letsGo()
     }
 
+    /** A single point is framed in the unobscured part of the map, never behind the preview. */
+    internal fun locate(at: LonLatPoint) {
+        val zoom = max(Fit.MAX_ZOOM, camera()?.zoom ?: Fit.MAX_ZOOM)
+        move(MapCommand.Link(LinkPlace(LatLon(at.lat, at.lon), zoom, camera()?.bearing ?: 0.0)))
+    }
+
     /** Routes were pressed on the map, the nearest first. */
     fun press(hits: List<PathHit>) {
         val words = words()

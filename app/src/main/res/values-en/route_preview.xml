@@ -1,0 +1,23 @@
+<resources>
+    <string name="route_place_show">Show on map</string>
+    <string name="route_places_one">1 place along the route</string>
+    <string name="route_places_count">%1$s places along the route</string>
+    <string name="route_place_locate">Show %1$s on the map</string>
+    <string name="route_photos_retry">Try again</string>
+    <string name="route_photos_none">No photos yet.</string>
+    <string name="route_photos_loading">Loading photos…</string>
+    <string name="route_photos_failure">Photos unavailable.</string>
+    <string name="route_photos_previous">Previous photo</string>
+    <string name="route_photos_next">Next photo</string>
+    <string name="route_photos_title">Photos</string>
+    <string name="route_preview_children">Children</string>
+    <string name="route_preview_wheelchair">Wheelchairs</string>
+    <string name="route_preview_stroller">Strollers</string>
+    <string name="route_preview_season">Season</string>
+    <string name="route_preview_suitable">Suitable for</string>
+    <string name="route_preview_ascent">Ascent</string>
+    <string name="route_preview_time">Estimated time</string>
+    <string name="route_preview_walked">Walked in %1$s</string>
+    <string name="route_preview_walked_on">Walked on %1$s</string>
+    <string name="route_follow_details">Route details</string>
+</resources>

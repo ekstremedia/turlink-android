@@ -176,6 +176,55 @@ object RoutesJson {
             putOpt("community_revision", summary.communityRevision)
         }
 
+    /** Keep only the public notes and figures for offline guidance. Their optional presence never affects the saved line. */
+    internal fun write(story: RouteStory): JSONObject =
+        JSONObject()
+            .put("result", write(story.summary))
+            .put("revision", story.revision)
+            .putOpt(
+                "community",
+                story.notes?.let { notes ->
+                    JSONObject()
+                        .putOpt("description", notes.description)
+                        .putOpt("access", notes.access)
+                        .putOpt("changes", notes.changes)
+                        .putOpt(
+                            "credit",
+                            notes.original?.let {
+                                JSONObject().put("title", it.title).putOpt("author", it.author).put("licence", it.licence)
+                            },
+                        ).putOpt("ascent_m", notes.ascentM)
+                        .putOpt("duration_s", notes.durationS)
+                        .putOpt("month", notes.month)
+                        .putOpt("walked_on", notes.walkedOn)
+                        .put("months", JSONArray(notes.months))
+                        .put("suitable", JSONArray(notes.suitable))
+                        .put(
+                            "places",
+                            JSONArray(
+                                notes.places.map {
+                                    JSONObject()
+                                        .put("kind", it.kind)
+                                        .putOpt("name", it.name)
+                                        .putOpt("note", it.note)
+                                        .put("lat", it.at.lat)
+                                        .put("lon", it.at.lon)
+                                },
+                            ),
+                        ).apply {
+                            if (notes.profile.isNotEmpty()) {
+                                put(
+                                    "profile",
+                                    JSONArray(notes.profile.map { JSONArray(listOf(it.distance, it.height)) }),
+                                )
+                            }
+                        }
+                },
+            )
+
+    internal fun storyOf(json: JSONObject?): RouteStory? =
+        read(json) { RouteStory(getJSONObject("result").summary(), text("revision"), optJSONObject("community")?.notes()) }
+
     /** [notice] as [noticeOf] reads it. */
     fun write(notice: RouteNotice): JSONObject =
         JSONObject()
@@ -246,8 +295,61 @@ object RoutesJson {
             description = told("description"),
             access = told("access"),
             changes = told("changes"),
+            ascentM = if (isNull("ascent_m")) null else number("ascent_m").also { need(it >= 0) },
+            durationS = if (isNull("duration_s")) null else number("duration_s").also { need(it >= 0) },
+            walkedOn = told("walked_on")?.let(::day),
+            month = told("month")?.takeIf { day("$it-01") != null },
+            months =
+                optJSONArray("months")?.also { need(it.length() <= 12) }?.numbers().orEmpty().map {
+                    need(it.toInt() in 1..12 && it == it.toInt().toDouble())
+                    it.toInt()
+                },
+            suitable = optJSONArray("suitable")?.texts().orEmpty(),
+            places =
+                optJSONArray("places")
+                    ?.also { need(it.length() <= 50) }
+                    ?.objects {
+                        WalkerPlace(text("kind"), location(), told("name"), told("note"))
+                    }.orEmpty(),
+            profile =
+                optJSONArray("profile")
+                    ?.let { samples ->
+                        need(samples.length() in 2..192)
+                        List(samples.length()) { i ->
+                            val pair = samples.getJSONArray(i).numbers()
+                            need(pair.size == 2 && pair.first() >= 0)
+                            HeightSample(pair.first(), pair.last())
+                        }.also { heights -> need(heights.zipWithNext().all { (a, b) -> b.distance > a.distance }) }
+                    }.orEmpty(),
             original = optJSONObject("credit")?.run { WalkerNotes.Original(text("title"), told("author"), text("licence")) },
         )
+
+    private fun JSONObject.location(): LonLatPoint {
+        val lon = number("lon")
+        val lat = number("lat")
+        need(abs(lon) <= 180 && abs(lat) <= 90)
+        return LonLatPoint(lon, lat)
+    }
+
+    /** Only the public gallery, with no account data. Never use a returned URL or a path as an image identifier. */
+    internal fun photos(json: JSONObject?): List<RoutePhoto>? =
+        read(json) {
+            array("photos")
+                .also { need(it.length() <= 100) }
+                .objects {
+                    val id = text("id")
+                    need(PHOTO_ID.matches(id))
+                    RoutePhoto(
+                        id = id,
+                        at = if (isNull("lon") && isNull("lat")) null else location(),
+                        kind = told("place_kind"),
+                        photographer = told("photographer"),
+                        takenAtMs = if (isNull("taken_at_ms")) null else number("taken_at_ms").toLong(),
+                    )
+                }.also { photos -> need(photos.distinctBy { it.id }.size == photos.size) }
+        }
+
+    private val PHOTO_ID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", RegexOption.IGNORE_CASE)
 
     /** What a walker has written under [key]. Not written is `null` there, unlike elsewhere, where the key is missing. */
     private fun JSONObject.told(key: String): String? = if (isNull(key)) null else text(key).trim().ifEmpty { null }

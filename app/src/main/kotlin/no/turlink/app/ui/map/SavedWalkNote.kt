@@ -86,6 +86,7 @@ internal fun SavedWalkNote(
     onOpen: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    onContribution: ((Boolean) -> Unit)? = null,
 ) {
     SecureWindow()
     val tag = if (note.offer != null) Modifier.testTag("map-note-trim") else Modifier
@@ -124,6 +125,14 @@ internal fun SavedWalkNote(
                 } else if (note.synced) {
                     TextButton(onClick = onOpen, modifier = Modifier.heightIn(min = 48.dp).testTag("map-saved-stats")) {
                         Text(stringResource(R.string.nav_stats))
+                    }
+                }
+                if (onContribution != null) {
+                    TextButton(onClick = { onContribution(true) }, modifier = Modifier.testTag("walk-edit")) {
+                        Text(stringResource(R.string.contribute_edit))
+                    }
+                    TextButton(onClick = { onContribution(false) }, modifier = Modifier.testTag("walk-suggest")) {
+                        Text(stringResource(R.string.contribute_suggest))
                     }
                 }
                 val close = if (note.offer == null) "map-saved-close" else "map-note-trim-close"

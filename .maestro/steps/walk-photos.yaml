@@ -1,0 +1,86 @@
+# The fixture contains one independent photo and one attached to the viewpoint.
+appId: no.turlink.app
+---
+- tapOn:
+    id: "walk-photo-[a-f0-9-]{36}"
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "walk-photo-unpin"
+- tapOn:
+    id: "walk-photo-unpin"
+- tapOn:
+    id: "walk-photo-place"
+- extendedWaitUntil:
+    visible:
+      id: "walk-photo-[a-f0-9-]{36}"
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn:
+    id: "walk-photo-[a-f0-9-]{36}"
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "walk-photo-slider"
+- assertNotVisible:
+    id: "walk-photo-unpin"
+- swipe:
+    from:
+      id: "walk-photo-slider"
+    direction: RIGHT
+    duration: 800
+# Moving the pin adds an unpin action above Save. Scroll all the way to the final action.
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "walk-photo-delete"
+- assertVisible:
+    id: "walk-photo-place"
+    enabled: true
+- tapOn:
+    id: "walk-photo-place"
+- extendedWaitUntil:
+    visible:
+      id: "walk-photo-[a-f0-9-]{36}"
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn:
+    id: "walk-photo-[a-f0-9-]{36}"
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "walk-photo-unpin"
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "walk-photo-delete"
+- tapOn:
+    id: "walk-photo-delete"
+- tapOn:
+    id: "walk-editor-confirm"
+- extendedWaitUntil:
+    notVisible:
+      id: "walk-photo-[a-f0-9-]{36}"
+    timeout: 20000
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "walk-place-photo-[a-f0-9-]{36}"
+- tapOn:
+    id: "walk-place-photo-[a-f0-9-]{36}"
+- scrollUntilVisible:
+    centerElement: true
+    element:
+      id: "walk-photo-delete"
+- assertNotVisible:
+    id: "walk-photo-slider"
+- assertNotVisible:
+    id: "walk-photo-unpin"
+- assertNotVisible:
+    id: "walk-photo-place"
+- tapOn:
+    id: "walk-editor-back"
+- scrollUntilVisible:
+    direction: UP
+    element:
+      id: "walk-place-add"

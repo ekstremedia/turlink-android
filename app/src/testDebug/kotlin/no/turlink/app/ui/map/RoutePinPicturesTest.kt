@@ -4,6 +4,7 @@ import android.app.Application
 import android.graphics.Bitmap
 import no.turlink.app.routes.RoutePin
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -21,15 +22,23 @@ class RoutePinPicturesTest {
         val discs =
             RoutePin.Kind.entries.map { kind ->
                 val picture = pinBitmap(kind, density = 4f)
-                assertEquals(120, picture.width)
+                val width = if (kind == RoutePin.Kind.PROFILE) 60 else 120
+                assertEquals(width, picture.width)
                 assertEquals("a corner", 0, picture.getPixel(0, 0))
-                // The upright of the "!" both signs have.
-                assertEquals("the sign of $kind", android.graphics.Color.WHITE, picture.getPixel(60, 60))
+                val middle = width / 2
+                val inner = width / 4 until width * 3 / 4
+                val white = android.graphics.Color.WHITE
+                assertTrue("the sign of $kind", inner.any { x -> inner.any { y -> picture.getPixel(x, y) == white } })
+                if (kind in listOf(RoutePin.Kind.DANGER, RoutePin.Kind.CAUTION, RoutePin.Kind.OWN)) {
+                    assertEquals("the sign of $kind", white, picture.getPixel(middle, middle))
+                }
                 File("build/warnings-pictures").apply { mkdirs() }.resolve("route-pin-${kind.name.lowercase()}.png").outputStream().use {
                     picture.compress(Bitmap.CompressFormat.PNG, 100, it)
                 }
-                picture.getPixel(60, 100)
+                kind to picture.getPixel(width / 2, width * 5 / 6)
             }
-        assertEquals("told apart by colour too", discs.size, discs.distinct().size)
+        val reports = discs.toMap()
+        val colours = listOf(RoutePin.Kind.DANGER, RoutePin.Kind.CAUTION, RoutePin.Kind.OWN).map { reports.getValue(it) }
+        assertEquals("told apart by colour too", colours.size, colours.distinct().size)
     }
 }

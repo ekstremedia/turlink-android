@@ -69,6 +69,18 @@ On a signed phone build, check saved password suggestions only appear at sign-in
 register a passkey and sign back in with it. Verify App Links separately with
 `adb shell pm get-app-links no.turlink.app`. Avoid real accounts and recordings.
 
+## Saved walks and public suggestions
+
+Install a debug APK pointed at the paired local site with submissions enabled. On a disposable
+emulator, run `WALK_EDITOR_ONLY=1 WALK_EDITOR_PHOTOS=1 scripts/e2e-trim.sh`. If the server uses
+another port, set `API` to its loopback URL. This checks the original walk, the private album,
+the copy sent for review and withdrawal. Omit `WALK_EDITOR_PHOTOS` on a site without image storage.
+
+For the public preview, open the seeded community route in the app with a VIEW intent for
+`/kart?r=<route id>`. Use a route with elevation, two approved photos and a picture on the
+first place. Run `maestro test .maestro/route-showcase.yaml`. Inspect the gallery, elevation
+readout, map marker and detail sheet in both themes and with large text.
+
 ## Live sharing
 
 On the disposable emulator, run `maestro test .maestro/live-sharing.yaml` after the signed-in

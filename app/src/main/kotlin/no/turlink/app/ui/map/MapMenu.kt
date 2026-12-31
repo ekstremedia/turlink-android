@@ -70,6 +70,7 @@ internal class MenuActions(
     val onFind: () -> Unit = {},
     val onFriends: () -> Unit = {},
     val onStats: () -> Unit = {},
+    val onContributions: () -> Unit = {},
 )
 
 private val MenuWidth = 244.dp
@@ -126,6 +127,12 @@ internal fun MapMenu(
                     }
                     if (shown.signedIn) {
                         MenuRow(stringResource(R.string.nav_profile), "map-menu-profile", R.drawable.ic_web_user_round, actions.onProfile)
+                        MenuRow(
+                            stringResource(R.string.contribute_submissions),
+                            "my-contributions",
+                            R.drawable.ic_web_route,
+                            actions.onContributions,
+                        )
                         MenuRow(stringResource(R.string.nav_stats), "map-menu-stats", R.drawable.ic_web_chart_spline, actions.onStats)
                     } else {
                         MenuRow(

@@ -2,6 +2,7 @@
 
 | Component | Notice |
 | --- | --- |
+| [libavif](https://github.com/AOMediaCodec/libavif) for route photos | [BSD](app/src/main/assets/licences/libavif.txt) |
 | [ALTCHA Java](https://github.com/altcha-org/altcha-lib-java) for native signup | [MIT](app/src/main/assets/licences/ALTCHA-MIT.txt) |
 | DM Sans and Manrope | SIL Open Font License 1.1 · [DM Sans](app/src/main/assets/licences/DM-Sans-OFL.txt) · [Manrope](app/src/main/assets/licences/Manrope-OFL.txt) |
 | Lucide and Feather icons | [ISC and MIT](app/src/main/assets/licences/Lucide-ISC.txt) |

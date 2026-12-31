@@ -124,6 +124,7 @@ internal class RouteActions(
     val onSearchEvery: () -> Unit = {},
     val onNearEnd: () -> Unit = {},
     val onFollow: () -> Unit = {},
+    val showcase: RouteShowcase? = null,
 )
 
 /** What is followed while the finder is open. [id] is null for a trip. */

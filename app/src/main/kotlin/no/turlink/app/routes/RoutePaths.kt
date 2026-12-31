@@ -21,6 +21,8 @@ data class WalkerPath(
 data class RoutePin(
     val at: LonLatPoint,
     val kind: Kind,
+    /** The key of a place or a photo in the current route, never an account identifier. */
+    val key: String? = null,
 ) {
     enum class Kind {
         DANGER,
@@ -28,6 +30,27 @@ data class RoutePin(
 
         /** Marked for the report that is being written. */
         OWN,
+        PROFILE,
+        PHOTO,
+        PARKING,
+        VIEW,
+        WATER,
+        CAMPFIRE,
+        SWIMMING,
+        BUS,
+        BENCH,
+        HUT,
+        SHELTER,
+        SHOP,
+        FISHING,
+        TOILET,
+        OTHER,
+        ;
+
+        companion object {
+            fun ofPlace(code: String): Kind =
+                entries.firstOrNull { it != PROFILE && it != PHOTO && it != OWN && it.name.lowercase() == code } ?: OTHER
+        }
     }
 }
 

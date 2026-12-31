@@ -276,6 +276,7 @@ internal fun MapCanvas(
     aim: AimOnRoute? = null,
     /** For the map's own view alone, without what this lays over it. */
     touch: Modifier = Modifier,
+    showcase: RouteShowcase? = null,
 ) {
     val context = LocalContext.current
     val inFront = LocalInFront.current
@@ -311,6 +312,7 @@ internal fun MapCanvas(
     val radarNow by rememberUpdatedState(radar)
     val told by rememberUpdatedState(onTap)
     val placed by rememberUpdatedState(onPlace)
+    val highlighted by rememberUpdatedState(showcase)
     val aiming by rememberUpdatedState(aim)
     // Moves with every frame the camera moves: the friend's card is placed anew by it, and nothing else.
     val moves = remember { mutableIntStateOf(0) }
@@ -445,6 +447,14 @@ internal fun MapCanvas(
                         ?.focusedWalk
                         ?.position != null
                 friendly?.onDismiss?.invoke()
+                val details = highlighted
+                if (details != null) {
+                    val key =
+                        loaded
+                            .queryRenderedFeatures(screen, RoutePinLayer.Group.PUBLISHED.id)
+                            .firstNotNullOfOrNull { if (it.hasProperty("key")) it.getStringProperty("key") else null }
+                    if (key != null && details.press(key)) return@addOnMapClickListener true
+                }
                 if (aiming?.let { aimAt(loaded, it, at, screen, mapView.resources.displayMetrics.density) } == true) {
                     return@addOnMapClickListener true
                 }
@@ -662,7 +672,7 @@ internal fun MapCanvas(
         layers.rest()
     }
 
-    PinsOnMap(pins, paths?.pins.orEmpty())
+    PinsOnMap(pins, paths?.pins.orEmpty(), showcase)
 
     val courseEmptyings = remember { Emptyings() }
     LaunchedEffect(courses, course, overlay.emptied) {

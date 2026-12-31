@@ -17,7 +17,9 @@ object ReviewMenu {
         trim: MenuEntry? = null,
     ): List<MenuEntry> {
         if (trip.running) return emptyList()
-        val rows = rows(trip)
+        // The live walk can finish uploading while this review still holds the device-only snapshot.
+        val uploaded = trim == MenuEntry.TRIM && trip.onDevice && mayEdit(trip)
+        val rows = rows(if (uploaded && !trip.onServer) trip.copy(onServer = true) else trip)
         if (trim == null || MenuEntry.DELETE !in rows) return rows
         // Only a finished upload can be counted. A recording whose end is still queued must wait.
         val stats = trim == MenuEntry.TRIM && mayEdit(trip)
