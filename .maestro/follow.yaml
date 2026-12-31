@@ -42,11 +42,23 @@ appId: no.turlink.app
     id: "map-review-play"
 - assertVisible:
     id: "map-review-record"
-# The pencil is not ready yet (R40).
+# Open the owner's saved walk, then return to the same review before following it.
 - tapOn:
     id: "map-review-edit"
+- extendedWaitUntil:
+    visible:
+      id: "walk-editor"
+    timeout: 20000
 - assertVisible:
-    id: "map-note-not-ready"
+    id: "walk-photo-add"
+- assertVisible:
+    id: "walk-place-add"
+- tapOn:
+    id: "walk-editor-back"
+- extendedWaitUntil:
+    visible:
+      id: "map-review-follow"
+    timeout: 10000
 
 # Follow: the route is kept on the device and the service starts; the review ends, and the bar of two halves takes the actions' place.
 - tapOn:
