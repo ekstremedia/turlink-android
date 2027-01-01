@@ -172,8 +172,8 @@ class RoutePaneTest {
     @Test
     fun `the list says how many there are, and has the source's credit under it`() {
         pane(answered())
-        node("route-area").assertTextContains("2 ruter i dette området")
-        compose.onNodeWithTag("route-row-b").assertHeightIsAtLeast(48.dp).performClick()
+        node("route-area").assertTextEquals("Søk i 2 ruter")
+        compose.onNodeWithTag("route-row-b").assertHeightIsAtLeast(62.dp).performClick()
         assertEquals(listOf("select b"), done)
         node("route-credit").assertIsDisplayed()
         compose.onNodeWithText("Turrutebasen © Kartverket, bearbeidet av TurLink.").assertIsDisplayed()
@@ -202,7 +202,7 @@ class RoutePaneTest {
                 inArea = 1,
             ),
         )
-        node("route-area").assertTextContains("1 rute i dette området")
+        node("route-search").assertTextContains("sti")
         node("route-elsewhere").assertIsDisplayed()
     }
 
@@ -777,7 +777,7 @@ class RoutePaneTest {
         state = looking()
         compose.waitForIdle()
         node("route-tabs").assertDoesNotExist()
-        compose.onNodeWithTag("route-back").assertHeightIsAtLeast(48.dp).assertTextEquals("Alle ruter")
+        compose.onNodeWithTag("route-back").assertHeightIsAtLeast(48.dp).assertTextEquals("2 ruter")
 
         val picks = answer.rows.map { RoutePick.Listed(it) }
         state = looking().copy(choices = picks)
@@ -793,7 +793,7 @@ class RoutePaneTest {
         val body = previewBody(routeBody("a") { put("shape", "sections").put("sections", 2) }, sections = parts(2))
         state = answered().copy(open = OpenRoute(RoutePick.Listed(answer.rows[0]), RoutesJson.preview(body), part = 1))
         compose.waitForIdle()
-        compose.onNodeWithTag("route-back").assertTextEquals("Hele ruten").performClick()
+        compose.onNodeWithTag("route-back").assertTextEquals("2 ruter").performClick()
         assertEquals(listOf("back"), done)
     }
 

@@ -197,8 +197,8 @@ data class GuestLimit(
     val oldest: Walk,
 )
 
-/** The finder's two views: the marked routes, and the person's own and shared ones. */
-enum class FinderTab { PUBLIC, MINE }
+/** The catalogue, the person’s own and shared walks, and their saved routes. */
+enum class FinderTab { PUBLIC, MINE, FAVOURITES }
 
 /** What the screen shows and asks about, apart from the recorder's own state. */
 data class MapUi(
@@ -210,8 +210,9 @@ data class MapUi(
     val routesView: RouteView = RouteView.Map,
     /** "Mine spor", the list of the person's own trips, is open (D48); never together with the finder. */
     val mine: Boolean = false,
-    /** Which of the finder's two views is shown. */
+    /** Which list to return to. */
     val finderTab: FinderTab = FinderTab.PUBLIC,
+    val finderLevel: FinderLevel = FinderLevel.HALF,
     val query: String = "",
     val finish: Boolean = false,
     val finishError: Boolean = false,
@@ -1081,6 +1082,7 @@ class MapScreenModel(
                     retained &&
                         front &&
                         !ui.fullscreen &&
+                        ui.placing == null &&
                         followed == null &&
                         ui.routesView.step == RouteView.Step.LIST &&
                         ui.finderTab == FinderTab.PUBLIC
@@ -1706,6 +1708,7 @@ class MapScreenModel(
         mutableUi.update {
             it.copy(
                 routesView = if (open) RouteView.List else RouteView.Map,
+                finderLevel = FinderLevel.HALF,
                 mine = false,
                 menu = false,
                 query = "",
@@ -1721,12 +1724,16 @@ class MapScreenModel(
         mutableUi.update {
             it.copy(
                 routesView = RouteView.Map.open(),
-                finderTab = FinderTab.PUBLIC,
                 mine = false,
                 menu = false,
                 pair = null,
             )
         }
+    }
+
+    /** Keep the list height while details are open, so Back finds the same rows. */
+    fun finderLevel(level: FinderLevel) {
+        mutableUi.update { it.copy(finderLevel = level) }
     }
 
     fun setFinderTab(tab: FinderTab) {
@@ -2671,7 +2678,8 @@ class MapScreenModel(
             browse.closeReview()
             if (route != null) {
                 openById()
-            } else if (!mutableUi.value.finder || view != null) {
+            } else if (view != null || (mailed?.isActive != true && mutableUi.value.routesView.step != RouteView.Step.LIST)) {
+                // A bare finder link has no camera or route to replace a mail's pending or open preview.
                 setFinder(true)
             }
         }
@@ -2915,6 +2923,8 @@ class MapScreenModel(
     fun startPlacing() {
         // Nothing moves the map under the circle (R20): a link's walk that waits would.
         dropLinkWalk()
+        // The next camera move is private. No hidden list should learn that area.
+        if (mutableUi.value.routesView.selection || mutableUi.value.finder) cards.close()
         mutableUi.update { it.copy(placing = Placing(), menu = false, locate = Locate.north(it.locate)) }
         val at = mutablePosition.value?.at
         // Without a position yet (the permission was just given) the first one that arrives takes the map there.
@@ -3114,7 +3124,7 @@ internal fun previewOnShow(
     reviewing: Boolean,
 ): Boolean =
     ui.finder &&
-        (ui.routesView.step == RouteView.Step.OPEN || (ui.finderTab == FinderTab.MINE) == (found.open?.favourite == true)) &&
+        (ui.routesView.step == RouteView.Step.OPEN || (ui.finderTab == FinderTab.FAVOURITES) == (found.open?.favourite == true)) &&
         !ui.fullscreen &&
         ui.placing == null &&
         !recording &&

@@ -405,6 +405,7 @@ fun MapScreen(
     }
     var trimHeight by remember { mutableIntStateOf(0) }
     // What the forecast's sheet lies over at the bottom of a phone's map, in pixels (R46); 0 without it.
+    var finderCovers by remember(LocalWindowInfo.current.containerSize) { mutableIntStateOf(0) }
     var forecastCovers by remember { mutableIntStateOf(0) }
     // The bar's open sheet takes a part of the map (R27): the map goes up half as far, so that its middle, where the person is while it
     // follows them, is the middle of what is left.
@@ -422,6 +423,10 @@ fun MapScreen(
     val catalogue = !recording && ui.showsCatalogue(found.open?.favourite == true)
     val selection = (found.open ?: found.card)?.takeIf { catalogue }
     val walkGroups by model.groups.collectHere()
+    val saved by model.favourites.state.collectHere()
+    val filter = finderFilter(ui, walkGroups, saved, language)
+    val listedTracks = remember(tracks, filter) { filter.tracks(tracks) }
+    val listedHeat = remember(browse.heat.trails, filter) { filter.heat(browse.heat.trails.orEmpty()) }
     val overlay =
         Overlay(
             walk = state.line,
@@ -432,7 +437,7 @@ fun MapScreen(
                     recording -> TracksView(emptyList(), emptyList(), emptyList())
                     // The trip that is trimmed is drawn by the trimmer alone, or its cut ends would show under the dashes (R44).
                     trimSubject != null -> tracks.without(trimming?.uuid)
-                    else -> tracks
+                    else -> listedTracks
                 },
             heat =
                 if (signedIn &&
@@ -440,7 +445,7 @@ fun MapScreen(
                     !recording &&
                     settings.heatFriends == browse.heat.friends
                 ) {
-                    browse.heat.trails.orEmpty()
+                    listedHeat
                 } else {
                     emptyList()
                 },
@@ -488,7 +493,7 @@ fun MapScreen(
     val picking by model.reports.picking.collectAsStateWithLifecycle(false)
     val reportPin by model.reports.pin.collectAsStateWithLifecycle(null)
     val paths =
-        remember(found, near, zoomStep, discovery, catalogue, ui.finderTab, ui.routesView, reportPin) {
+        remember(found, near, zoomStep, discovery, catalogue, filter, ui.finderTab, ui.routesView, reportPin) {
             val scale = camera?.metresPerPixel
             if (scale != null && (discovery || selection != null)) {
                 val chosen = (ui.routesView.current as? Trail.Public)?.hit
@@ -500,8 +505,9 @@ fun MapScreen(
                         ui.routeSelected,
                         reportPin,
                         listed = discovery && ui.routesView.step == RouteView.Step.LIST && ui.finderTab == FinderTab.PUBLIC,
-                    ).copy(
-                        dimmed = ui.routesView.selection,
+                    ).let(filter::paths)
+                    .copy(
+                        dimmed = ui.routesView.selection || filter.dim,
                         part = selection?.part ?: chosen?.part.takeIf { selection?.loading == true },
                     )
             } else {
@@ -553,8 +559,8 @@ fun MapScreen(
             val reviewFoot = if (reviewed != null && trimSubject == null) reviewRoom.foot else 0
             footCovered(
                 finder =
-                    ((finderHeight(configuration.screenHeightDp.dp) + FootMargin).roundToPx() + bar)
-                        .takeIf { finding && configuration.screenWidthDp < WIDE_FROM_DP },
+                    (finderCovers.takeIf { it > 0 } ?: ((finderHeight(configuration.screenHeightDp.dp) + FootMargin).roundToPx() + bar))
+                        .takeIf { finding && !configuration.finderBeside() },
                 forecast = forecastCovers,
                 forecastOpen = ui.weather,
                 trimmer =
@@ -568,11 +574,11 @@ fun MapScreen(
     val direction = LocalLayoutDirection.current
     val column =
         with(LocalDensity.current) {
-            val wide = configuration.screenWidthDp >= WIDE_FROM_DP
+            val wide = configuration.finderBeside()
             val list = wide && listOpen(ui, recording) && !ui.fullscreen
             val beside =
                 if (list) {
-                    stillInsets.getLeft(this, direction) + columnWidth(configuration.screenWidthDp).roundToPx()
+                    stillInsets.getLeft(this, direction) + configuration.listRoom(ui.routesView).roundToPx()
                 } else {
                     0
                 }
@@ -581,7 +587,7 @@ fun MapScreen(
                 forecastPaneWidth(
                     (windowWide - stillInsets.getLeft(this, direction) - stillInsets.getRight(this, direction)).toDp(),
                     configuration.screenHeightDp,
-                    if (list) columnWidth(configuration.screenWidthDp) else 0.dp,
+                    if (list) configuration.listRoom(ui.routesView) else 0.dp,
                 ) + PaneInset
             val paned =
                 wide &&
@@ -602,7 +608,7 @@ fun MapScreen(
         }
     val headPx =
         with(LocalDensity.current) {
-            val wide = configuration.screenWidthDp >= WIDE_FROM_DP
+            val wide = configuration.finderBeside()
             // A phone that follows a route has no header.
             val header =
                 if (wide) {
@@ -642,7 +648,10 @@ fun MapScreen(
                     colours = colours,
                     commands = model.commands,
                     onCamera = model::cameraMoved,
-                    onGesture = model::gesture,
+                    onGesture = {
+                        model.gesture()
+                        if (!configuration.finderBeside() && ui.routesView.step == RouteView.Step.LIST) model.finderLevel(FinderLevel.SMALL)
+                    },
                     onSettled = model::viewSettled,
                     trailPress = touch,
                     paths = paths,
@@ -694,6 +703,7 @@ fun MapScreen(
                     trimming = trimming,
                     onTrimHeight = { trimHeight = it },
                     reviewRoom = reviewRoom,
+                    onFinderCovers = { finderCovers = it },
                     onForecastCovers = { forecastCovers = it },
                     onPairCovers = { pairCovers = it },
                     signedIn = signedIn,
@@ -827,6 +837,7 @@ internal fun MapPaneLayer(
     actions: PaneActions,
     /** How many pixels at the bottom of the screen the forecast's sheet lies over; 0 without it (R46). */
     onForecastCovers: (Int) -> Unit = {},
+    onFinderCovers: (Int) -> Unit = {},
     /** How many pixels over the bar a sheet of a followed route's bar takes on a phone; 0 without one (R27). */
     onPairCovers: (Int) -> Unit = {},
     /** The phone's clock, as the weather's words read it. */
@@ -856,7 +867,7 @@ internal fun MapPaneLayer(
     val widthDp = configuration.screenWidthDp
     val heightDp = configuration.screenHeightDp
     val form = BarForm.of(widthDp, heightDp)
-    val wide = widthDp >= WIDE_FROM_DP
+    val wide = widthDp >= WIDE_FROM_DP || configuration.finderBeside() && listOpen(ui, state.phase != Phase.IDLE)
     val lowScreen = heightDp < MIN_HEIGHT_DP
     // A phone on its side and the like: what stands at the foot keeps to the left, and leaves the right to the tools.
     val lowWide = heightDp <= MIN_HEIGHT_DP && widthDp >= LOW_WIDE_FROM_DP
@@ -927,94 +938,12 @@ internal fun MapPaneLayer(
     val previewSeen = previewOnShow(ui, found, recording, reviewing)
     val waiting = waitingAt(outingStart(found.open, followedRoute(following)).takeIf { previewSeen }, model, weatherWords, weatherClock)
 
-    // Full screen goes before what it has taken away (R38). A zone's controls it has not taken, so while one is placed full screen
-    // stays: a finder, list or review hidden under those controls is still closed first, then the placing.
-    val liveState = model.live.state.collectAsState()
-    val friendOpen by remember { derivedStateOf { liveState.value.focusedWalk?.position != null } }
-    val backSlide =
-        mapBack(
-            moving = ui.routesView.selection || ui.finder,
-            wide = wide,
-            enabled =
-                ui.menu ||
-                    ui.weather ||
-                    half != null ||
-                    friendOpen ||
-                    ui.finder ||
-                    ui.routeSelected ||
-                    ui.mine ||
-                    placing ||
-                    full ||
-                    ui.layers ||
-                    review != null,
-        ) {
-            when {
-                ui.menu -> model.setMenu(false)
-                ui.layers -> model.setLayers(false)
-                half != null -> model.closePair()
-                // The forecast panel closes where Escape closes it on the web: after the layers menu, before the rest (R38).
-                ui.weather -> model.closeWeather()
-                // A friend's open card, before what lies under it.
-                friendOpen -> model.live.dismiss()
-                full && !placing -> model.setFullscreen(false)
-                // One step back at a time: the report's wait for a press on the map, from a route to the list, and then out.
-                ui.finder && model.reports.stopPicking() -> {}
-                ui.finder || ui.routeSelected -> model.cards.back()
-                ui.mine -> model.setMine(false)
-                // The trimmer goes first and cuts nothing; while the server is asked there is nothing to go back from.
-                trimming != null -> model.trimmer.cancel()
-                review != null -> model.backReview()
-                placing -> model.cancelPlacing()
-            }
-        }
+    val backSlide = routeBackSteps(model, ui, wide, half != null, review != null, trimming != null)
 
     val reviewed = review?.trip?.takeIf { review.status == ReviewStatus.READY }
-    val reviewTitle = reviewed?.let { rowTitle(it.name, it.startedAtMs, it.utcOffsetS) }.orEmpty()
     // The account can change a frame before the model clears its old review and saved card.
     val sameOwner = accountOwner == model.owner.collectHere().value
-    val reviewActions =
-        ReviewActions(
-            onClose = model::closeReview,
-            onProgress = model.browse::setProgress,
-            onPlay = model.browse::togglePlay,
-            onFollow = actions.onFollow,
-            onEdit = {
-                if (!signedIn) {
-                    actions.onOpenAccount()
-                } else if (sameOwner) {
-                    reviewed?.let { actions.onContribution(it.uuid, true) }
-                }
-            },
-            onSuggest =
-                if (signedIn && sameOwner) {
-                    { trip -> actions.onContribution(trip.uuid, false) }
-                } else {
-                    null
-                },
-            onRecord = {
-                model.closeReview()
-                actions.onRecord()
-            },
-            onGpx = model::exportReviewed,
-            onRename = { model.askRename(TripAsk(it.uuid, it.name.orEmpty())) },
-            onDelete = { model.askDelete(TripAsk(it.uuid, reviewTitle)) },
-            onShare = { actions.onShareTrip(it.uuid, reviewTitle) },
-            onOpenPage = { actions.onOpenPage(it.uuid, reviewTitle) },
-            onTrim = { model.trim(it.uuid) },
-            onStats = { model.browse.walkStats() },
-        )
-    if (LocalInFront.current && signedIn && sameOwner && reviewing && review?.walkStats != null) {
-        WalkStatsDialog(
-            review.walkStats,
-            onRetry = { model.browse.walkStats() },
-            onChange = { model.browse.walkStats(it) },
-            onProfile = {
-                model.browse.closeWalkStats()
-                actions.onOpenAccount()
-            },
-            onClose = model.browse::closeWalkStats,
-        )
-    }
+    val reviewActions = reviewControls(model, actions, review, reviewed, signedIn, sameOwner, reviewing)
     val trimActions =
         TrimActions(
             onMove = model.trimmer::move,
@@ -1044,7 +973,7 @@ internal fun MapPaneLayer(
         )
 
     // The finder and the own list: under the map on a phone, a column beside it on a wide screen.
-    val columnWidth = columnWidth(widthDp)
+    val columnWidth = configuration.listRoom(ui.routesView)
     val column = wide && listOpen && !full
     val panel = !wide && listOpen
     // A phone on its side with the keyboard up for a list's field has less left than the header takes: it steps aside meanwhile.
@@ -1143,7 +1072,7 @@ internal fun MapPaneLayer(
     val layersFocus = remember { FocusRequester() }
     val cloudFocus = remember { FocusRequester() }
     // The strip that a list or the forecast leaves of a low map. The tools stand in one row in it: beside the menu's button, and not under it.
-    val inStrip = lowWide && (listed || sheetOpen)
+    val inStrip = lowWide && (listed || column || sheetOpen)
     // The finder's paths are there to be seen, and the map is too far out for them.
     val farOut =
         ui.finder &&
@@ -1154,6 +1083,8 @@ internal fun MapPaneLayer(
             !RoutesOnMap.near(camera)
     val menuAlone = bare && !full
     val underMenu = if (menuAlone && !inStrip) ToolStep else 0.dp
+    val besideMenu = if (menuAlone && inStrip) ToolStep else 0.dp
+    val row = ToolStrip + besideMenu + if (inStrip && compassShown(ui.locate, camera)) ToolStep else 0.dp
     // Whether it is there. What it says changes with every picture while the hour plays, and is read in the strip alone.
     val strip = model.radar.takeIf { it.showing && !stripCovered }
     val stripInRow = recording || following != null || full || lowScreen
@@ -1177,6 +1108,7 @@ internal fun MapPaneLayer(
                 leaving = if (recording || paired) 0.dp else bars.ofBar,
             )
         }
+    FinderCoverage(panel && !keyboardUp, rooms, bars, ui, onFinderCovers)
     val pairOver = if (sheeted && !lowWide) pairPx else 0
     val coveredByPair by rememberUpdatedState(onPairCovers)
     LaunchedEffect(pairOver) { coveredByPair(pairOver) }
@@ -1272,36 +1204,7 @@ internal fun MapPaneLayer(
         remember(language, resources) { RouteWords(NumbersFormat.style(language)) { id, args -> resources.getString(id, *args) } }
     val mine = MineShown(groups?.own, visibility, ui.query, browse.finder, browse.listComplete)
     val small = ui.routesView.takeIf { it.card && !recording && following == null && !reviewing && !placing && !ui.weather }
-    val cardPane: @Composable (RouteView, Modifier) -> Unit = { view, place ->
-        val controls = model.cards
-        if (view.step == RouteView.Step.PICK) {
-            RoutePicker(view, routeWords, controls::page, controls::close, place.then(backSlide))
-        } else {
-            val card = found.card
-            val star =
-                card?.preview?.takeIf { favourites.list != null }?.let { preview ->
-                    PaneStar(favourites.has(preview.summary)) {
-                        model.star(
-                            preview,
-                            !model.favourites.state.value
-                                .has(preview.summary),
-                        )
-                    }
-                }
-            RouteCard(
-                view,
-                card,
-                routeWords,
-                star,
-                showcase,
-                controls::open,
-                controls::close,
-                controls::page,
-                controls::pick,
-                place.then(backSlide),
-            )
-        }
-    }
+    val cardPane = cardContent(model, found, favourites, routeWords, showcase, backSlide)
     val finderPane = finderPanel(model, ui, position?.at, routeWords, signedIn, actions, showcase, waiting, backSlide)
     val minePane: @Composable (MineShown, Modifier, PaddingValues) -> Unit = { shown, place, around ->
         MyTracks(
@@ -1390,7 +1293,7 @@ internal fun MapPaneLayer(
                 // In the strip over a list there is one row for it, the scale and the credits: it has the scale's place there.
                 Modifier
                     .fillMaxWidth()
-                    .padding(start = 12.dp, end = 12.dp + ToolStrip)
+                    .padding(start = 12.dp, end = 12.dp + row)
                     .wrapContentWidth(if (inStrip) Alignment.Start else Alignment.CenterHorizontally),
             ) { RouteZoomIn(model.routes::zoomIn) }
         }
@@ -1450,10 +1353,9 @@ internal fun MapPaneLayer(
 
     // ---- The tools: at the top right, under the menu's button where that stands alone. The foot of the map is for what is read there
     val toolsTop by animateDpAsState(ToolsInset + underMenu, Motion.pane(), label = "the tools under the menu")
-    val besideMenu = if (menuAlone && inStrip) ToolStep else 0.dp
     val toolsEnd by animateDpAsState(ToolsInset + besideMenu, Motion.pane(), label = "the tools beside the menu")
     // With the keyboard up a phone's list has all that is left of the map: the tools would lie on it.
-    val toolsStand = !(listed && keyboardUp)
+    val toolsStand = !(listed && keyboardUp) && !(panel && ui.coversMap())
     // Among the tools, or at the foot of the layers panel.
     val zoom = ZoomButtons({ model.zoom(true) }, { model.zoom(false) }, camera?.atMax != true, camera?.atMin != true)
     val zoomTools = zoomAmongTools(widthDp.dp, with(density) { (window.height - still.getTop(density) - still.getBottom(density)).toDp() })
@@ -1507,7 +1409,6 @@ internal fun MapPaneLayer(
     meets.line = rooms.lineMeetsTools(density.fontScale, meets.line)
     val crowded = listed || sheetOpen || pairOver > 0 || lowScreen || meets.foot
     // In the strip the compass and the tools beside the menu's button take their steps of it too.
-    val row = ToolStrip + besideMenu + if (inStrip && compassShown(ui.locate, camera)) ToolStep else 0.dp
     val short = row.takeIf { crowded && !placing && (full || !reviewing) } ?: 0.dp
     val beside = shortOf(short)
     // Over the finder there is often room under the tools for the scale's line, and for that alone: what is said there still ends short of them.
@@ -1795,7 +1696,7 @@ internal fun MapPaneLayer(
                         val place = Modifier.padding(around).padding(horizontal = 12.dp)
                         cardPane(card, if (lowWide) place.width(320.dp) else place)
                     } else {
-                        finderPane(shown, if (ui.routesView.full) rooms.list else rooms.finder, Modifier, around)
+                        finderPane(shown, rooms.sheetHeight(ui), Modifier, around)
                     }
                 }
             }
@@ -1839,8 +1740,16 @@ internal fun MapPaneLayer(
     OverMap(mapInsets) {
         val enter = Motion.slideIn(Motion.Edge.LEFT)
         val exit = Motion.slideOut(Motion.Edge.LEFT)
-        val place = Modifier.width(columnWidth).padding(8.dp)
-        MotionPane(finder.takeIf { column && ui.finder }, enter, exit) { finderPane(it, rooms.area - 16.dp, place, NothingAround) }
+        val place = Modifier.width(configuration.listWidth()).padding(8.dp)
+        MotionPane(finder.takeIf { column && ui.finder }, enter, exit) { shown ->
+            Row {
+                if (configuration.sideBySide(ui.routesView) && shown.routes.open != null) {
+                    val list = shown.copy(tab = ui.finderTab, routes = shown.routes.copy(open = null, choices = null))
+                    finderPane(list, rooms.area - 16.dp, place, NothingAround)
+                }
+                finderPane(shown, rooms.area - 16.dp, place, NothingAround)
+            }
+        }
         MotionPane(mine.takeIf { column && ui.mine }, enter, exit) { minePane(it, place.fillMaxHeight(), NothingAround) }
     }
 
@@ -2311,11 +2220,6 @@ private const val LOW_WIDE_FROM_DP = 640
 
 /** The header of a wide screen, before large text makes it higher. */
 private val WIDE_HEADER = 56.dp
-
-/** From this width the column beside the map is the wider one. */
-private const val WIDE_COLUMN_FROM_DP = 920
-
-private fun columnWidth(widthDp: Int): Dp = if (widthDp >= WIDE_COLUMN_FROM_DP) 392.dp else 344.dp
 
 /** Whether the finder or the own list has a place: a column beside the map on a wide screen, else a panel at its foot. */
 private fun listOpen(

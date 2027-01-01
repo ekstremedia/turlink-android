@@ -49,6 +49,13 @@ appId: no.turlink.app
 - waitForAnimationToEnd
 - tapOn:
     id: "map-find"
+# This is a column, without the phone sheet's handle or activity row below the field.
+- assertNotVisible:
+    id: "route-handle"
+- assertVisible:
+    id: "route-tab-favourites"
+- assertVisible:
+    id: "route-search"
 # Rows, or that there are none close by. Either way the map was not waited for in vain.
 - extendedWaitUntil:
     visible:

@@ -10,7 +10,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
+import no.turlink.app.R
 import no.turlink.app.favourites.FavouritesState
 import no.turlink.app.i18n.AppLocale
 import no.turlink.app.recording.LatLon
@@ -53,20 +55,27 @@ internal fun finderPanel(
 ): @Composable (FinderShown, Dp, Modifier, PaddingValues) -> Unit {
     val configuration = LocalConfiguration.current
     val language = AppLocale.of(configuration).tag
-    val wide = configuration.screenWidthDp >= WIDE_FROM_DP
+    val wide = configuration.finderBeside()
     val warningWords = rememberWarningWords()
     // What the previewed route runs into (R52), in words, for its preview in either view of the finder.
     val along by model.warnings.along.collectHere()
     val alongSaid = remember(along, warningWords) { along?.let(warningWords::along) }
+    // Keep each tab at its own row across resizing, a card, or a visit to a walk.
+    val publicScroll = rememberLazyListState()
+    val myScroll = rememberLazyListState()
+    val savedScroll = rememberLazyListState()
+    val focusSearch = {
+        if (configuration.sideBySide(ui.routesView)) model.cards.back()
+        if (!wide) model.finderLevel(FinderLevel.FULL)
+    }
     return { shown, high, place, around ->
         val here = remember(at) { at?.let { LonLatPoint(it.lon, it.lat) } }
         val looked = shown.routes.open
-        // What a favourite opened stands in "Mine and shared" (R51); every other preview in the public view. The star is of the one
-        // that is on show, once it has its answer and it is known whether it is a favourite.
+        // A star is actionable once this account’s favourites are known.
         val star =
             looked
                 ?.preview
-                ?.takeIf { shown.favourites.list != null && looked.favourite == (shown.tab == FinderTab.MINE) }
+                ?.takeIf { shown.favourites.list != null }
                 ?.let { preview ->
                     PaneStar(shown.favourites.has(preview.summary)) {
                         // What it is at the press, not at the last drawing: two quick presses are a save and its removal.
@@ -77,15 +86,15 @@ internal fun finderPanel(
                         )
                     }
                 }
-        // Back stands in the tabs' place only over what this view shows: a favourite in "Mine and shared", the rest in the public one.
-        val stepped = if (looked != null) looked.favourite == (shown.tab == FinderTab.MINE) else shown.tab == FinderTab.PUBLIC
+        val stepped = looked != null || shown.tab == FinderTab.PUBLIC
         val routes: @Composable (RouteFinderState) -> Unit = { state ->
             RoutePane(
                 state = state,
                 followed = shown.followed,
                 position = here,
                 words = routeWords,
-                actions = routeActions(model, actions.onFollowRoute, showcase, ui.routesView, routeWords),
+                actions = routeActions(model, actions.onFollowRoute, showcase, ui.routesView, routeWords, focusSearch),
+                scroll = publicScroll,
                 report = remember(signedIn) { ReportSlot(model.reports, signedIn, actions.onOpenAccount) },
                 favourites = shown.favourites,
                 wait = waiting,
@@ -98,6 +107,14 @@ internal fun finderPanel(
             tab = shown.tab,
             sharedTrips = shown.sharedTrips,
             height = high,
+            level = ui.finderLevel.takeIf { !wide && ui.routesView.step == RouteView.Step.LIST },
+            resize = model::finderLevel,
+            summary =
+                when (shown.tab) {
+                    FinderTab.PUBLIC -> routeHint(shown.routes, routeWords, false) + " · " + routeWords.chosen(shown.routes.activities)
+                    FinderTab.MINE -> stringResource(R.string.map_finder_tab_mine)
+                    FinderTab.FAVOURITES -> stringResource(R.string.routes_favourite_heading)
+                },
             onTab = model::setFinderTab,
             onClose = model::dismissFinder,
             modifier = place.then(backSlide),
@@ -117,11 +134,11 @@ internal fun finderPanel(
                 } else {
                     null
                 },
-            public = { routes(shown.routes.copy(open = looked?.takeUnless { it.favourite })) },
+            public = { routes(shown.routes) },
             mine = {
                 // Kept over a look at a favourite, so that Back finds the list where it was.
-                val scroll = rememberLazyListState()
-                val kept = looked?.takeIf { it.favourite }
+                val scroll = if (shown.tab == FinderTab.MINE) myScroll else savedScroll
+                val kept = looked
                 AnimatedContent(
                     targetState = kept,
                     modifier = Modifier.fillMaxSize(),
@@ -146,7 +163,8 @@ internal fun finderPanel(
                                     onOpen = { row -> model.openReview(row.uuid) },
                                     onMine = { model.setMine(true) },
                                     onSignIn = actions.onOpenAccount,
-                                    onAdd = model::notReady,
+                                    onAdd = actions.onGpx,
+                                    onFocus = focusSearch,
                                     favourites =
                                         FavouritesUi(
                                             state = shown.favourites,
@@ -157,7 +175,7 @@ internal fun finderPanel(
                                             },
                                             onRemove = model::removeFavourite,
                                             onRetry = model::retryFavourites,
-                                        ),
+                                        ).takeIf { shown.tab == FinderTab.FAVOURITES },
                                     scroll = scroll,
                                 )
                             }
@@ -175,6 +193,7 @@ private fun routeActions(
     showcase: RouteShowcase?,
     view: RouteView,
     words: RouteWords,
+    onFocus: () -> Unit,
 ): RouteActions =
     with(model.routes.finder) {
         RouteActions(
@@ -188,9 +207,16 @@ private fun routeActions(
                 },
             showcase = showcase,
             onType = ::type,
+            onFocus = onFocus,
             onSubmit = ::submit,
-            onToggle = ::toggle,
-            onEvery = ::everyActivity,
+            onToggle = {
+                if (view.step == RouteView.Step.OPEN) model.cards.back()
+                toggle(it)
+            },
+            onEvery = {
+                if (view.step == RouteView.Step.OPEN) model.cards.back()
+                everyActivity()
+            },
             onSelect = model.cards::select,
             onPart = ::choosePart,
             onRetry = ::retry,
@@ -200,4 +226,45 @@ private fun routeActions(
             onNearEnd = ::nearEnd,
             onFollow = onFollow,
         )
+    }
+
+/** Both card placements use the same content and current favourite state. */
+@Composable
+internal fun cardContent(
+    model: MapScreenModel,
+    found: RouteFinderState,
+    favourites: FavouritesState,
+    routeWords: RouteWords,
+    showcase: RouteShowcase?,
+    backSlide: Modifier,
+): @Composable (RouteView, Modifier) -> Unit =
+    { view, place ->
+        val controls = model.cards
+        if (view.step == RouteView.Step.PICK) {
+            RoutePicker(view, routeWords, controls::page, controls::close, place.then(backSlide))
+        } else {
+            val card = found.card
+            val star =
+                card?.preview?.takeIf { favourites.list != null }?.let { preview ->
+                    PaneStar(favourites.has(preview.summary)) {
+                        model.star(
+                            preview,
+                            !model.favourites.state.value
+                                .has(preview.summary),
+                        )
+                    }
+                }
+            RouteCard(
+                view,
+                card,
+                routeWords,
+                star,
+                showcase,
+                controls::open,
+                controls::close,
+                controls::page,
+                controls::pick,
+                place.then(backSlide),
+            )
+        }
     }

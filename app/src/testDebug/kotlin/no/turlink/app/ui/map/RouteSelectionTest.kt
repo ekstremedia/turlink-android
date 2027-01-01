@@ -61,6 +61,40 @@ class RouteSelectionTest : WarningPanesHarness() {
     private fun move() = runBlocking { withTimeoutOrNull(150) { model.commands.first() } }
 
     @Test
+    fun `placing a hidden zone cannot search around the person or reveal a selection under the crosshair`() {
+        find()
+        val searches = api.searches.size
+        change { model.startPlacing() }
+        change { model.routes.groundSeen(THERE) }
+        settle()
+        assertFalse(model.ui.value.finder)
+        assertEquals(searches, api.searches.size)
+        gone("route-preview", "map-finder", "route-card")
+    }
+
+    @Test
+    fun `the phone list changes height, keeps a favourite tab and returns from it without sending a search`() {
+        find()
+        press("route-handle")
+        assertEquals(FinderLevel.FULL, model.ui.value.finderLevel)
+        press("route-tab-favourites")
+        val searches = api.searches.size
+        change { model.finderLevel(FinderLevel.SMALL) }
+        here("route-handle", "map-finder-close")
+        gone("route-tabs")
+        change { model.routes.groundSeen(THERE) }
+        press("route-handle")
+        press("map-finder-close")
+        press("map-find")
+        settle()
+        assertEquals(FinderTab.FAVOURITES, model.ui.value.finderTab)
+        assertEquals(FinderLevel.HALF, model.ui.value.finderLevel)
+        assertEquals(searches, api.searches.size)
+        here("map-finder-search")
+        gone("route-search")
+    }
+
+    @Test
     fun `widen moves the map one level and searches the newly visible ground once`() {
         val wider = Box(9.85, 59.9, 10.45, 60.3)
         api.searchReply = { query -> Reply(200, searchBody(if (query.box == HERE) emptyList() else listOf(routeBody("a")))) }
@@ -115,7 +149,7 @@ class RouteSelectionTest : WarningPanesHarness() {
         api.searchReply = { Reply(200, serverAnswer("walker-search")) }
         api.previewReply = { Reply(200, serverAnswer("walker-preview")) }
         find()
-        drawn("route-area").assertTextEquals("1 rute i dette området")
+        drawn("route-area").assertTextEquals("Søk i 1 rute")
         drawn("route-source-$id").assertTextEquals("Fra turgåere")
         gone("route-line-state", "route-retry", "route-credit")
         assertFalse(says("Turrutebasen"))

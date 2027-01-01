@@ -5,7 +5,7 @@
 ## Trips and review
 
 - **What a person sees and can do** — My tracks lists local and synced walks newest first. Search, toggle lines, replay a trip or manage your own recording. Fit keeps the reviewed walk between its heading and playback controls.
-- **Rules it obeys** — R10, R19, R24, R31, R38, R39, R40, R41, R44. Mine and shared shows dates and nearby walks within 10 km, newest first. Mark shares seen after loading, by what the answer says is new and not by the rows that could be made of it. A friend's trip with nothing left between its hidden ends has no start: list it dimmed with `map.finder.unavailable`, called by its sharer when it has no name.
+- **Rules it obeys** — R10, R19, R24, R31, R38, R39, R40, R41, R44. Mine shows dates and nearby walks within 10 km, newest first. Mark shares seen after loading, by what the answer says is new and not by the rows that could be made of it. A friend's trip with nothing left between its hidden ends has no start: list it dimmed with `map.finder.unavailable`, called by its sharer when it has no name.
 - **Decisions behind it** — [D29](../decisions/maps.md#d29) · [D30](../decisions/maps.md#d30) · [D33](../decisions/maps.md#d33) · [D34](../decisions/maps.md#d34) · [D36](../decisions/maps.md#d36) · [D44](../decisions/controls.md#d44) · [D48](../decisions/controls.md#d48) · [D52](../decisions/controls.md#d52) · [D96](../decisions/guidance.md#d96)
 - **Shared across platforms** — Keep a saved trip visible while its line loads. Use the finder row for accessible review. Only owners can rename or delete.
 - **Android's own mechanism** — Opening the finder closes the review even while its trip loads. A Compose slider exposes progress. MapLibre has no separate `map-marker-{uuid}` accessibility node.
@@ -20,7 +20,7 @@
 `map-mine-guest`, `map-mine-signin`, `map-finder`, `map-finder-search`, `map-finder-list`, `map-finder-nearby`,
 `map-finder-to-mine`, `map-finder-shared`, `map-finder-close`, `map-finder-signin`, `map-finder-empty`,
 `map-finder-none-nearby`, `map-finder-none-shared`, `map-finder-shared-failed`, `map-finder-guest`,
-`map-finder-add`, `map-finder-add-note`, `map-trip-{uuid}`, `map-trip-drawing-{uuid}`, `map-review`,
+`map-finder-add`, `map-trip-{uuid}`, `map-trip-drawing-{uuid}`, `map-review`,
 `map-review-title`, `map-review-close`, `map-review-distance`, `map-review-ascent`, `map-review-time`,
 `map-review-profile`, `map-review-handle`, `map-review-play`, `map-review-progress`, `map-review-follow`,
 `map-review-edit`, `map-review-record`, `map-review-controller`, `map-review-owner`, `map-review-loading`,

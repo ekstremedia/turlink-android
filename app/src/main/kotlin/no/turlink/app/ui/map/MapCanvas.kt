@@ -268,6 +268,7 @@ internal fun MapCanvas(
 ) {
     val context = LocalContext.current
     val inFront = LocalInFront.current
+    val gestured by rememberUpdatedState(onGesture)
     val settled by rememberUpdatedState(onSettled)
     val trails by rememberUpdatedState(trailPress)
     val heat by rememberUpdatedState(remember(overlay.heat, overlay.emptied) { HeatWalks(overlay.heat) })
@@ -404,7 +405,7 @@ internal fun MapCanvas(
                         ) {
                             glide.fingers()
                             rest.fingers = true
-                            onGesture()
+                            gestured()
                             loaded.setFocalBearing(bearing, x, y, 0L)
                             // MapLibre tells of a move only when its own gestures make it, and fingers that only turn make none.
                             onCamera(loaded.cameraInfo().copy(bearing = bearing))
@@ -487,7 +488,7 @@ internal fun MapCanvas(
                 if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
                     glide.fingers()
                     rest.fingers = true
-                    onGesture()
+                    gestured()
                 }
             }
             glider = glide

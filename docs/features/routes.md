@@ -4,9 +4,9 @@
 
 ## Marked routes
 
-- **What a person sees and can do** — Find opens Routes first. Search a wider area repeats until a match or limit. Tap a route or walk for a card. Open it with a second tap. Back restores the previous view. Close clears the selection. Routes that walkers have published stand first and say so. Their previews include ascent, estimated time, date, season and suitability where the walker shared them. Drag the elevation chart to find the matching spot. Open a place from its row or map sign and see its note and pictures. Swipe photos or zoom to one on the map.
+- **What a person sees and can do** — Find reopens the last of Turruter, Mine and Favoritter. Drag the handle through three heights or tap to expand. Panning reduces the list on a phone. Searching opens it fully and filters the map. Search a wider area repeats until a match or limit. Tap a route or walk for a card. Open it with a second tap. Back restores the previous view. Close clears the selection. Routes that walkers have published stand first and say so. Their previews include ascent, estimated time, date, season and suitability where the walker shared them. Drag the elevation chart to find the matching spot. Open a place from its row or map sign and see its note and pictures. Swipe photos or zoom to one on the map.
 - **Rules it obeys** — Route catalogue. Only the open public list may search the map area. Stop every search while recording, paused or following. A deliberate request for public photos from a followed route is available during either. Search by rounded viewport. Never retry reports automatically or send a pin in a hidden zone.
-- **Decisions behind it** — [D58](../decisions/controls.md#d58) · [D66](../decisions/controls.md#d66) · [D86](../decisions/guidance.md#d86) · [D93](../decisions/guidance.md#d93) · [D111](../decisions/guidance.md#d111) · [D113](../decisions/guidance.md#d113)
+- **Decisions behind it** — [D58](../decisions/controls.md#d58) · [D66](../decisions/controls.md#d66) · [D86](../decisions/guidance.md#d86) · [D93](../decisions/guidance.md#d93) · [D111](../decisions/guidance.md#d111) · [D113](../decisions/guidance.md#d113) · [D118](../decisions/guidance.md#d118)
 - **Shared across platforms** — Show reports with hazards first. Hide paths at the 20 km scale. Credit Turrutebasen © Kartverket, processed by TurLink (CC BY 4.0), but only for the catalogue's own routes. A walker's route names the walker or “Anonymous”, and its licence.
 - **Android's own mechanism** — MapLibre filters route layers. Walkers' lines are a source of their own over the tiles. The date picker and report categories use native controls. Thumbnails and full images are only decoded for visible items. Android uses its built-in decoder where it can and loads libavif if needed. No photo files are cached.
 - **Where the code is** — `routes/` `ui/map/RoutePane.kt` `ui/map/RouteReport.kt` `ui/map/RouteShowcase.kt` `ui/map/RouteProfile.kt` `ui/map/RouteGallery.kt` `ui/map/RouteFollowDetails.kt`
@@ -17,7 +17,7 @@
 
 The account is only used for submitting a report. A failed reports request must never read as an empty list. Only a visible card or its details owns a selection.
 
-**Walkers' routes** — Search with `source: all`. The answer has walkers' routes in the area, walkers' elsewhere
+**Walkers' routes** — Search with `source: all` and `paths: true`. On older servers retry the first page without the optional flag after a validation failure. Never load all walker geometry while the list is closed. The answer has walkers' routes in the area, walkers' elsewhere
 (`walker_elsewhere`), then the catalogue's in the area and elsewhere, so a heading stands wherever that changes. Ask for
 a walker's route by its `community_revision` and never by the answer's `revision` or a `part`. Draw its `walker_path`: no
 tile has it. An empty `source_url` in a notice means that a walker has made the route; `TurLink` as its `attribution`
@@ -70,7 +70,7 @@ picture leaves guidance and recording alone. Older saved copies can still open t
 `map-follow-details-toggle`. Shared wording comes from `routes.community.*`, `routes.preview.*`, `trip.story.*`
 and `community.photos.*`, with Android resources in `route_preview.xml` and `walk_editor.xml`.
 
-**Controls** — `route-tabs`, `route-tab-public`, `route-tab-mine`, `route-tab-badge`, `route-public`,
+**Controls** — `route-tabs`, `route-tab-public`, `route-tab-mine`, `route-tab-favourites`, `route-tab-badge`, `route-public`,
 `map-finder-mine-view`, `route-search`, `route-activities`, `route-chips`, `route-all`, `route-activity-{activity}`,
 `route-shade`, `route-line`, `route-line-state`, `route-area`, `route-results`, `route-row-{id}`, `route-elsewhere`,
 `route-inside`, `route-source-{id}`, `route-author`, `route-description`, `route-access`, `route-original`,
@@ -100,7 +100,7 @@ and `community.photos.*`, with Android resources in `route_preview.xml` and `wal
 
 ## Favourite routes
 
-- **What a person sees and can do** — Star a route or outing. Favourites appear first under Mine and shared.
+- **What a person sees and can do** — Star a route or outing. Open Favoritter for saved routes. A guest keeps them on this device (“på denne enheten”).
 - **Rules it obeys** — R10a, R23, R39, R51. Limit each account to 500. Serialize changes and wait while recording or paused.
 - **Decisions behind it** — [D67](../decisions/controls.md#d67)
 - **Shared across platforms** — Ask before transferring guest favourites. Remove the local copies only after confirmation from the server. A walker's route says so in its row, and the credit under the list is the catalogue's alone. Once a walker has taken a route back, a guest's phone keeps only its id.

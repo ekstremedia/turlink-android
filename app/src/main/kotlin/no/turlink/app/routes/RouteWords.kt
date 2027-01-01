@@ -203,6 +203,22 @@ class RouteWords(
         }
     }
 
+    /** The compact list repeats the activity only in a mixed result. */
+    fun listFacts(
+        route: RouteSummary,
+        mixed: Boolean,
+    ): List<RouteFact> =
+        buildList {
+            if (route.boat) {
+                add(RouteFact(t(R.string.routes_path_boat)))
+                return@buildList
+            }
+            (route.totalM ?: route.lengthM)?.let { add(RouteFact(length(it, route.crossingM))) }
+            if (route.sections > 1) add(RouteFact(t(R.string.finder_routes_parts_count, count(route.sections))))
+            grade(route)?.let(::add)
+            if (mixed) add(RouteFact(activity(route.activity)))
+        }
+
     /** What is true of the route wherever it stands: activity, grade, and the length or what it is instead. */
     private fun ground(
         route: RouteSummary,

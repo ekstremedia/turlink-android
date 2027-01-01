@@ -37,8 +37,14 @@ appId: no.turlink.app
       id: "route-row-.*"
     timeout: 20000
 - assertVisible:
+    id: "route-tab-mine"
+- assertVisible:
+    id: "route-tab-favourites"
+- assertVisible:
+    id: "route-search"
+- assertVisible:
     id: "route-area"
-    text: "[0-9]+ .*"
+    text: "(Søk i|Search) [0-9].*"
 
 # A list row opens directly. Back returns to this list. Close clears the choice completely.
 - tapOn:
@@ -55,7 +61,7 @@ appId: no.turlink.app
 - back
 - extendedWaitUntil:
     visible:
-      id: "route-area"
+      id: "route-search"
     timeout: 10000
 - tapOn:
     id: "route-row-.*"
@@ -79,7 +85,7 @@ appId: no.turlink.app
       id: "route-row-.*"
     timeout: 20000
 
-# The star (R51): a guest's favourite, first in "Mine and shared", looked at there and Back to that view, and taken out again.
+# Saving, reopening and removing a guest favourite in its own tab.
 - tapOn:
     id: "route-row-.*"
     index: 0
@@ -97,7 +103,14 @@ appId: no.turlink.app
     checked: true
 - back
 - tapOn:
-    id: "route-tab-mine"
+    id: "route-tab-favourites"
+- assertVisible:
+    id: "route-tab-favourites"
+    selected: true
+- assertVisible:
+    id: "map-finder-search"
+- assertNotVisible:
+    id: "route-activities"
 - extendedWaitUntil:
     visible:
       id: "map-finder-favourites"
@@ -112,7 +125,8 @@ appId: no.turlink.app
     timeout: 10000
 - back
 - assertVisible:
-    id: "map-finder-mine-view"
+    id: "route-tab-favourites"
+    selected: true
 - tapOn:
     id: "route-kept-.*"
 - extendedWaitUntil:
@@ -124,11 +138,14 @@ appId: no.turlink.app
 - back
 - assertNotVisible:
     id: "map-finder-favourites"
+- assertVisible:
+    id: "map-finder-empty"
+- assertVisible: "(Trykk på stjernen ved en rute|Press the star on a route).*"
 - tapOn:
     id: "route-tab-public"
 - extendedWaitUntil:
     visible:
-      id: "route-area"
+      id: "route-search"
     timeout: 10000
 
 # Another activity, and the sheet closes with Back before the finder does.
@@ -156,9 +173,13 @@ appId: no.turlink.app
     timeout: 10000
 - hideKeyboard
 
-# The person's own and shared, and out.
+# Mine keeps its own field and is still the selected tab next time.
 - tapOn:
     id: "route-tab-mine"
+- assertVisible:
+    id: "map-finder-search"
+- assertNotVisible:
+    id: "map-finder-favourites"
 - extendedWaitUntil:
     visible:
       id: "map-finder-guest"
@@ -168,3 +189,10 @@ appId: no.turlink.app
     id: "map-finder-close"
 - assertVisible:
     id: "map-dock"
+- tapOn:
+    id: "map-find"
+- assertVisible:
+    id: "route-tab-mine"
+    selected: true
+- tapOn:
+    id: "map-finder-close"

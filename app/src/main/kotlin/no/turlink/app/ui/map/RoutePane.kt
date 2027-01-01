@@ -23,21 +23,17 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,6 +55,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -73,7 +70,6 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
@@ -94,15 +90,12 @@ import no.turlink.app.routes.RouteRow
 import no.turlink.app.routes.RouteWords
 import no.turlink.app.trips.Boxes
 import no.turlink.app.trips.LonLatPoint
-import no.turlink.app.ui.fieldAutofill
-import no.turlink.app.ui.theme.ButtonShape
 import no.turlink.app.ui.theme.FramedButton
 import no.turlink.app.ui.theme.Leaving
 import no.turlink.app.ui.theme.Motion
 import no.turlink.app.ui.theme.MotionPane
 import no.turlink.app.ui.theme.WebIcon
 import no.turlink.app.ui.theme.breaksAtHyphens
-import no.turlink.app.ui.theme.fieldColors
 import no.turlink.app.ui.theme.words
 import no.turlink.app.ui.theme.wordsAtEnd
 import no.turlink.app.ui.theme.wordsAtStart
@@ -113,6 +106,7 @@ import kotlin.math.hypot
 /** What the public view asks of the finder. */
 internal class RouteActions(
     val onType: (String) -> Unit = {},
+    val onFocus: () -> Unit = {},
     val onSubmit: () -> Unit = {},
     val onToggle: (RouteActivity) -> Unit = {},
     val onEvery: () -> Unit = {},
@@ -182,6 +176,7 @@ internal fun RoutePane(
     /** What the previewed route runs into (R52); null for nothing to show. It is shown in the preview it is of alone. */
     warnings: AlongSaid? = null,
     onWarning: (AlongRow) -> Unit = {},
+    scroll: LazyListState = rememberLazyListState(),
 ) {
     val open = state.open
     val choices = state.choices
@@ -191,8 +186,6 @@ internal fun RoutePane(
             choices != null -> Page.Choices(choices)
             else -> Page.Listed(state)
         }
-    // Kept over a look at a route, so that Back finds the list where it was.
-    val scroll = rememberLazyListState()
     // Another name or other activities is another list. The first one read here is the one the scroll is of.
     var seen by remember { mutableStateOf(state.asked) }
     LaunchedEffect(state.asked) {
@@ -263,42 +256,25 @@ private fun RouteList(
     var choosing by rememberSaveable { mutableStateOf(false) }
     BackHandler(enabled = choosing) { choosing = false }
     Column(Modifier.fillMaxSize().testTag("route-public")) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = state.text,
-                onValueChange = actions.onType,
-                placeholder = { Text(stringResource(R.string.routes_search), maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                singleLine = true,
-                shape = ButtonShape,
-                colors = fieldColors(),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions =
-                    KeyboardActions(onSearch = {
-                        actions.onSubmit()
-                        keyboard?.hide()
-                    }),
-                modifier = Modifier.weight(1f).testTag("route-search").fieldAutofill(),
-            )
-            val label = stringResource(R.string.routes_activities_label)
-            val chosen = words.chosen(state.activities)
-            val spoken = "$label: $chosen"
-            FramedButton(
-                onClick = {
-                    keyboard?.hide()
-                    choosing = !choosing
-                },
-                modifier =
-                    Modifier
-                        .heightIn(min = 48.dp)
-                        .widthIn(max = 150.dp)
-                        .testTag("route-activities")
-                        .semantics { contentDescription = spoken },
-            ) { Text(chosen, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        FinderSearchBar(
+            state.text,
+            routeHint(state, words, search = true),
+            actions.onType,
+            actions.onSubmit,
+            actions.onFocus,
+            words.chosen(state.activities),
+        ) {
+            keyboard?.hide()
+            choosing = !choosing
         }
         Box(Modifier.weight(1f)) {
             Column(Modifier.fillMaxSize()) {
                 StateLine(state, words, actions)
-                Rows(state, words, scroll, actions, favourites)
+                if (state.status == Status.SEARCHING && state.rows.isNullOrEmpty()) {
+                    PendingRouteRows()
+                } else {
+                    Rows(state, words, scroll, actions, favourites)
+                }
             }
             MotionPane(choosing, Motion.fade(), Motion.fadeAway()) {
                 // Its press closes the sheet and reaches nothing under it.
@@ -356,10 +332,13 @@ private fun StateLine(
 ) {
     val problem = state.problem.takeUnless { state.status == Status.SEARCHING && state.late }
     val searching = state.widening || (state.status == Status.SEARCHING && (state.late || (state.rows == null && problem == null)))
+    if (!searching && problem == null && !state.rows.isNullOrEmpty()) return
     val heading = words.heading(state).takeIf { !searching && problem == null }
     val said =
         when {
             searching -> stringResource(R.string.routes_state_searching)
+            state.tiles != null && problem in setOf(RouteProblem.UNAVAILABLE, RouteProblem.NO_NETWORK) ->
+                stringResource(R.string.finder_routes_list_failed)
             problem != null -> words.problem(problem, state.waitS, state.text.isNotBlank())
             else -> heading ?: words.nothing(state)
         }
@@ -467,7 +446,7 @@ private fun Rows(
                 }
                 RouteRowView(
                     words.title(row.summary),
-                    words.facts(row, state.from),
+                    words.listFacts(row.summary, state.activities.size > 1),
                     row.drawing,
                     "route-row-${row.id}",
                     starred = favourites.has(row.summary),
@@ -536,12 +515,12 @@ internal fun RouteRowView(
     Row(
         modifier
             .fillMaxWidth()
-            .heightIn(min = 60.dp)
+            .heightIn(min = 62.dp)
             .clickable(role = Role.Button, onClick = onPress)
             .padding(vertical = 6.dp)
             .testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         if (remember(drawing) { isSpecks(drawing) }) {
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
@@ -551,7 +530,12 @@ internal fun RouteRowView(
             Drawing(drawing)
         }
         Column(Modifier.weight(1f)) {
-            Text(title.breaksAtHyphens(), fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                title.breaksAtHyphens(),
+                fontWeight = FontWeight.Bold,
+                maxLines = if (LocalDensity.current.fontScale >= 1.35f) Int.MAX_VALUE else 2,
+                overflow = TextOverflow.Ellipsis,
+            )
             walkers?.let {
                 Text(
                     stringResource(R.string.routes_community_walkers),
@@ -561,6 +545,9 @@ internal fun RouteRowView(
                 )
             }
             if (facts.isNotEmpty()) Facts(facts)
+        }
+        if (LocalDensity.current.fontScale < 1.35f) {
+            WebIcon(R.drawable.ic_web_chevron_right, tint = MaterialTheme.colorScheme.onSurfaceVariant, size = 16.dp)
         }
         if (starred) {
             Icon(
@@ -664,19 +651,12 @@ internal fun routeHead(
     val open = state.open
     val choices = state.choices
     return when {
-        open?.part != null ->
-            PaneHead(
-                open.depth,
-                stringResource(R.string.routes_parts_whole),
-                stringResource(R.string.routes_parts_back),
-                "route-back",
-                onBack,
-            )
         open != null -> {
             val from =
                 when {
-                    open.favourite -> stringResource(R.string.map_finder_tab_mine)
+                    open.favourite -> stringResource(R.string.routes_favourite_heading)
                     choices != null -> hereWords(choices.size, words)
+                    state.total != null -> routeHint(state, words, false)
                     else -> stringResource(R.string.routes_community_all)
                 }
             PaneHead(open.depth, from, stringResource(R.string.routes_back), "route-back", onBack)

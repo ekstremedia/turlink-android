@@ -1,0 +1,51 @@
+# Local fixture in portrait with two marked routes crossing in the exact centre.
+# No own walks or heat. Pass the unique NAME and ID of one of the two test routes.
+appId: no.turlink.app
+---
+- tapOn:
+    point: "50%,50%"
+- extendedWaitUntil:
+    visible:
+      id: "route-pages"
+    timeout: 10000
+- tapOn:
+    id: "map-finder-close"
+- tapOn:
+    id: "map-find"
+- tapOn:
+    id: "route-search"
+- inputText: ${NAME}
+- hideKeyboard
+- extendedWaitUntil:
+    visible:
+      id: "route-row-${ID}"
+    timeout: 20000
+# Keep the same centre while moving the sheet aside.
+- swipe:
+    from:
+      id: "route-handle"
+    direction: DOWN
+- swipe:
+    from:
+      id: "route-handle"
+    direction: DOWN
+- assertNotVisible:
+    id: "route-search"
+- waitForAnimationToEnd
+- takeScreenshot: route-search-filtered
+# The hit test should see exactly one of the original two lines.
+- tapOn:
+    point: "50%,50%"
+- extendedWaitUntil:
+    visible:
+      id: "route-card"
+    timeout: 10000
+- assertVisible:
+    id: "route-preview-title"
+    text: ${NAME}
+- assertNotVisible:
+    id: "route-pages"
+- tapOn:
+    id: "map-finder-close"
+- assertVisible:
+    id: "map-find"

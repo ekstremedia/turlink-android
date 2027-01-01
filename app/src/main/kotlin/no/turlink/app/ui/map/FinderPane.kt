@@ -7,11 +7,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,7 +27,6 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -93,7 +91,7 @@ internal class PaneHead(
 )
 
 /**
- * The finder (`map-finder`): two views in one panel, "Turruter" ([public]) and "Mine og delte" ([mine]), and Close. [sharedTrips] is how
+ * The finder (`map-finder`) shows public routes, trips or favourites. [sharedTrips] is how
  * many trips have been shared with the person that they have not seen.
  */
 @Composable
@@ -111,6 +109,9 @@ internal fun FinderPane(
     detail: DetailHead? = null,
     /** What its ground has round it ([toTheEdges]); [height] is without it. */
     around: PaddingValues = NothingAround,
+    level: FinderLevel? = null,
+    summary: String = "",
+    resize: (FinderLevel) -> Unit = {},
     public: @Composable () -> Unit,
     mine: @Composable () -> Unit,
 ) {
@@ -122,6 +123,10 @@ internal fun FinderPane(
         around = around,
     ) {
         Column(Modifier.padding(horizontal = SheetInset)) {
+            if (level != null) {
+                FinderHandle(level, summary, resize, onClose)
+                if (level == FinderLevel.SMALL) return@Column
+            }
             if (detail != null) {
                 detail.Handle()
                 if (head != null) BackTo(head) { steps.back(head.onBack) }
@@ -190,11 +195,11 @@ private fun Tabs(
     sharedTrips: Int,
     onTab: (FinderTab) -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().selectableGroup().testTag("route-tabs"), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        // The first takes what its words need and the second the rest, where it wraps before anything is cut.
+    FlowRow(Modifier.fillMaxWidth().selectableGroup().testTag("route-tabs"), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         Tab(R.string.map_finder_tab_public, "route-tab-public", tab == FinderTab.PUBLIC, 0, Modifier) { onTab(FinderTab.PUBLIC) }
-        Tab(R.string.map_finder_tab_mine, "route-tab-mine", tab == FinderTab.MINE, sharedTrips, Modifier.weight(1f, fill = false)) {
-            onTab(FinderTab.MINE)
+        Tab(R.string.map_finder_tab_mine, "route-tab-mine", tab == FinderTab.MINE, sharedTrips, Modifier) { onTab(FinderTab.MINE) }
+        Tab(R.string.routes_favourite_heading, "route-tab-favourites", tab == FinderTab.FAVOURITES, 0, Modifier) {
+            onTab(FinderTab.FAVOURITES)
         }
     }
 }
@@ -285,20 +290,18 @@ private fun Tab(
             .testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier
-                .weight(1f, fill = false)
-                .clip(RoundedCornerShape(12.dp))
-                .background(if (chosen) colours.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-        ) {
-            WordsText(
-                stringResource(text),
-                LocalTextStyle.current.copy(fontWeight = FontWeight.Bold),
-                color = if (chosen) colours.onSecondaryContainer else colours.onSurfaceVariant,
-                textAlign = TextAlign.Start,
-            )
-        }
+        val rule = colours.primary
+        Text(
+            stringResource(text),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = if (chosen) colours.primary else colours.onSurfaceVariant,
+            modifier =
+                Modifier
+                    .drawBehind {
+                        if (chosen) drawLine(rule, Offset(0f, size.height), Offset(size.width, size.height), 2.dp.toPx())
+                    }.padding(horizontal = 6.dp, vertical = 6.dp),
+        )
         if (badge > 0) Badge(Modifier.padding(start = 4.dp).testTag("route-tab-badge")) { Text("$badge") }
     }
 }

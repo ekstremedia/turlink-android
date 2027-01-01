@@ -1,0 +1,12 @@
+<resources>
+    <string name="finder_routes_panel_size">Resize panel</string>
+    <string name="finder_routes_mine_search">Search your trips</string>
+    <string name="finder_routes_favourite_search">Search favourites</string>
+    <string name="finder_routes_favourite_empty">Press the star on a route, and you will find it again here.</string>
+    <string name="finder_routes_search_count_one">Search 1 route</string>
+    <string name="finder_routes_search_count">Search %1$s routes</string>
+    <string name="finder_routes_count_one">1 route</string>
+    <string name="finder_routes_count">%1$s routes</string>
+    <string name="finder_routes_parts_count">%1$s parts</string>
+    <string name="finder_routes_list_failed">The list could not load. Routes are still on the map.</string>
+</resources>
