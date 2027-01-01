@@ -73,4 +73,5 @@ Supply them in the environment or as plain, unquoted `NAME=value` lines in
 The interactive `make tester NOTES="…"` wrapper runs the same script. It raises the version above
 the Firebase and Git values, commits and pushes the version, signs and checks the APK,
 then distributes it. Production uploads also create a GitHub release with the build number.
+Run it on a branch: `main` only takes pull requests, so the script stops there before it changes anything.
 Tester instructions stay in Firebase. See the [public changelog](../CHANGELOG.md).

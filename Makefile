@@ -115,7 +115,7 @@ verify: ## Full pre-commit gate: script/i18n/CI checks + ktlint + Android lint +
 	./gradlew ktlintCheck lintDebug testDebugUnitTest assembleDebug
 	node scripts/check-registers.mjs
 
-check-scripts: ## Run Node tests (4-language parity, CI opt-in conditions, Firebase floor parser)
+check-scripts: ## Run Node tests (4-language parity, CI and pull request rules, Firebase floor parser)
 	node --test scripts/__tests__/*.test.mjs
 
 test: ## Run Kotlin JUnit unit tests

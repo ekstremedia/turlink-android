@@ -18,6 +18,9 @@ captures/
 *.log
 .DS_Store
 
+# Pictures handed to a coding agent. They can show real places.
+.codex-attachments/
+
 # Local settings, signing keys and service accounts
 .env*
 *.env
