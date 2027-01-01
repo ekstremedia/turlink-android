@@ -68,6 +68,8 @@ internal class ContributionSession(
 ) {
     var walk by mutableStateOf<SavedWalk?>(null)
         private set
+    var hideEndsM by mutableIntStateOf(0)
+        private set
     var source by mutableStateOf<Publication?>(null)
         private set
     var draft by mutableStateOf<Draft?>(null)
@@ -143,14 +145,15 @@ internal class ContributionSession(
                 if (terms != "2026-12-26-v2") throw ContributionFailure(409)
             }
             val loaded = api.load(id)
+            // Both editors need the current account margin, including changes made on another device.
+            val hide = api.request("GET", "me").getJSONObject("settings").getInt("share_hide_ends_m")
+            require(hide in 0..2000)
+            hideEndsM = hide
             if (!edit) {
                 if (loaded.points.size < 2) {
                     error = R.string.contribute_short
                     return@runAction
                 }
-                // The cached profile may be missing or another phone may have changed the margin.
-                val hide = api.request("GET", "me").getJSONObject("settings").getInt("share_hide_ends_m")
-                require(hide in 0..2000)
                 val version = withContext(Dispatchers.Default) { Publication(loaded, hide) }
                 source = version
                 draft = version.initial()

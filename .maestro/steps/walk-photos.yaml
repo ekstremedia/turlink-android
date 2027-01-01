@@ -3,10 +3,6 @@ appId: no.turlink.app
 ---
 - tapOn:
     id: "walk-photo-[a-f0-9-]{36}"
-- scrollUntilVisible:
-    centerElement: true
-    element:
-      id: "walk-photo-unpin"
 - tapOn:
     id: "walk-photo-unpin"
 - tapOn:
@@ -15,25 +11,23 @@ appId: no.turlink.app
     visible:
       id: "walk-photo-[a-f0-9-]{36}"
     timeout: 20000
-- waitForAnimationToEnd
 - tapOn:
     id: "walk-photo-[a-f0-9-]{36}"
-- scrollUntilVisible:
-    centerElement: true
-    element:
-      id: "walk-photo-slider"
+- extendedWaitUntil:
+    visible:
+      id: "walk-map-fit"
+    timeout: 10000
 - assertNotVisible:
+    id: "walk-photo-unpin"
+- tapOn:
+    id: "walk-photo-map"
+- assertVisible:
     id: "walk-photo-unpin"
 - swipe:
     from:
       id: "walk-photo-slider"
     direction: RIGHT
     duration: 800
-# Moving the pin adds an unpin action above Save. Scroll all the way to the final action.
-- scrollUntilVisible:
-    centerElement: true
-    element:
-      id: "walk-photo-delete"
 - assertVisible:
     id: "walk-photo-place"
     enabled: true
@@ -43,17 +37,10 @@ appId: no.turlink.app
     visible:
       id: "walk-photo-[a-f0-9-]{36}"
     timeout: 20000
-- waitForAnimationToEnd
 - tapOn:
     id: "walk-photo-[a-f0-9-]{36}"
-- scrollUntilVisible:
-    centerElement: true
-    element:
-      id: "walk-photo-unpin"
-- scrollUntilVisible:
-    centerElement: true
-    element:
-      id: "walk-photo-delete"
+- assertVisible:
+    id: "walk-photo-unpin"
 - tapOn:
     id: "walk-photo-delete"
 - tapOn:
@@ -68,10 +55,14 @@ appId: no.turlink.app
       id: "walk-place-photo-[a-f0-9-]{36}"
 - tapOn:
     id: "walk-place-photo-[a-f0-9-]{36}"
-- scrollUntilVisible:
-    centerElement: true
-    element:
-      id: "walk-photo-delete"
+- extendedWaitUntil:
+    visible:
+      id: "walk-map-fit"
+    timeout: 10000
+- assertNotVisible:
+    id: "walk-map-center"
+- tapOn:
+    id: "walk-photo-map"
 - assertNotVisible:
     id: "walk-photo-slider"
 - assertNotVisible:

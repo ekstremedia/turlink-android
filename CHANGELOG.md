@@ -5,6 +5,8 @@ Record Google Play dates and versions only after public availability is confirme
 
 ## Unreleased
 
+- 2026-12-31 · [turlink#84](https://github.com/ekstremedia/turlink/issues/84) · Tap a saved walk’s map to place a marker or move a photo. Choose a type by icon and keep the map in view while filling in the form. The editor and route suggestions now use the app’s theme so fields and buttons stay legible in dark mode.
+
 - 2026-12-31 · [turlink#77](https://github.com/ekstremedia/turlink/issues/77) · Tap photos, places and published reports on a route. Include up to three pictures in a report and choose who can see it. A selected route hides unrelated lines until cleared, and My tracks no longer covers the heatmap colours.
 - 2026-12-31 · [turlink#78](https://github.com/ekstremedia/turlink/issues/78) · Place the selected route below the weather so that long names leave room for the forecast and the clear button.
 
