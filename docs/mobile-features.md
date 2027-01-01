@@ -57,7 +57,7 @@ For a visible change, update the linked topic and prepend a dated PR summary to 
 
 Earlier PR numbers refer to the original Android development history.
 
-- 2027-01-01 | D89, #30, [turlink#95](https://github.com/ekstremedia/turlink/issues/95) | While [following a route](features/following.md#following-a-route), tap or pull down the handle above either panel to see the map again. Tap the same half of the bar to reopen it.
+- 2027-01-01 | D89, #30, [turlink#95](https://github.com/ekstremedia/turlink/issues/95) | While [following a route](features/following.md#following-a-route), tap or pull down the handle above either panel to see the map again. Only the line changes colour when pressed. Tap the same half of the bar to reopen it.
 
 - 2026-12-31 | D114, #25, [turlink#84](https://github.com/ekstremedia/turlink/issues/84) | [Places and photos](features/editor.md#places) use a tap or the map centre to place a marker. Choose a type from the icon sheet or fine-tune a photo with the slider. The editor, [route suggestions](features/contributions.md#suggest-and-manage-routes) and dialogs follow the app theme.
 

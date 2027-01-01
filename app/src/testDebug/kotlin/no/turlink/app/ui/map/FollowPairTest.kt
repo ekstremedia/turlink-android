@@ -1,5 +1,6 @@
 package no.turlink.app.ui.map
 
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -10,6 +11,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -28,6 +30,7 @@ import no.turlink.app.recording.RecorderState
 import no.turlink.app.trips.Guide
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -175,6 +178,26 @@ class FollowPairTest : MapPaneHarness() {
         here("map-goal-clear")
         drawn("map-follow-tell").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "På"))
         assertTrue(asked.isEmpty())
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `pressing the handle highlights only the line and leaves the surrounding sheet unchanged`() {
+        following = walking()
+        screen()
+        press("map-pair-route")
+        val handle = drawn("map-sheet-minimize")
+        val before = handle.captureToImage().toPixelMap()
+        handle.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(350)
+        val held = handle.captureToImage().toPixelMap()
+        handle.performTouchInput { up() }
+
+        val x = before.width / 2
+        val y = before.height / 2
+        assertEquals(before[x / 2, y], held[x / 2, y])
+        assertEquals(before[x, y / 2], held[x, y / 2])
+        assertNotEquals(before[x, y], held[x, y])
     }
 
     @Test

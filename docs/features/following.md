@@ -19,7 +19,8 @@ Keep the route purple and the recording blue. Show exact metres under 100 m, the
 goal when reached. The sheet for either activity closes the other.
 
 On Android, tap or pull down the centred line at the top of either bottom sheet to minimize it. The handle
-stays visible while the content scrolls. Following, the goal, alerts and recording continue unchanged.
+stays visible while the content scrolls. A press or keyboard focus changes only the line’s colour,
+even though the full 48 dp row accepts touch. Following, the goal, alerts and recording continue unchanged.
 Tap the same half of the bar to reopen the panel. Side cards and cards under the header have no handle.
 The button’s accessible name (`map.sheet.minimize`) is “Minimer panelet” in Bokmål and Nynorsk,
 “Minimize panel” in English and “Minimizar panel” in Spanish.

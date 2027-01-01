@@ -9,6 +9,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -478,6 +481,9 @@ private fun PairSheet(
 private fun SheetHandle(onMinimize: () -> Unit) {
     val minimize by rememberUpdatedState(onMinimize)
     val label = stringResource(R.string.map_sheet_minimize)
+    val interactions = remember { MutableInteractionSource() }
+    val pressed by interactions.collectIsPressedAsState()
+    val focused by interactions.collectIsFocusedAsState()
     Box(
         Modifier
             .fillMaxWidth()
@@ -490,10 +496,11 @@ private fun SheetHandle(onMinimize: () -> Unit) {
                     onDragStart = { travel = 0f },
                     onDragEnd = { if (travel >= 24.dp.toPx()) minimize() },
                 ) { _, delta -> travel += delta }
-            }.clickable(role = Role.Button, onClick = onMinimize),
+            }.clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onMinimize),
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(40.dp, 4.dp).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f), CircleShape))
+        val ink = MaterialTheme.colorScheme.onSurfaceVariant
+        Box(Modifier.size(40.dp, 4.dp).background(if (pressed || focused) ink else ink.copy(alpha = 0.8f), CircleShape))
     }
 }
 
