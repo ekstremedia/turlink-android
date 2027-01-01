@@ -20,4 +20,12 @@
     <string name="route_preview_walked">Recorrida en %1$s</string>
     <string name="route_preview_walked_on">Recorrida el %1$s</string>
     <string name="route_follow_details">Detalles de la ruta</string>
+    <string name="routes_parts_south">Sur</string>
+    <string name="routes_parts_north">Norte</string>
+    <string name="routes_parts_west">Oeste</string>
+    <string name="routes_parts_east">Este</string>
+    <string name="map_follow_terrain">Perfil de elevación del terreno</string>
+    <string name="routes_community_button">Informar de un problema</string>
+    <string name="routes_time_about">aprox. %1$s</string>
+    <string name="nav_more">Más</string>
 </resources>

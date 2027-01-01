@@ -1,0 +1,10 @@
+<resources>
+    <string name="routes_path_near_walking">Sti ved %1$s</string>
+    <string name="routes_path_near_skiing">Løype ved %1$s</string>
+    <string name="routes_path_near_cycling">Sykkelveg ved %1$s</string>
+    <string name="routes_path_near_paddling">Padlestrekning ved %1$s</string>
+    <string name="routes_path_near_riding">Ridesti ved %1$s</string>
+    <string name="routes_path_near_snowshoeing">Trugeløype ved %1$s</string>
+    <string name="routes_path_near_climbing">Klatrerute ved %1$s</string>
+    <string name="routes_path_near_other">Strekning ved %1$s</string>
+</resources>

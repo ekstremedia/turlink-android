@@ -56,6 +56,25 @@ Inspect the images under `.emu/walk/` for overlap, clipping, alignment and small
 Run the walk without arguments for all sizes. Check forms, sharing, hidden zones,
 warnings and trimming separately. Use `scripts/emu.sh help` for device controls.
 
+### Map routes
+
+Use the dedicated emulator and a local catalogue. `scripts/walk.py --part finder --size phone,small,letters,side,tablet,wide,dark`
+visits the tabs and panel sizes without starting a walk. The small preset is 320 dp. Letters uses 200%.
+Add `-dark` to any preset other than phone for the same layout in dark mode. The walk restores the
+emulator’s display settings and fails on a missed screen.
+
+Run `--part card` with a route centred and location tracking off. For `--part heat`, sign in with
+a made-up account with an overlapping walk and enable Heat first. Run `--part satellite` only on
+a test installation with that style enabled. Check the imagery credit at first use and on reopening.
+The card, crossing and part Maestro flows also need the relevant line or crossing centred on screen.
+For the crossing use one synthetic walk on two marked trails. For the part flow use an ordered trail.
+
+While the app is idle, pan and zoom. Check the local server's request counts without retaining location
+data. Public tiles can load. A route-area search may start only after the Routes tab opens. Try a list
+failure, a successful retry, the same line twice, Escape and a cancelled edge swipe. Close the panel
+and verify that the selection, pins and counts disappear. Repeat a saved walk and a public route after
+rotation. Check large text in all four languages and screen reader focus when returning to a row.
+
 ## Run the flows
 
 Install Maestro and run `make e2e` for smoke, account, erase, recording, following,

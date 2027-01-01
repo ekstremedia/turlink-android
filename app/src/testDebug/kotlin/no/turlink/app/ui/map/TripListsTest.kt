@@ -39,7 +39,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.runBlocking
 import no.turlink.app.R
+import no.turlink.app.recording.NumbersFormat
 import no.turlink.app.recording.TrackVisibility
+import no.turlink.app.routes.RouteWords
 import no.turlink.app.serverAnswer
 import no.turlink.app.sync.Reply
 import no.turlink.app.trips.FakeBrowseApi
@@ -47,8 +49,6 @@ import no.turlink.app.trips.FakeTripsDeps
 import no.turlink.app.trips.FinderGroups
 import no.turlink.app.trips.FinderRow
 import no.turlink.app.trips.FinderStatus
-import no.turlink.app.trips.HeatPart
-import no.turlink.app.trips.HeatTrail
 import no.turlink.app.trips.LonLatPoint
 import no.turlink.app.trips.TripsModel
 import org.junit.Assert.assertEquals
@@ -94,41 +94,44 @@ class TripListsTest {
 
     @OptIn(ExperimentalComposeUiApi::class)
     @Test
-    fun crossingOffersDistinctWalksAndFocusHighlightsOnlyTheChosenPath() {
-        val one = HeatTrail(listOf(near), listOf(HeatPart(1, near.lines!!.single())))
-        val other = HeatTrail(listOf(far), listOf(HeatPart(1, far.lines!!.single())))
-        val heat = HeatWalks(listOf(one, other))
-        heat.pick(sequenceOf(one, other, one), opened::add)
+    fun crossingOffersDistinctWalksAndKeyboardChoosesTheWalkOnTheCard() {
+        val pages = trailsHere(listOf(near, far, near).map { Trail.Walk(it, 0.0) })
+        var view by mutableStateOf(RouteView.Map.press(pages, LonLatPoint(10.0, 60.0)).pick())
         lateinit var input: InputModeManager
         compose.setContent {
             input = LocalInputModeManager.current
-            Box(Modifier.fillMaxSize()) { HeatList(heat, opened::add) }
+            val resources = androidx.compose.ui.platform.LocalResources.current
+            val words = RouteWords(NumbersFormat.style("nb")) { id, args -> resources.getString(id, *args) }
+            if (view.step == RouteView.Step.PICK) {
+                RoutePicker(view, words, { view = view.page(it) }, { view = RouteView.Map })
+            } else if (view.card) {
+                RouteCard(
+                    view,
+                    null,
+                    words,
+                    null,
+                    null,
+                    onOpen = { opened += (view.current as Trail.Walk).row.uuid },
+                    onClose = { view = RouteView.Map },
+                    onPage = { view = view.page(it) },
+                    onPick = { view = view.pick() },
+                )
+            }
         }
         compose.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
-        node("map-heat-walks").assertIsDisplayed()
-        val choice = compose.onNodeWithTag("map-heat-walk-far")
+        node("route-pick").assertIsDisplayed()
+        val choice = compose.onNodeWithTag("route-choice-1")
         choice.assertIsDisplayed().assertTextContains("Fjelltur")
-        choice.assertTextContains("18. des. 2025 · 4,2\u00a0km", substring = true)
         choice.requestFocus().assertIsFocused()
-        compose.runOnIdle { assertEquals(far, heat.highlighted) }
         choice.performKeyInput { pressKey(Key.Enter) }
-        compose.runOnIdle {
-            assertEquals(listOf("far"), opened)
-            assertEquals(null, heat.highlighted)
-        }
-        node("map-heat-walks").assertDoesNotExist()
-    }
-
-    @Test
-    fun touchOpensOneWalkAndDismissesTheCrossingPopup() {
-        val trail = HeatTrail(listOf(near, far), listOf(HeatPart(2, near.lines!!.single())))
-        val heat = HeatWalks(listOf(trail))
-        heat.pick(sequenceOf(trail), opened::add)
-        compose.setContent { Box(Modifier.fillMaxSize()) { HeatChooser(heat, opened::add) } }
-        node("map-heat-walks").assertIsDisplayed()
-        node("map-heat-walk-near").performClick()
+        node("route-pick").assertDoesNotExist()
+        node("route-card").assertIsDisplayed()
+        node("route-favourite").assertDoesNotExist()
+        node("route-previous").performClick()
+        node("route-card").performClick()
         compose.runOnIdle { assertEquals(listOf("near"), opened) }
-        node("map-heat-walks").assertDoesNotExist()
+        node("map-finder-close").performClick()
+        node("route-card").assertDoesNotExist()
     }
 
     // ---- Mine spor

@@ -7,11 +7,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,10 +27,10 @@ import androidx.compose.material3.Badge
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -52,6 +51,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -93,7 +93,7 @@ internal class PaneHead(
 )
 
 /**
- * The finder (`map-finder`): two views in one panel, "Turruter" ([public]) and "Mine og delte" ([mine]), and Close. [sharedTrips] is how
+ * The finder (`map-finder`) shows public routes, trips or favourites. [sharedTrips] is how
  * many trips have been shared with the person that they have not seen.
  */
 @Composable
@@ -108,8 +108,13 @@ internal fun FinderPane(
     star: PaneStar? = null,
     /** Null over a view's own list, which has the two views' tabs there. */
     head: PaneHead? = null,
+    detail: DetailHead? = null,
+    rowFocus: RouteRowFocus? = null,
     /** What its ground has round it ([toTheEdges]); [height] is without it. */
     around: PaddingValues = NothingAround,
+    level: FinderLevel? = null,
+    summary: String = "",
+    resize: (FinderLevel) -> Unit = {},
     public: @Composable () -> Unit,
     mine: @Composable () -> Unit,
 ) {
@@ -121,44 +126,61 @@ internal fun FinderPane(
         around = around,
     ) {
         Column(Modifier.padding(horizontal = SheetInset)) {
-            val line by animateFloatAsState(if (head != null) 1f else 0f, Motion.pane(), label = "the line under the head")
-            val ink = MaterialTheme.colorScheme.outlineVariant
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .drawBehind {
-                        // From edge to edge of the panel, for what is under it scrolls beneath it.
-                        val out = SheetInset.toPx()
-                        val y = size.height - 0.5.dp.toPx()
-                        drawLine(ink, Offset(-out, y), Offset(size.width + out, y), 1.dp.toPx(), alpha = line)
-                    }.padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AnimatedContent(
-                    targetState = head,
-                    modifier = Modifier.weight(1f),
-                    contentKey = { it?.run { depth to word } },
-                    transitionSpec = {
-                        stepping((targetState?.depth ?: 0) - (initialState?.depth ?: 0)) using
-                            SizeTransform(clip = false) { _, _ -> Motion.pane() }
-                    },
-                    contentAlignment = Alignment.CenterStart,
-                    label = "the finder's head",
-                ) { shown ->
-                    Leaving(shown?.depth != head?.depth || shown?.word != head?.word) {
-                        if (shown != null) {
-                            BackTo(shown) { steps.back(shown.onBack) }
-                        } else {
-                            Tabs(tab, sharedTrips) { steps.press { onTab(it) } }
+            if (level != null) {
+                FinderHandle(level, summary, resize, onClose)
+                if (level == FinderLevel.SMALL) return@Column
+            }
+            if (detail != null) {
+                detail.Handle()
+                if (head != null) BackTo(head) { steps.back(head.onBack) }
+                RouteCardHead(
+                    name = detail.name,
+                    // A partially scrolled row must not clip the heading's accessibility bounds.
+                    modifier = Modifier.zIndex(1f),
+                    onOpen = null,
+                    onClose = { steps.press(onClose) },
+                    star = star?.let { { Star(it) } },
+                )
+            } else {
+                val line by animateFloatAsState(if (head != null) 1f else 0f, Motion.pane(), label = "the line under the head")
+                val ink = MaterialTheme.colorScheme.outlineVariant
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .drawBehind {
+                            // From edge to edge of the panel, for what is under it scrolls beneath it.
+                            val out = SheetInset.toPx()
+                            val y = size.height - 0.5.dp.toPx()
+                            drawLine(ink, Offset(-out, y), Offset(size.width + out, y), 1.dp.toPx(), alpha = line)
+                        }.padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AnimatedContent(
+                        targetState = head,
+                        modifier = Modifier.weight(1f),
+                        contentKey = { it?.run { depth to word } },
+                        transitionSpec = {
+                            stepping((targetState?.depth ?: 0) - (initialState?.depth ?: 0)) using
+                                SizeTransform(clip = false) { _, _ -> Motion.pane() }
+                        },
+                        contentAlignment = Alignment.CenterStart,
+                        label = "the finder's head",
+                    ) { shown ->
+                        Leaving(shown?.depth != head?.depth || shown?.word != head?.word) {
+                            if (shown != null) {
+                                BackTo(shown) { steps.back(shown.onBack) }
+                            } else {
+                                Tabs(tab, sharedTrips) { steps.press { onTab(it) } }
+                            }
                         }
                     }
+                    MotionPane(
+                        star,
+                        Motion.fade() + expandHorizontally(Motion.pane()),
+                        Motion.fadeAway() + shrinkHorizontally(Motion.pane()),
+                    ) { Star(it) }
+                    CloseCross(stringResource(R.string.nav_close), "map-finder-close", { steps.press(onClose) }, CrossAtEdge)
                 }
-                MotionPane(
-                    star,
-                    Motion.fade() + expandHorizontally(Motion.pane()),
-                    Motion.fadeAway() + shrinkHorizontally(Motion.pane()),
-                ) { Star(it) }
-                CloseCross(stringResource(R.string.nav_close), "map-finder-close", { steps.press(onClose) }, CrossAtEdge)
             }
             AnimatedContent(
                 targetState = tab,
@@ -166,7 +188,11 @@ internal fun FinderPane(
                 transitionSpec = { Motion.fade() togetherWith Motion.fadeAway() },
                 label = "the finder's view",
             ) { shown ->
-                Leaving(shown != tab, Modifier.fillMaxSize()) { if (shown == FinderTab.PUBLIC) public() else mine() }
+                Leaving(shown != tab, Modifier.fillMaxSize()) {
+                    CompositionLocalProvider(LocalRouteRowFocus provides rowFocus.takeIf { detail == null }) {
+                        if (shown == FinderTab.PUBLIC) public() else mine()
+                    }
+                }
             }
         }
     }
@@ -178,11 +204,11 @@ private fun Tabs(
     sharedTrips: Int,
     onTab: (FinderTab) -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().selectableGroup().testTag("route-tabs"), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        // The first takes what its words need and the second the rest, where it wraps before anything is cut.
+    FlowRow(Modifier.fillMaxWidth().selectableGroup().testTag("route-tabs"), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
         Tab(R.string.map_finder_tab_public, "route-tab-public", tab == FinderTab.PUBLIC, 0, Modifier) { onTab(FinderTab.PUBLIC) }
-        Tab(R.string.map_finder_tab_mine, "route-tab-mine", tab == FinderTab.MINE, sharedTrips, Modifier.weight(1f, fill = false)) {
-            onTab(FinderTab.MINE)
+        Tab(R.string.map_finder_tab_mine, "route-tab-mine", tab == FinderTab.MINE, sharedTrips, Modifier) { onTab(FinderTab.MINE) }
+        Tab(R.string.routes_favourite_heading, "route-tab-favourites", tab == FinderTab.FAVOURITES, 0, Modifier) {
+            onTab(FinderTab.FAVOURITES)
         }
     }
 }
@@ -240,7 +266,7 @@ private val ARROW_ROOM = 7.dp
 
 /** `route-favourite`, beside the ✕: filled where it is a favourite, and a screen reader hears what a press does. */
 @Composable
-private fun Star(star: PaneStar) {
+internal fun Star(star: PaneStar) {
     val label = stringResource(if (star.on) R.string.routes_favourite_remove else R.string.routes_favourite_add)
     val colour = LocalContentColor.current
     IconToggleButton(
@@ -273,20 +299,18 @@ private fun Tab(
             .testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier
-                .weight(1f, fill = false)
-                .clip(RoundedCornerShape(12.dp))
-                .background(if (chosen) colours.secondaryContainer else androidx.compose.ui.graphics.Color.Transparent)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-        ) {
-            WordsText(
-                stringResource(text),
-                LocalTextStyle.current.copy(fontWeight = FontWeight.Bold),
-                color = if (chosen) colours.onSecondaryContainer else colours.onSurfaceVariant,
-                textAlign = TextAlign.Start,
-            )
-        }
+        val rule = colours.primary
+        Text(
+            stringResource(text),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.Bold,
+            color = if (chosen) colours.primary else colours.onSurfaceVariant,
+            modifier =
+                Modifier
+                    .drawBehind {
+                        if (chosen) drawLine(rule, Offset(0f, size.height), Offset(size.width, size.height), 2.dp.toPx())
+                    }.padding(horizontal = 6.dp, vertical = 6.dp),
+        )
         if (badge > 0) Badge(Modifier.padding(start = 4.dp).testTag("route-tab-badge")) { Text("$badge") }
     }
 }

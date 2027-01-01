@@ -27,7 +27,7 @@ sealed interface RouteOutcome<out T> {
  * device as it is at that moment: **nothing is asked, and no answer is used, while a walk is recorded**. A port of
  * `resources/js/routes/client.ts`; a call that is not wanted any more is a cancelled coroutine here.
  *
- * Nothing is kept, nothing is asked again by itself, and nothing is logged.
+ * Only support for the optional paths field is remembered. No query or position is logged.
  */
 class RouteClient(
     private val api: () -> RoutesApi,
@@ -37,6 +37,10 @@ class RouteClient(
     /** Whether a walk is recorded, paused or waiting to be taken up again; null when that cannot be told. */
     private val recording: suspend () -> Boolean?,
 ) {
+    // Older catalogues reject unknown fields. A successful retry without paths fixes the format
+    // for this client, including subsequent cursors. The gate applies to both attempts.
+    private var includePaths = true
+
     /** A search of [view], or with [cursor] what comes after. [admitted] is called once the gate has let it through, as the request goes. */
     suspend fun search(
         view: Box,
@@ -51,10 +55,17 @@ class RouteClient(
                 is RouteGate.Gated.Refused -> return RouteOutcome.Failed(RouteGate.withheld(recording()) ?: gated.why)
                 is RouteGate.Gated.Sent -> gated.box
             }
-        return ask({ RoutesJson.page(it.body) }) {
-            admitted()
-            search(RouteQuery(box, text?.takeIf(String::isNotBlank), activities, limit, cursor))
-        }
+        val query = RouteQuery(box, text?.takeIf(String::isNotBlank), activities, limit, cursor, includePaths)
+        var oldServer = false
+        val result =
+            ask({ RoutesJson.page(it.body) }) {
+                admitted()
+                search(query).also { oldServer = it.status == INVALID && cursor == null && query.paths }
+            }
+        if (!oldServer || (result as? RouteOutcome.Failed)?.why != RouteProblem.REJECTED) return result
+        val legacy = ask({ RoutesJson.page(it.body) }) { search(query.copy(paths = false)) }
+        if (legacy is RouteOutcome.Ok) includePaths = false
+        return legacy
     }
 
     /** One route or outing to look at: in the search's [revision] with the row's [part], or without either what the id is now. */

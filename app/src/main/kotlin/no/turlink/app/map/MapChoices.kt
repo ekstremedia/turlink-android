@@ -29,6 +29,7 @@ object MapChoices {
             },
             flag("heat", DeviceSettings::heat) { copy(heat = it) },
             flag("heat_friends", DeviceSettings::heatFriends) { copy(heatFriends = it) },
+            flag("routes", DeviceSettings::routes) { copy(routes = it) },
             flag("paths", DeviceSettings::paths) { copy(paths = it) },
             flag("contours", DeviceSettings::contours) { copy(contours = it) },
             flag("huts", DeviceSettings::huts) { copy(huts = it) },

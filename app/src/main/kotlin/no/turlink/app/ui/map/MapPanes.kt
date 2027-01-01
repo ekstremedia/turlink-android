@@ -101,9 +101,6 @@ object MapColours {
     /** The marked routes of the finder: the web's `--found-route`. */
     val Found = Color(0xFF8A2F6B)
 
-    /** The coolest line on the heatmap (R30). */
-    val Heat = Color(0xFF7139AC)
-
     /** The north end of the compass needle. */
     val North = Color(0xFFD93A2B)
     val RecordFill = Color(0xFFFFC162)
@@ -548,6 +545,9 @@ internal data class LayersFoot(
 internal fun LayersMenu(
     satellite: Boolean,
     heat: HeatMenu,
+    routes: Boolean,
+    activity: String,
+    onRoutes: () -> Unit,
     details: MapDetails,
     onPick: (satellite: Boolean) -> Unit,
     onHeat: () -> Unit,
@@ -585,11 +585,19 @@ internal fun LayersMenu(
     }
     val trips: @Composable () -> Unit = {
         Heading(R.string.map_layers_trips, Modifier.padding(top = 6.dp))
+        SwitchRow(
+            stringResource(R.string.map_finder_tab_public) + " · " + activity,
+            routes,
+            "map-routes",
+            onRoutes,
+            R.drawable.ic_web_route,
+        )
         if (onMine != null) {
             ActionRow(stringResource(R.string.map_tracks_switch), R.drawable.ic_web_route, "map-mine-open", onMine, opens = true)
         }
         SwitchRow(stringResource(R.string.map_layers_heatmap), heat.on, "map-layer-heatmap", onHeat, R.drawable.ic_web_flame)
         // Under the switch: the menu hangs from its upper edge, so what comes there does not move it from under the finger.
+        Unfolding(heat.on) { HeatScale() }
         Unfolding(heat.askSignIn) {
             Column {
                 Text(
@@ -928,6 +936,8 @@ internal fun Profile(
     tag: String = "map-profile",
     /** Public height samples can be unevenly spaced along a walk. */
     fractions: List<Float>? = null,
+    /** A solid fill on the route sheet, the original fading line colour in the recording and review. */
+    fill: Color? = null,
 ) {
     if (profile !is Numbers.Profile.Drawn) return
     val name = stringResource(R.string.map_profile_label)
@@ -959,7 +969,11 @@ internal fun Profile(
                     lineTo(0f, size.height)
                     close()
                 }
-            drawPath(under, Brush.verticalGradient(listOf(line.copy(alpha = 0.33f), line.copy(alpha = 0f))))
+            if (fill != null) {
+                drawPath(under, fill)
+            } else {
+                drawPath(under, Brush.verticalGradient(listOf(line.copy(alpha = 0.33f), line.copy(alpha = 0f))))
+            }
         }
         drawPath(path, line, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
     }

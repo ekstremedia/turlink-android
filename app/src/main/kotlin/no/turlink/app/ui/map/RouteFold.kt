@@ -75,6 +75,7 @@ internal fun RouteFold(
     look: FoldLook = FoldLook.ROW,
     plain: Boolean = false,
     onTurned: (Boolean) -> Unit = {},
+    trailing: (@Composable () -> Unit)? = null,
     body: @Composable ColumnScope.() -> Unit,
 ) {
     var opened by rememberSaveable { mutableStateOf(false) }
@@ -101,45 +102,48 @@ internal fun RouteFold(
             .testTag(tag),
     ) {
         if (!strip) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Row(
-            Modifier
-                .fillMaxWidth()
-                .then(if (plain) Modifier else Modifier.turns(open, turn).testTag("$tag-toggle"))
-                .heightIn(min = 56.dp)
-                .padding(horizontal = if (strip) StripInset else 0.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            // In a strip the sign stands over the levels of the warnings in it, and so the words over theirs.
-            Box(
-                Modifier.width(if (strip) levelWidth() else SIGN),
-                contentAlignment = Alignment.Center,
-            ) { WebIcon(icon, tint = signInk(look)) }
-            Column(Modifier.weight(1f).animateContentSize(Motion.pane())) {
-                val style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp, lineHeight = 20.sp)
-                WordsText(
-                    title,
-                    if (strip) style.copy(fontWeight = FontWeight.Bold) else style,
-                    Modifier.semantics { heading() },
-                    textAlign = TextAlign.Start,
-                )
-                if (!line.isNullOrEmpty()) {
-                    Text(
-                        line,
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 17.sp),
-                        color = if (strip) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier
+                    .weight(1f)
+                    .then(if (plain) Modifier else Modifier.turns(open, turn).testTag("$tag-toggle"))
+                    .heightIn(min = 56.dp)
+                    .padding(horizontal = if (strip) StripInset else 0.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                // In a strip the sign stands over the levels of the warnings in it, and so the words over theirs.
+                Box(
+                    Modifier.width(if (strip) levelWidth() else SIGN),
+                    contentAlignment = Alignment.Center,
+                ) { WebIcon(icon, tint = signInk(look)) }
+                Column(Modifier.weight(1f).animateContentSize(Motion.pane())) {
+                    val style = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp, lineHeight = 20.sp)
+                    WordsText(
+                        title,
+                        if (strip) style.copy(fontWeight = FontWeight.Bold) else style,
+                        Modifier.semantics { heading() },
+                        textAlign = TextAlign.Start,
+                    )
+                    if (!line.isNullOrEmpty()) {
+                        Text(
+                            line,
+                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 17.sp),
+                            color = if (strip) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                if (!plain) {
+                    val turned by animateFloatAsState(if (open) 180f else 0f, Motion.pane(), label = "the row's chevron")
+                    WebIcon(
+                        R.drawable.ic_web_chevron_down,
+                        Modifier.rotate(turned),
+                        tint = if (strip) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                        size = 18.dp,
                     )
                 }
             }
-            if (!plain) {
-                val turned by animateFloatAsState(if (open) 180f else 0f, Motion.pane(), label = "the row's chevron")
-                WebIcon(
-                    R.drawable.ic_web_chevron_down,
-                    Modifier.rotate(turned),
-                    tint = if (strip) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                    size = 18.dp,
-                )
-            }
+            trailing?.invoke()
         }
         MotionPane(
             open,

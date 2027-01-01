@@ -44,7 +44,7 @@ class RouteWords(
             route.label == RouteLabel.NAMED && name.isNotEmpty() -> name
             route.label == RouteLabel.NUMBERED && !route.number.isNullOrEmpty() -> numbered(route.number)
             route.boat -> t(R.string.routes_path_boat)
-            else -> path(route.activity)
+            else -> path(route.activity, route.place)
         }
     }
 
@@ -69,20 +69,38 @@ class RouteWords(
         number: String?,
         activity: String?,
         boat: Boolean,
+        place: String? = null,
     ): String {
         val own = name?.let(::shownName).orEmpty()
         return when {
             own.isNotEmpty() -> own
             !number.isNullOrEmpty() -> numbered(number)
             boat -> t(R.string.routes_path_boat)
-            else -> path(activity?.let(RouteActivity::of) ?: RouteActivity.OTHER)
+            else -> path(activity?.let(RouteActivity::of) ?: RouteActivity.OTHER, place)
         }
     }
 
     private fun numbered(number: String) = t(R.string.routes_name_numbered, number)
 
-    private fun path(activity: RouteActivity) =
-        t(
+    private fun path(
+        activity: RouteActivity,
+        place: String? = null,
+    ): String {
+        if (!place.isNullOrBlank()) {
+            val near =
+                when (activity) {
+                    RouteActivity.WALKING -> R.string.routes_path_near_walking
+                    RouteActivity.SKIING -> R.string.routes_path_near_skiing
+                    RouteActivity.CYCLING -> R.string.routes_path_near_cycling
+                    RouteActivity.PADDLING -> R.string.routes_path_near_paddling
+                    RouteActivity.RIDING -> R.string.routes_path_near_riding
+                    RouteActivity.SNOWSHOEING -> R.string.routes_path_near_snowshoeing
+                    RouteActivity.CLIMBING -> R.string.routes_path_near_climbing
+                    RouteActivity.OTHER -> R.string.routes_path_near_other
+                }
+            return t(near, place)
+        }
+        return t(
             when (activity) {
                 RouteActivity.WALKING -> R.string.routes_path_walking
                 RouteActivity.SKIING -> R.string.routes_path_skiing
@@ -94,6 +112,7 @@ class RouteWords(
                 RouteActivity.OTHER -> R.string.routes_path_other
             },
         )
+    }
 
     fun activity(activity: RouteActivity): String =
         t(
@@ -183,6 +202,27 @@ class RouteWords(
             else -> null
         }
     }
+
+    /** The compact list repeats the activity only in a mixed result. */
+    fun listFacts(
+        route: RouteSummary,
+        mixed: Boolean,
+    ): List<RouteFact> =
+        buildList {
+            if (route.boat) {
+                add(RouteFact(t(R.string.routes_path_boat)))
+                return@buildList
+            }
+            val metres = route.totalM ?: route.lengthM
+            if (metres != null) {
+                add(RouteFact(length(metres, route.crossingM)))
+            } else if (route.mappedM != null) {
+                add(RouteFact(distance(route.mappedM.toDouble())))
+            }
+            if (route.sections > 1) add(RouteFact(t(R.string.finder_routes_parts_count, count(route.sections))))
+            grade(route)?.let(::add)
+            if (mixed) add(RouteFact(activity(route.activity)))
+        }
 
     /** What is true of the route wherever it stands: activity, grade, and the length or what it is instead. */
     private fun ground(
@@ -301,12 +341,12 @@ class RouteWords(
     fun facts(outing: RouteOuting): List<RouteFact> =
         listOf(RouteFact(length(outing.totalM, outing.crossingM)), RouteFact(finish(outing.finish)))
 
-    fun part(part: RoutePart): String = t(R.string.routes_parts_one, count(part.section + 1))
+    fun part(part: RoutePart): String = t(R.string.routes_parts_one, count(part.displayNumber))
 
     private fun partOf(
         part: RoutePart,
         of: RouteSummary,
-    ): String = t(R.string.routes_parts_of, count(part.section + 1), count(of.sections))
+    ): String = t(R.string.routes_parts_of, count(part.displayNumber), count(of.sections))
 
     // ---- What one must know
 

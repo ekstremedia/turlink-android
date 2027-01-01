@@ -455,7 +455,7 @@
     <string name="map_tools_share_copied">Enlace copiado</string>
     <string name="map_tools_share_failed">No se pudo copiar el enlace.</string>
     <string name="nav_gpx">Herramienta GPX</string>
-    <string name="map_dock_draw">Dibujar ruta</string>
+    <string name="map_dock_draw">Crear ruta</string>
     <string name="map_layers_open">Capas del mapa</string>
     <string name="map_layers_outdoor">Montaña</string>
     <string name="map_layers_satellite">Satélite</string>
@@ -1029,7 +1029,7 @@
     <string name="routes_restriction_over_water">Parte de esta ruta va por agua o hielo.</string>
     <string name="routes_credit_processed">procesado por TurLink</string>
     <string name="map_finder_tab_public">Rutas</string>
-    <string name="map_finder_tab_mine">Mías y compartidas</string>
+    <string name="map_finder_tab_mine">Mías</string>
     <string name="routes_follow_note_app">Sigue las señales donde las haya. No avisamos de senderos cerrados.</string>
     <string name="routes_mark_start">Inicio</string>
     <string name="routes_mark_turn">Da la vuelta aquí</string>
@@ -1063,7 +1063,6 @@
     <string name="map_follow_whole">Ver toda la ruta</string>
     <string name="map_follow_about">Sobre la ruta</string>
     <string name="map_follow_no_position">Sin posición ahora</string>
-    <string name="map_sheet_minimize">Minimizar panel</string>
     <string name="map_walk_mine">Mi recorrido</string>
     <string name="map_walk_no_pauses">sin pausas</string>
     <string name="map_walk_height_now">Altitud actual</string>

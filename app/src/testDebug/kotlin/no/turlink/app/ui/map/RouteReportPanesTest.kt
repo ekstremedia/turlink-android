@@ -8,8 +8,8 @@ import no.turlink.app.recording.Owners
 import no.turlink.app.routes.FakeReports
 import no.turlink.app.routes.FakeRoutesApi
 import no.turlink.app.routes.HERE
-import no.turlink.app.routes.PathHit
 import no.turlink.app.routes.ReportingState
+import no.turlink.app.routes.RoutePick
 import no.turlink.app.routes.version
 import no.turlink.app.sync.Login
 import org.junit.Assert.assertEquals
@@ -53,7 +53,7 @@ class RouteReportPanesTest : WarningPanesHarness() {
     /** The route's panel comes on show again, and the button that waits for a press on the map is pressed. */
     private fun ask() {
         change { model.setFinder(true) }
-        if (model.routes.state.value.open == null) change { model.routes.press(listOf(PathHit("a", 1.0, name = "Rute a"))) }
+        if (model.routes.state.value.open == null) change { model.cards.select(RoutePick.Unlisted("a", "Rute a", itself = true)) }
         settle()
         here("route-preview-title")
         change {

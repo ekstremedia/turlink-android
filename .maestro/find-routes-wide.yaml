@@ -30,10 +30,18 @@ appId: no.turlink.app
     id: "map-layers"
 # With the weather and the warnings the panel is longer than a phone on its side is high. The swipe is on the panel itself: one on
 # the map beside it closes it.
-- swipe:
-    from:
-      id: "map-layers-menu"
-    direction: UP
+- assertVisible:
+    id: "map-routes"
+- repeat:
+    times: 4
+    while:
+      notVisible:
+        id: "map-layers-zoom-out"
+    commands:
+      - swipe:
+          from:
+            id: "map-layers-menu"
+          direction: UP
 - extendedWaitUntil:
     visible:
       id: "map-layers-zoom-out"
@@ -49,6 +57,13 @@ appId: no.turlink.app
 - waitForAnimationToEnd
 - tapOn:
     id: "map-find"
+# This is a column, without the phone sheet's handle or activity row below the field.
+- assertNotVisible:
+    id: "route-handle"
+- assertVisible:
+    id: "route-tab-favourites"
+- assertVisible:
+    id: "route-search"
 # Rows, or that there are none close by. Either way the map was not waited for in vain.
 - extendedWaitUntil:
     visible:
@@ -79,6 +94,10 @@ appId: no.turlink.app
     visible:
       id: "route-preview-title"
     timeout: 10000
+- assertNotVisible:
+    id: "route-handle"
+- assertNotVisible:
+    id: "route-card"
 - waitForAnimationToEnd
 - takeScreenshot: wide-route-framed
 - back

@@ -92,6 +92,10 @@ data class RouteSummary(
     val followReason: String? = null,
     /** Of a route that a walker has made and published: its own version, in which it is asked for. Null of the catalogue's. */
     val communityRevision: String? = null,
+    /** A place near an unnamed path, supplied with the published catalogue. */
+    val place: String? = null,
+    /** A combined network length already excludes gaps and water crossings. */
+    val mappedM: Int? = null,
 ) {
     val byWalker: Boolean get() = communityRevision != null
 
@@ -182,6 +186,8 @@ data class RoutePart(
     val follow: Boolean,
     val followReason: String?,
     val lines: List<List<LonLatPoint>>,
+    /** One-based display number along the trail, independent of [section]. */
+    val position: Int? = null,
 )
 
 /** What a walker tells of the route they have made, each null where they have not. */
@@ -231,6 +237,8 @@ data class RoutePreview(
     val mappedM: Int? = null,
     /** Of a walker's route. */
     val notes: WalkerNotes? = null,
+    /** Direction of the trail's display order, south to north (ns) or west to east (we). */
+    val axis: String? = null,
 )
 
 /** What a walker has written about a route, once it has been looked over: their own words, and no official warning. */

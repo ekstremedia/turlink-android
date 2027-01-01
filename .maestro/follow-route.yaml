@@ -10,6 +10,10 @@ appId: no.turlink.app
       location: allow
       notifications: allow
 # The position button says how exact the position is only while the map follows ("GPS" otherwise), so it is pressed first.
+- extendedWaitUntil:
+    visible:
+      id: "map-dock"
+    timeout: 20000
 - tapOn:
     id: "map-locate"
 - extendedWaitUntil:
@@ -31,8 +35,35 @@ appId: no.turlink.app
     id: "route-row-${ID}"
 - extendedWaitUntil:
     visible:
-      id: "route-follow"
+      id: "route-preview"
     timeout: 20000
+# Open the full phone sheet. Follow can move below the fold once terrain arrives.
+- tapOn:
+    id: "route-handle"
+- extendedWaitUntil:
+    visible:
+      id: "route-details-length"
+    timeout: 20000
+# Height is optional when the archive is unavailable. A present profile must be interactive.
+- runFlow:
+    when:
+      visible:
+        id: "route-profile-handle"
+    commands:
+      - assertVisible:
+          id: "route-details-ascent"
+      - assertVisible:
+          id: "route-details-time"
+      - tapOn:
+          id: "route-profile-handle"
+      - assertVisible:
+          id: "route-profile-readout"
+- scrollUntilVisible:
+    element:
+      id: "route-follow"
+    timeout: 15000
+- assertVisible:
+    id: "route-more"
 - takeScreenshot: marked-route-look
 - tapOn:
     id: "route-follow"

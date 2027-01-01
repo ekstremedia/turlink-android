@@ -16,7 +16,6 @@ import no.turlink.app.routes.PathHit
 import no.turlink.app.routes.RouteActivity
 import no.turlink.app.routes.RouteAreas
 import no.turlink.app.routes.RouteClient
-import no.turlink.app.routes.RouteFinder.Shown
 import no.turlink.app.routes.RoutePaths
 import no.turlink.app.routes.RoutePick
 import no.turlink.app.routes.RouteWords
@@ -62,7 +61,7 @@ class RoutesOnMapTest {
                     clock = { testScheduler.currentTime },
                 )
             routes.opening()
-            routes.finder.show(Shown.SHOWN)
+            routes.finder.show(listing = true)
             runCurrent()
             block(routes)
         }
@@ -135,14 +134,14 @@ class RoutesOnMapTest {
         }
 
     @Test
-    fun `closing the finder leaves the map where it is`() =
+    fun `closing the finder also restores the camera`() =
         test { routes ->
             routes.groundSeen(HERE)
             runCurrent()
             look(routes)
-            routes.finder.show(Shown.CLOSED)
+            routes.finder.show(listing = false)
             runCurrent()
-            assertEquals(1, moves.size)
+            assertEquals(MapCommand.Show(started), moves.last())
         }
 
     @Test
@@ -258,9 +257,9 @@ class RoutesOnMapTest {
     fun `closing or leaving the list, a new activity and a path press cancel widening`() =
         test { routes ->
             emptyArea(routes)
-            routes.finder.show(Shown.HELD)
+            routes.finder.show(listing = false, retained = true)
             assertFalse(routes.state.value.widening)
-            routes.finder.show(Shown.SHOWN)
+            routes.finder.show(listing = true)
             advanceTimeBy(5_000)
             routes.finder.widen()
             assertTrue(routes.state.value.widening)
@@ -271,7 +270,7 @@ class RoutesOnMapTest {
             assertTrue(routes.state.value.widening)
             routes.press(listOf(PathHit("x", 1.0)))
             assertFalse(routes.state.value.widening)
-            routes.finder.show(Shown.CLOSED)
+            routes.finder.show(listing = false)
             assertFalse(routes.state.value.widening)
         }
 

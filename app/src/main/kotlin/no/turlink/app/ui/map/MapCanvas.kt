@@ -2,7 +2,6 @@ package no.turlink.app.ui.map
 
 import android.annotation.SuppressLint
 import android.graphics.PointF
-import android.graphics.RectF
 import android.os.SystemClock
 import android.view.MotionEvent
 import androidx.compose.animation.core.Animatable
@@ -12,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -51,7 +51,6 @@ import no.turlink.app.map.TrackPaint
 import no.turlink.app.map.contours.DemContours
 import no.turlink.app.recording.LatLon
 import no.turlink.app.recording.service.Position
-import no.turlink.app.routes.PathHit
 import no.turlink.app.routes.RoutePaths
 import no.turlink.app.trips.Box
 import no.turlink.app.trips.DrawnRoute
@@ -80,6 +79,7 @@ import org.maplibre.android.module.http.HttpRequestUtil
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.FillLayer
+import org.maplibre.android.style.layers.Layer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
@@ -121,7 +121,6 @@ private const val SRC_START = "tl-start"
 private const val SRC_RING = "tl-ring"
 private const val SRC_HERE = "tl-here"
 private const val SRC_ZONES = "tl-zones"
-private const val SRC_MARKERS = "tl-markers"
 
 /** The lowest layer of the person's own place. */
 private const val LAYER_RING = "tl-ring-fill"
@@ -144,7 +143,6 @@ data class OverlayColours(
     val zone: Int,
     /** The route that is followed. */
     val follow: Int,
-    val heat: Int,
     /** The marked routes of the finder. */
     val found: Int,
     /** The new end of a trip that is trimmed. */
@@ -175,6 +173,8 @@ data class Overlay(
     val walked: List<List<LonLatPoint>> = emptyList(),
     /** Moves when whose all of this was is gone (a log out, "Remove everything"): it leaves the map at once, and does not fade (R43). */
     val emptied: Int = 0,
+    /** The map softens as soon as the switch comes on, also while the lines are on their way. */
+    val heatOn: Boolean = heat.isNotEmpty(),
 )
 
 /** A press on the followed route chooses a goal there while its sheet is open (R27); [onAim] has the place, or null to take it away. */
@@ -187,12 +187,13 @@ internal class AimOnRoute(
 /**
  * The finder or the own list as a column beside the map, in pixels: its right edge and the phone's bar below.
  * [pane] is how much more the forecast's pane takes beside it while a route is followed, for what is framed (R46); with no list
- * the column's [beside] is 0.
+ * the column's [beside] is 0. In a landscape review [playback] occupies the right and [beside] is just the left inset.
  */
 data class MapColumn(
     val beside: Int,
     val foot: Int,
     val pane: Int = 0,
+    val playback: Int = 0,
 )
 
 /**
@@ -208,7 +209,7 @@ data class MapColumn(
  * [contours] makes the contour lines' tiles ([rememberContours]), null until they have been wanted.
  *
  * [course] has the arrows and named ends of the route of the catalogue that is looked at or followed ([CourseLayers]).
- * [paths] are the finder's marked routes ([RouteLayers]), null while it is not open; [onPaths] and [onPart] tell of a press on them.
+ * [paths] are the finder's marked routes ([RouteLayers]), null while it is not open; [trailPress] and [onPart] tell of a press on them.
  * [trim] is the cut of a trip as it is being set ([TrimLayers]); the end that is moved is kept in view.
  * [covered] is how many pixels at the bottom the finder's panel or the trimmer lies over: what is framed stands above it, and [onGround] tells of the
  * ground seen there, also when the finder opens ([finderOpen]). [column] is the finder or the own list where it stands beside the map
@@ -231,7 +232,7 @@ internal fun MapCanvas(
     onCamera: (CameraInfo) -> Unit,
     onGesture: () -> Unit,
     onSettled: (SettledView) -> Unit,
-    onTrip: (String) -> Unit,
+    trailPress: TrailPress?,
     paths: RoutePaths?,
     course: CourseShown?,
     trim: TrimShown?,
@@ -239,7 +240,6 @@ internal fun MapCanvas(
     column: MapColumn?,
     finderOpen: Boolean,
     onGround: (Box) -> Unit,
-    onPaths: (List<PathHit>) -> Unit,
     onPart: (Int) -> Unit,
     onDrawn: (late: Boolean) -> Unit,
     /** The camera has come to rest, with what of the map no pane covers: where the weather is looked for (R46). */
@@ -272,10 +272,11 @@ internal fun MapCanvas(
 ) {
     val context = LocalContext.current
     val inFront = LocalInFront.current
+    val gestured by rememberUpdatedState(onGesture)
     val settled by rememberUpdatedState(onSettled)
-    val tapped by rememberUpdatedState(onTrip)
-    val tracksVisible by rememberUpdatedState(overlay.tracks.owners.isNotEmpty() || overlay.tracks.markers.isNotEmpty())
+    val trails by rememberUpdatedState(trailPress)
     val heat by rememberUpdatedState(remember(overlay.heat, overlay.emptied) { HeatWalks(overlay.heat) })
+    val pointer by rememberUpdatedState(remember(overlay.emptied) { mutableStateOf<TrailHover?>(null) })
     val drawn by rememberUpdatedState(onDrawn)
     val rested by rememberUpdatedState(onRest)
     val brokeOff by rememberUpdatedState(onBrokeOff)
@@ -283,11 +284,10 @@ internal fun MapCanvas(
     val kept by rememberUpdatedState(onKept)
     val head by rememberUpdatedState(headPx)
     val ground by rememberUpdatedState(onGround)
-    val pressed by rememberUpdatedState(onPaths)
     val partPressed by rememberUpdatedState(onPart)
     val hidden by rememberUpdatedState(covered)
     val side by rememberUpdatedState(column)
-    val routesShown by rememberUpdatedState(paths.takeIf { finderOpen })
+    val routesShown by rememberUpdatedState(paths)
     var routes by remember { mutableStateOf<RouteLayers?>(null) }
     var pins by remember { mutableStateOf<RoutePinLayer?>(null) }
     var courses by remember { mutableStateOf<CourseLayers?>(null) }
@@ -348,8 +348,10 @@ internal fun MapCanvas(
             MapView(context, options).apply { onCreate(null) }
         }
 
+    RouteMapFocus(mapView, trailPress?.view?.step, inFront)
+
     // What of the map no pane covers, as it is drawn now; null while nothing does.
-    fun uncovered(of: MapLibreMap) = of.seen(side?.beside ?: 0, head, hidden, mapView.width, mapView.height)
+    fun uncovered(of: MapLibreMap) = of.seen(side?.beside ?: 0, head, hidden, mapView.width - (side?.playback ?: 0), mapView.height)
 
     DisposableEffect(mapView) {
         mapView.getMapAsync { loaded ->
@@ -378,8 +380,12 @@ internal fun MapCanvas(
                 )
             rest.glide = glide
             // A finger on the map stops the glide where it is, as it stops MapLibre's own animations.
+            var mouse = false
             mapView.setOnTouchListener { _, event ->
-                if (event.actionMasked == MotionEvent.ACTION_DOWN) glide.stop()
+                if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                    mouse = event.getToolType(0) == MotionEvent.TOOL_TYPE_MOUSE
+                    glide.stop()
+                }
                 false
             }
             loaded.addOnCameraMoveListener {
@@ -406,7 +412,7 @@ internal fun MapCanvas(
                         ) {
                             glide.fingers()
                             rest.fingers = true
-                            onGesture()
+                            gestured()
                             loaded.setFocalBearing(bearing, x, y, 0L)
                             // MapLibre tells of a move only when its own gestures make it, and fingers that only turn make none.
                             onCamera(loaded.cameraInfo().copy(bearing = bearing))
@@ -421,17 +427,14 @@ internal fun MapCanvas(
                 ),
             )
             mapView.setOnHoverListener { _, event ->
-                if (event.actionMasked == MotionEvent.ACTION_HOVER_EXIT || heat.choices.isNotEmpty()) {
-                    heat.pointed = null
+                if (event.actionMasked == MotionEvent.ACTION_HOVER_EXIT || trails?.view?.selection == true) {
+                    pointer.value = null
                 } else {
-                    val r = 5f * mapView.resources.displayMetrics.density
-                    val rect = RectF(event.x - r, event.y - r, event.x + r, event.y + r)
-                    heat.pointed =
-                        heat
-                            .hits(loaded, rect)
-                            .firstOrNull()
-                            ?.walks
-                            ?.first()
+                    val point = PointF(event.x, event.y)
+                    val density = mapView.resources.displayMetrics.density
+                    val visible = routes.takeIf { routesShown != null }
+                    val hit = trails?.hits(loaded, visible, heat, point, density, reach = 9.0)?.firstOrNull()
+                    pointer.value = hit?.let { TrailHover(it, routesShown) }
                 }
                 false
             }
@@ -466,23 +469,23 @@ internal fun MapCanvas(
                 if (aiming?.let { aimAt(loaded, it, at, screen, mapView.resources.displayMetrics.density) } == true) {
                     return@addOnMapClickListener true
                 }
-                val rect = RectF(screen.x - r, screen.y - r, screen.x + r, screen.y + r)
-
-                fun tripAt(layer: String) =
-                    if (!tracksVisible) {
-                        null
-                    } else {
-                        loaded
-                            .queryRenderedFeatures(rect, layer)
-                            .firstNotNullOfOrNull { f -> if (f.hasProperty("trip")) f.getStringProperty("trip") else null }
-                    }
-                // A footprint is an explicit button. Else heat wins over overlapping My tracks lines (R30).
-                val marker = tripAt("tl-markers")
-                if (marker == null && heat.pick(heat.hits(loaded, rect), tapped)) return@addOnMapClickListener true
-                val hit = marker ?: tripAt("tl-tracks-line")
-                if (hit != null) tapped(hit)
+                pointer.value = null
+                val finger = trails
+                val visible = routes.takeIf { routesShown != null }
+                val scale = mapView.resources.displayMetrics.density
                 val taken =
-                    hit != null || pressRoute(loaded, routes.takeIf { routesShown != null }, screen, mapView, pressed, partPressed)
+                    if (finger == null) {
+                        false
+                    } else {
+                        val hits = finger.hits(loaded, visible, heat, screen, scale, if (mouse) 9.0 else 18.0)
+                        val part = finger.part(hits)
+                        if (part != null) {
+                            partPressed(part)
+                            true
+                        } else {
+                            finger.choose(hits, LonLatPoint(at.longitude, at.latitude))
+                        }
+                    }
                 // The areas lie under everything: a press is theirs only where nothing over them took it (R52).
                 if (!taken && !card && !coveredAt(loaded, screen, mapView.resources.displayMetrics.density)) {
                     warned?.onPress?.invoke(LatLon(at.latitude, at.longitude), closed)
@@ -490,11 +493,11 @@ internal fun MapCanvas(
                 taken
             }
             loaded.addOnCameraMoveStartedListener { reason ->
-                heat.pointed = null
+                pointer.value = null
                 if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
                     glide.fingers()
                     rest.fingers = true
-                    onGesture()
+                    gestured()
                 }
             }
             glider = glide
@@ -593,7 +596,26 @@ internal fun MapCanvas(
 
     // The heat, My tracks, the trip that is looked at and the followed route ease in and out, each by itself: nothing breaks off the way
     // of another.
-    val pointedAt = heat.highlighted
+    val over = pointer.value
+    val hovered =
+        if (over != null && trailPress != null && !trailPress.view.selection) {
+            remember(over, paths, overlay.tracks, heat) { over.visible(paths, overlay.tracks, heat) }
+        } else {
+            null
+        }
+    if (over != null && hovered == null) {
+        SideEffect { if (pointer.value === over) pointer.value = null }
+    }
+    val pointedAt = trailPress?.walk ?: (hovered as? Trail.Walk)?.row
+    val dimmed = trailPress?.view?.selection == true
+    val strength =
+        androidx.compose.animation.core
+            .animateFloatAsState(if (dimmed) 0.32f else 1f, Motion.small(), label = "other trails")
+    LaunchedEffect(ready, strength.value) {
+        val style = map?.style?.takeIf { it.isFullyLoaded } ?: return@LaunchedEffect
+        if (overlay.heat.isNotEmpty()) style.drawAt(strength.value, HEAT_STRENGTHS)
+        if (overlay.tracks.owners.isNotEmpty()) style.drawAt(strength.value, trackStrengths(TrackPaint.over(satellite)))
+    }
     LaunchedEffect(ready, heat, pointedAt) {
         val style = map?.style?.takeIf { it.isFullyLoaded } ?: return@LaunchedEffect
         val json = pointedAt?.lines?.let { withContext(Dispatchers.Default) { heatHighlight(it) } } ?: EMPTY
@@ -608,7 +630,7 @@ internal fun MapCanvas(
             there = overlay.heat.isNotEmpty(),
             emptied = overlay.emptied,
             fill = { style.source(SRC_HEAT)?.setGeoJson(json) },
-            draw = { style.drawAt(it, HEAT_STRENGTHS) },
+            draw = { style.drawAt(it * strength.value, HEAT_STRENGTHS) },
             empty = { style.empty(SRC_HEAT) },
         )
     }
@@ -619,10 +641,9 @@ internal fun MapCanvas(
             emptied = overlay.emptied,
             fill = {
                 style.source(SRC_TRACKS)?.setGeoJson(ownedLines(overlay.tracks))
-                style.source(SRC_MARKERS)?.setGeoJson(ownedMarkers(overlay.tracks))
             },
-            draw = { style.drawAt(it, trackStrengths(TrackPaint.over(satellite))) },
-            empty = { style.empty(SRC_TRACKS, SRC_MARKERS) },
+            draw = { style.drawAt(it * strength.value, trackStrengths(TrackPaint.over(satellite))) },
+            empty = { style.empty(SRC_TRACKS) },
         )
     }
     LaunchedEffect(ready, overlay.review, overlay.emptied) {
@@ -691,11 +712,13 @@ internal fun MapCanvas(
     }
 
     // The marked routes, and once they have faded what is to be taken off.
-    LaunchedEffect(routes, paths) {
+    val pointed = (hovered as? Trail.Public)?.hit
+    LaunchedEffect(routes, paths, pointed, overlay.heatOn) {
         val layers = routes ?: return@LaunchedEffect
         if (map?.style?.isFullyLoaded != true) return@LaunchedEffect
         val ms = fadeOf(RouteLayers.FADE_MS)
-        layers.show(paths, ms)
+        val hover = pointed?.let { paths?.copy(selectedId = it.id, part = it.part) }
+        layers.show(hover ?: paths, ms, overlay.heatOn)
         delay(ms)
         layers.rest()
     }
@@ -770,7 +793,19 @@ internal fun MapCanvas(
                     // The press on Fit may have closed the forecast: its room is the map's again before the route is framed.
                     repeat(2) { withFrameNanos { } }
                     val top = Fit.topTaken((head / density.density).toDouble(), trimming = trimmed != null)
-                    fit(loaded, glide, glides, command.by, command.target, density.density, hidden, side, top, mapView.height)
+                    fit(
+                        loaded,
+                        glide,
+                        glides,
+                        command.by,
+                        command.target,
+                        density.density,
+                        hidden,
+                        side,
+                        top,
+                        mapView.height,
+                        routesShown?.open == true,
+                    )
                 }
                 MapCommand.North -> glide.north(glides, command.by)
                 is MapCommand.Follow -> follow(loaded, glide, glides, command)
@@ -792,7 +827,8 @@ internal fun MapCanvas(
         if (showcase != null && map != null && ready > 0) {
             RoutePhotoMarkers(showcase, moves, map!!, column?.beside ?: 0, headPx, covered)
         }
-        HeatChooser(heat, onTrip)
+        if (map != null && ready > 0) PressMark(trailPress?.view, map!!, moves, colours)
+        HeatPoint(hovered)
         friends?.let { shown ->
             FriendCardPane(shown, moves) { at ->
                 map?.projection?.toScreenLocation(LatLng(at.lat, at.lon))?.let { Offset(it.x, it.y) }
@@ -866,27 +902,6 @@ private fun MapLibreMap.seen(
         LatLon(middle.latitude, middle.longitude),
         Box(corners.minOf { it.longitude }, corners.minOf { it.latitude }, corners.maxOf { it.longitude }, corners.maxOf { it.latitude }),
     )
-}
-
-/** A press on the marked routes: a part of the one that is looked at, else the paths and dots there. False where there are none. */
-private fun pressRoute(
-    map: MapLibreMap,
-    routes: RouteLayers?,
-    at: PointF,
-    view: MapView,
-    onPaths: (List<PathHit>) -> Unit,
-    onPart: (Int) -> Unit,
-): Boolean {
-    if (routes == null) return false
-    val density = view.resources.displayMetrics.density
-    val part = routes.partAt(map, at, density)
-    if (part != null) {
-        onPart(part)
-        return true
-    }
-    val hits = routes.at(map, at, density)
-    if (hits.isNotEmpty()) onPaths(hits)
-    return hits.isNotEmpty()
 }
 
 /** A press [at] the followed route: that place is the goal, or with the goal there already none is. False where the route is not. */
@@ -988,6 +1003,7 @@ private fun fit(
     /** What is taken at the top ([Fit.topTaken]). */
     topDp: Double,
     height: Int,
+    publicRoute: Boolean,
 ) {
     val margins =
         Fit.margins(
@@ -997,13 +1013,17 @@ private fun fit(
             footDp = ((column?.foot ?: 0) / density).toDouble(),
             leastTopDp = TOP_DP,
             heightDp = (height / density).toDouble(),
+            publicRoute = publicRoute,
+            playbackDp = ((column?.playback ?: 0) / density).toDouble(),
         )
 
     fun px(dp: Double) = (dp * density).toInt()
     val points = target.points.map { LatLng(it.lat, it.lon) }
     if (points.size == 1) {
         val one = LatLon(points.first().latitude, points.first().longitude)
-        glide.go(scope, by, CameraAim(one, min(target.maxZoom, MapDefaults.FOLLOW_ZOOM), 0.0, 0.0))
+        val zoom = min(target.maxZoom, MapDefaults.FOLLOW_ZOOM)
+        val centre = if ((column?.playback ?: 0) > 0) Fit.screenCentre(one, zoom, margins) else one
+        glide.go(scope, by, CameraAim(centre, zoom, 0.0, 0.0))
         return
     }
     val bounds = LatLngBounds.Builder().includes(points).build()
@@ -1078,8 +1098,7 @@ private const val CASING_OPACITY = 0.95f
 private const val WALKED_OPACITY = 0.68f
 
 /** How strongly the layers that ease in and out are drawn when they are all there. */
-private fun trackStrengths(paint: TrackPaint) =
-    mapOf("tl-tracks-casing" to paint.outlineOpacity, "tl-tracks-line" to paint.opacity, "tl-markers" to 1f)
+private fun trackStrengths(paint: TrackPaint) = mapOf("tl-tracks-casing" to paint.outlineOpacity, "tl-tracks-line" to paint.opacity)
 
 private val REVIEW_STRENGTHS = mapOf("$SRC_REVIEW-casing" to CASING_OPACITY, "$SRC_REVIEW-line" to 1f, "tl-review-dot" to 1f)
 private val FOLLOW_STRENGTHS =
@@ -1100,7 +1119,6 @@ private fun addOverlayLayers(
         SRC_WALKED,
         SRC_WALK,
         SRC_RING,
-        SRC_MARKERS,
         SRC_START,
         SRC_HERE,
         SRC_DOT,
@@ -1113,7 +1131,10 @@ private fun addOverlayLayers(
         width: Expression,
         casing: Expression,
     ) {
-        style.addLayer(
+        fun draw(layer: Layer) {
+            if (source == SRC_HEAT_FOCUS) style.addTrail(layer) else style.addLayer(layer)
+        }
+        draw(
             LineLayer("$source-casing", source).withProperties(
                 PropertyFactory.lineColor(WHITE),
                 PropertyFactory.lineWidth(casing),
@@ -1122,7 +1143,7 @@ private fun addOverlayLayers(
                 PropertyFactory.lineJoin("round"),
             ),
         )
-        style.addLayer(
+        draw(
             LineLayer("$source-line", source).withProperties(
                 PropertyFactory.lineColor(colour),
                 PropertyFactory.lineWidth(width),
@@ -1144,7 +1165,7 @@ private fun addOverlayLayers(
     )
     // The outline is the same line, so a gap in a track stays a gap; a tap is still looked for on `tl-tracks-line` alone.
     if (tracks.outlineWidth > 0f) {
-        style.addLayer(
+        style.addTrail(
             LineLayer("tl-tracks-casing", SRC_TRACKS).withProperties(
                 PropertyFactory.lineColor(WHITE),
                 PropertyFactory.lineWidth(tracks.outlineWidth),
@@ -1154,19 +1175,20 @@ private fun addOverlayLayers(
             ),
         )
     }
-    style.addLayer(
+    style.addTrail(
         LineLayer("tl-tracks-line", SRC_TRACKS).withProperties(
             PropertyFactory.lineColor(colours.track),
             PropertyFactory.lineWidth(tracks.width),
             PropertyFactory.lineOpacity(tracks.opacity),
-            PropertyFactory.lineDasharray(arrayOf(2f, 2f)),
+            PropertyFactory.lineDasharray(arrayOf(2.6f, 2.2f)),
             PropertyFactory.lineCap("round"),
         ),
     )
-    // A single track can otherwise cover the entire colour scale. Footprints still sit above heat.
-    style.addHeatLayers(colours.heat)
-    line(SRC_HEAT_FOCUS, colours.track, Expression.literal(5f), Expression.literal(8f))
-    style.addLayer(
+    // A single track can otherwise cover the entire colour scale.
+    style.addHeatLayers()
+    line(SRC_HEAT_FOCUS, colours.track, Expression.literal(5.6f), Expression.literal(10f))
+    style.getLayerAs<LineLayer>("$SRC_HEAT_FOCUS-line")?.setProperties(PropertyFactory.lineDasharray(arrayOf(1.8f, 1.5f)))
+    style.addTrail(
         CircleLayer("tl-heat-focus-dot", SRC_HEAT_FOCUS).withFilter(Expression.raw("""["==",["geometry-type"],"Point"]""")).withProperties(
             PropertyFactory.circleColor(colours.track),
             PropertyFactory.circleRadius(5f),
@@ -1195,15 +1217,6 @@ private fun addOverlayLayers(
             PropertyFactory.lineColor(colours.walk),
             PropertyFactory.lineWidth(1f),
             PropertyFactory.lineOpacity(0.52f),
-        ),
-    )
-    // A footprint at the start of each other trip: what a tap opens (the finder's row is the same way in for a screen reader).
-    style.addLayer(
-        CircleLayer("tl-markers", SRC_MARKERS).withProperties(
-            PropertyFactory.circleColor(colours.track),
-            PropertyFactory.circleRadius(6f),
-            PropertyFactory.circleStrokeColor(WHITE),
-            PropertyFactory.circleStrokeWidth(2f),
         ),
     )
     style.addLayer(
@@ -1305,13 +1318,6 @@ private fun ownedLines(view: TracksView): String {
                 feature(JSONObject().put("type", "LineString").put("coordinates", lineOf(view.lines[i])), view.owners[i])
             }
     return if (features.isEmpty()) EMPTY else collection(*features.toTypedArray())
-}
-
-private fun ownedMarkers(view: TracksView): String {
-    if (view.markers.isEmpty()) return EMPTY
-    val features =
-        view.markers.map { m -> feature(JSONObject().put("type", "Point").put("coordinates", place(LonLatPoint(m.lon, m.lat))), m.uuid) }
-    return collection(*features.toTypedArray())
 }
 
 private fun routeLines(lines: List<List<LonLatPoint>>): String {

@@ -15,6 +15,8 @@ data class RouteQuery(
     val activities: List<RouteActivity>,
     val limit: Int,
     val cursor: String? = null,
+    /** Include unnamed paths when the server supports them. Omit this field on older servers. */
+    val paths: Boolean = true,
 )
 
 /**
@@ -97,6 +99,7 @@ class HttpRoutesApi(
                 // Walkers' own too, which the server leaves out unless it is asked for them.
                 .put("source", "all")
                 .put("limit", query.limit)
+        if (query.paths) body.put("paths", true)
         query.text?.let { body.put("text", it) }
         query.cursor?.let { body.put("cursor", it) }
         return caller.call("POST", "/routes/search", token = null, body = body, maxBytes = SEARCH_BYTES)

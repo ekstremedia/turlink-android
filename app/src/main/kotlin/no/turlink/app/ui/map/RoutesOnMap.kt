@@ -112,6 +112,7 @@ class RoutesOnMap(
 
     /** A view link's route: previewed where the link's camera is, with no framing and no follow. */
     fun preview(id: String) {
+        framed = false
         linked = id
         finder.select(RoutePick.Unlisted(id, itself = true))
     }
@@ -148,23 +149,43 @@ class RoutesOnMap(
     /** The person moved the map while a route was looked at. */
     private var stays = false
 
+    // A view link owns its camera. Only a route we framed ourselves follows a change of window size.
+    private var framed = false
+
+    /** Fit again without replacing the view saved for Back. */
+    fun refit() {
+        if (framed) {
+            state.value.open
+                ?.bounds
+                ?.let { moveToBounds(it, own = true) }
+        }
+    }
+
     private fun frame(bounds: Box) {
+        framed = true
         val held = holds()
         if (before == null && !stays) {
             before = camera()
             groundBefore = ground
             unchosen = held
         }
+        moveToBounds(bounds, own = false)
+    }
+
+    private fun moveToBounds(
+        bounds: Box,
+        own: Boolean,
+    ) {
         val corners = listOf(LatLon(bounds.south, bounds.west), LatLon(bounds.north, bounds.east))
-        move(MapCommand.Fit(FitTarget(corners, Fit.MAX_ZOOM), own = false))
+        move(MapCommand.Fit(FitTarget(corners, Fit.MAX_ZOOM), own = own))
     }
 
     private fun goBack() {
+        framed = false
         val to = before
         before = null
         stays = false
-        // Closing the finder leaves the map where it is.
-        if (to == null || finder.closed) return
+        if (to == null) return
         ground = groundBefore
         move(MapCommand.Show(to))
         if (unchosen) letsGo()
@@ -179,7 +200,7 @@ class RoutesOnMap(
     /** Routes were pressed on the map, the nearest first. */
     fun press(hits: List<PathHit>) {
         val words = words()
-        finder.press(hits.map { RoutePick.Unlisted(it.id, words.titleOnMap(it.name, it.number, it.activity, it.boat)) })
+        finder.press(hits.map { RoutePick.Unlisted(it.id, words.titleOnMap(it.name, it.number, it.activity, it.boat, it.place)) })
     }
 
     /** "Zoom in to see the routes": to where they show and the server has tiles. A walker's line needs none. */

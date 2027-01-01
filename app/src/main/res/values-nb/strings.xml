@@ -450,7 +450,7 @@
     <string name="map_tools_share_copied">Lenke kopiert</string>
     <string name="map_tools_share_failed">Kunne ikke kopiere lenken.</string>
     <string name="nav_gpx">GPX-verktøy</string>
-    <string name="map_dock_draw">Tegn rute</string>
+    <string name="map_dock_draw">Lag rute</string>
     <string name="map_layers_open">Kartlag</string>
     <string name="map_layers_outdoor">Friluft</string>
     <string name="map_layers_satellite">Satellitt</string>
@@ -1023,7 +1023,7 @@
     <string name="routes_restriction_over_water">En del av ruten går på vann eller is.</string>
     <string name="routes_credit_processed">bearbeidet av TurLink</string>
     <string name="map_finder_tab_public">Turruter</string>
-    <string name="map_finder_tab_mine">Mine og delte</string>
+    <string name="map_finder_tab_mine">Mine</string>
     <string name="routes_follow_note_app">Følg merkingen der den finnes. Vi varsler ikke om stengte stier.</string>
     <string name="routes_mark_start">Start</string>
     <string name="routes_mark_turn">Snu her</string>
@@ -1057,7 +1057,6 @@
     <string name="map_follow_whole">Vis hele ruten</string>
     <string name="map_follow_about">Om turen</string>
     <string name="map_follow_no_position">Ingen posisjon nå</string>
-    <string name="map_sheet_minimize">Minimer panelet</string>
     <string name="map_walk_mine">Min tur</string>
     <string name="map_walk_no_pauses">uten pauser</string>
     <string name="map_walk_height_now">Høyde nå</string>

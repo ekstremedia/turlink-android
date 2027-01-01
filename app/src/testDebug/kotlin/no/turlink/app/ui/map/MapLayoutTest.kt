@@ -176,15 +176,16 @@ class MapLayoutTest : MapPaneHarness() {
         assertFalse("$text is cut", cut || layout.didOverflowHeight)
     }
 
-    /** Both tabs of the finder say their whole words, the second too where the first leaves it room. */
+    /** Every tab keeps its whole name when the row wraps. */
     private fun wholeTabs(
         public: String,
         mine: String,
+        saved: String,
     ) {
         screen()
         change { model.setFinder(true) }
 
-        listOf(public, mine).forEach(::brokenInAWord)
+        listOf(public, mine, saved).forEach(::brokenInAWord)
     }
 
     /** With letters half as large again there is room for both on one line, and with the largest a long word still has the whole row. */
@@ -211,13 +212,13 @@ class MapLayoutTest : MapPaneHarness() {
     }
 
     @Test
-    fun `the finder's tabs are whole`() = wholeTabs("Turruter", "Mine og delte")
+    fun `the finder's tabs are whole`() = wholeTabs("Turruter", "Mine", "Favoritter")
 
     @Test
     @Config(qualifiers = "es-w360dp-h800dp")
     fun `the finder's tabs are whole with very large text`() {
         fontScale = 2f
-        wholeTabs("Rutas", "Mías y compartidas")
+        wholeTabs("Rutas", "Mías", "Favoritos")
     }
 
     /** On its side the finder is a column beside the map. */
@@ -225,7 +226,7 @@ class MapLayoutTest : MapPaneHarness() {
     @Config(qualifiers = "en-w850dp-h360dp")
     fun `the finder's tabs are whole in the column of a phone on its side`() {
         fontScale = 1.5f
-        wholeTabs("Routes", "Mine and shared")
+        wholeTabs("Routes", "Mine", "Favourites")
     }
 
     @Test
@@ -274,7 +275,7 @@ class MapLayoutTest : MapPaneHarness() {
         model.cameraMoved(CameraInfo(LatLon(61.6, 8.3), 14.0, 5.0))
         screen()
 
-        listOf("Buscar rutas", "Grabar ruta", "Dibujar ruta").forEach(::brokenInAWord)
+        listOf("Buscar rutas", "Grabar ruta", "Crear ruta").forEach(::brokenInAWord)
     }
 
     /** As on the web: a known position alone says "GPS", and the Maestro flows press the button before they read a number. */

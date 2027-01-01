@@ -42,6 +42,7 @@ import no.turlink.app.routes.MarkedRoute
 import no.turlink.app.routes.OpenRoute
 import no.turlink.app.routes.RouteFinderState
 import no.turlink.app.routes.RoutePick
+import no.turlink.app.routes.RouteTiles
 import no.turlink.app.routes.RoutesJson
 import no.turlink.app.routes.previewBody
 import no.turlink.app.routes.routeBody
@@ -350,6 +351,9 @@ class MapCreditsTest {
             favourite: Boolean = false,
         ) = copy(open = OpenRoute(RoutePick.Unlisted("w", itself = true, favourite = favourite), preview = RoutesJson.preview(body)))
         credits()
+        val tiles = RouteTiles("https://turlink.no/map", 6, 12)
+        box(catalogueShown(RouteFinderState(tiles = tiles), null, finding = false))
+        node("map-credits-routes").assertTextEquals(kartverket)
         box(catalogueShown(list(routeBody("a")), null, finding = true))
         node("map-credits-routes").assertTextEquals(kartverket)
         node("map-credits-walker").assertDoesNotExist()
@@ -368,8 +372,9 @@ class MapCreditsTest {
             node("map-credits-walker").assertTextEquals("Kari Eksempel, turgåer (CC BY 4.0)")
             assertFalse(says("Turrutebasen"))
         }
-        // So does one of the list once its panel is closed: the paths around it are off the map.
-        box(catalogueShown(list(routeBody("a")).looking(walkerPreviewBody("w")), null, finding = true, selectedOnly = true))
+        // A walker on the small card keeps the same credit while the surrounding rows are off the map.
+        val walker = list(routeBody("a")).looking(walkerPreviewBody("w"))
+        box(catalogueShown(walker.copy(card = walker.open, open = null), null, finding = true, selectedOnly = true))
         node("map-credits-walker").assertTextEquals("Kari Eksempel, turgåer (CC BY 4.0)")
         assertFalse(says("Turrutebasen"))
 

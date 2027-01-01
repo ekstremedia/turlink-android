@@ -4,9 +4,9 @@
 
 ## Marked routes
 
-- **What a person sees and can do** — Find opens Routes first. Search a wider area repeats until a match or limit. Close the preview to retain the line, tap its name to reopen. Routes that walkers have published stand first and say so. Their previews include ascent, estimated time, date, season and suitability where the walker shared them. Drag the elevation chart to find the matching spot. Open a place from its row or map sign and see its note and pictures. Swipe photos or zoom to one on the map.
-- **Rules it obeys** — Route catalogue. Pause catalogue searches during recording and pauses. A deliberate request for public photos from a followed route is available during either. Search by rounded viewport. Never retry reports automatically or send a pin in a hidden zone.
-- **Decisions behind it** — [D58](../decisions/controls.md#d58) · [D66](../decisions/controls.md#d66) · [D86](../decisions/guidance.md#d86) · [D93](../decisions/guidance.md#d93) · [D111](../decisions/guidance.md#d111) · [D113](../decisions/guidance.md#d113)
+- **What a person sees and can do** — Find reopens the last of Turruter, Mine and Favoritter. Drag the handle through three heights or tap to expand. Panning reduces the list on a phone. Searching opens it fully and filters the map. Search a wider area repeats until a match or limit. Tap a route or walk for a card. Open it with a second tap. Back restores the previous view. Close clears the selection. Routes that walkers have published stand first and say so. Their previews include ascent, estimated time, date, season and suitability where the walker shared them. Drag the elevation chart to find the matching spot. Open a place from its row or map sign and see its note and pictures. Swipe photos or zoom to one on the map.
+- **Rules it obeys** — Route catalogue. Only the open public list may search the map area. Stop every search while recording, paused or following. A deliberate request for public photos from a followed route is available during either. Search by rounded viewport. Never retry reports automatically or send a pin in a hidden zone.
+- **Decisions behind it** — [D58](../decisions/controls.md#d58) · [D66](../decisions/controls.md#d66) · [D86](../decisions/guidance.md#d86) · [D93](../decisions/guidance.md#d93) · [D111](../decisions/guidance.md#d111) · [D113](../decisions/guidance.md#d113) · [D118](../decisions/guidance.md#d118)
 - **Shared across platforms** — Show reports with hazards first. Hide paths at the 20 km scale. Credit Turrutebasen © Kartverket, processed by TurLink (CC BY 4.0), but only for the catalogue's own routes. A walker's route names the walker or “Anonymous”, and its licence.
 - **Android's own mechanism** — MapLibre filters route layers. Walkers' lines are a source of their own over the tiles. The date picker and report categories use native controls. Thumbnails and full images are only decoded for visible items. Android uses its built-in decoder where it can and loads libavif if needed. No photo files are cached.
 - **Where the code is** — `routes/` `ui/map/RoutePane.kt` `ui/map/RouteReport.kt` `ui/map/RouteShowcase.kt` `ui/map/RouteProfile.kt` `ui/map/RouteGallery.kt` `ui/map/RouteFollowDetails.kt`
@@ -15,14 +15,23 @@
 <details>
 <summary>IDs and keys · API routes · behavior</summary>
 
-The account is only used for submitting a report. A failed reports request must never read as an empty list. Keep
-the selected route visible until explicitly cleared.
+The account is only used for submitting a report. A failed reports request must never read as an empty list. Only a visible card or its details owns a selection.
 
-**Walkers' routes** — Search with `source: all`. The answer has walkers' routes in the area, walkers' elsewhere
+**Walkers' routes** — Search with `source: all` and `paths: true`. On older servers retry the first page without the optional flag after a validation failure. Never load all walker geometry while the list is closed. The answer has walkers' routes in the area, walkers' elsewhere
 (`walker_elsewhere`), then the catalogue's in the area and elsewhere, so a heading stands wherever that changes. Ask for
 a walker's route by its `community_revision` and never by the answer's `revision` or a `part`. Draw its `walker_path`: no
 tile has it. An empty `source_url` in a notice means that a walker has made the route; `TurLink` as its `attribution`
 means that they are not named. Only the two known licence addresses are links.
+
+**Route parts** — The card and the opened route keep the same heading. The tile’s zero-based `part` selects
+the geometry. Display `position` when supplied, otherwise the section plus one. Omit the strip when there is no safe order.
+On older tiles, show the name first. The preview supplies length. Without a tile section, open the whole route
+and let the walker choose a part. “Følg ruten” uses the selected geometry. The whole-route action restores the full route.
+More expands the facts. Own walks keep the existing review controls. See [D117](../decisions/guidance.md#d117).
+
+**Elevation** — Read the contour archive at zoom 12, with at most 128 intervals and eight tiles, two at
+a time. A missing or over-budget profile leaves the other details usable. Walking time uses 4 km/h plus
+10 minutes per 100 m of ascent, rounded to ten minutes. The source and markings belong in the full view.
 
 **Public preview** — Only show approved photos fetched without account credentials, for the displayed route revision.
 Match a place photo by both `place_kind` and the exact published coordinates. A regular route picture in the
@@ -32,12 +41,23 @@ For an out-and-back the pointer follows the line in reverse on the way back. A s
 **Selection** — Fetch the public gallery when a preview opens, even on a short phone. Tap a cover to open
 a photo or a strip of nearby photos. Keep up to four covers under 744 dp and seven on wider screens.
 Hover, focus or choose **Show on map** to highlight a picture. Place pins open their own notes and pictures.
-Closing the panel hides place and report pins and keeps the chosen route and its photos. Hide other routes,
-tracks, footprints and heat until the selection clears. Leave the person's saved layer settings alone.
+Only open details show the report and place pins. Other lines fade and remain tappable.
 
-**Badge** — Put the route 8 dp below the normal weather chip on the same left edge. When there is no chip,
-the name takes its place. The name opens details and uses one line with an ellipsis. Preserve the whole
-name for accessibility. The clear target is at least 48 dp. The forecast panel hides the badge.
+**Layout and accessibility** — On a phone, the centred line (`route-handle`) has a 48 dp touch target.
+Pressing it leaves the panel background unchanged. Check the held press in `RouteSelectionTest`.
+At 744 dp or more, the list uses a
+392 dp column. A low landscape phone uses 320 dp. From 1112 dp the opened list row and the list can
+stand side by side. Large text wraps the tabs. Opening a route moves keyboard focus to the name. Back
+returns it to the original row or to the native map, whose single drawing surface has one description.
+The new page announces itself. Android handles Escape like Back and dismisses the keyboard first.
+Check `RouteFocusTest`, `ReviewRoomTest` and the [visual walk](../agent-testing.md).
+
+**One card** — Use the lines within 18 dp and at most 3 dp farther away than the nearest. Count a walk only
+once across heat and tracks. Own walks come first, then shared walks and public routes. With more than five
+hits, open the short list immediately. Tap the page count to return to it. The arrows wrap. A swipe within
+the card changes the page. A swipe from the edge previews Back. Android keeps both the pending request
+and the loaded preview for the first tap, so opening the current page makes no second preview request.
+A cancelled gesture leaves the camera and selection alone. See [D116](../decisions/guidance.md#d116).
 
 **Reports** — “Report a trail condition” opens a dialog. The choices are “Show it to other walkers” and
 “Only TurLink”. Privacy always goes to TurLink alone. Back from marking a spot returns to the draft.
@@ -59,15 +79,15 @@ picture leaves guidance and recording alone. Older saved copies can still open t
 `map-follow-details-toggle`. Shared wording comes from `routes.community.*`, `routes.preview.*`, `trip.story.*`
 and `community.photos.*`, with Android resources in `route_preview.xml` and `walk_editor.xml`.
 
-**Controls** — `route-tabs`, `route-tab-public`, `route-tab-mine`, `route-tab-badge`, `route-public`,
+**Controls** — `route-tabs`, `route-tab-public`, `route-tab-mine`, `route-tab-favourites`, `route-tab-badge`, `route-public`,
 `map-finder-mine-view`, `route-search`, `route-activities`, `route-chips`, `route-all`, `route-activity-{activity}`,
 `route-shade`, `route-line`, `route-line-state`, `route-area`, `route-results`, `route-row-{id}`, `route-elsewhere`,
 `route-inside`, `route-source-{id}`, `route-author`, `route-description`, `route-access`, `route-original`,
 `route-changes`, `route-licence`, `route-stopped`, `route-rest`, `route-retry`, `route-widen`, `route-every-activity`, `route-credit`,
-`route-selected-open`, `route-selected-clear`, `route-details`, `route-details-length`, `route-details-segments`,
+`route-card`, `route-pages`, `route-previous`, `route-next`, `route-pick`, `route-choice-{index}`, `route-handle`, `route-details`, `route-details-length`, `route-details-segments`,
 `route-details-road`, `route-details-added`, `route-details-source`, `route-details-updated`, `route-chooser`,
 `route-choice-{id}`, `route-preview`, `route-preview-title`, `route-preview-going`, `route-preview-start`,
-`route-back`, `route-parts`, `route-part-{number}`, `route-parts-all`, `route-zoom-in`, `route-messages`,
+`route-back`, `route-more`, `route-part-strip`, `route-whole`, `route-parts`, `route-part-{number}`, `route-parts-all`, `route-zoom-in`, `route-messages`,
 `route-messages-toggle`, `route-message-{number}`, `route-report-signin`, `route-report-open`,
 `route-report-category`, `route-report-observed`, `route-report-message`, `route-report-pin`, `route-report-submit`,
 `route-report-cancel`, `route-report-error`, `route-report-sent`, `route-report-category-{kind}`,
@@ -89,7 +109,7 @@ and `community.photos.*`, with Android resources in `route_preview.xml` and `wal
 
 ## Favourite routes
 
-- **What a person sees and can do** — Star a route or outing. Favourites appear first under Mine and shared.
+- **What a person sees and can do** — Star a route or outing. Open Favoritter for saved routes. A guest keeps them on this device (“på denne enheten”).
 - **Rules it obeys** — R10a, R23, R39, R51. Limit each account to 500. Serialize changes and wait while recording or paused.
 - **Decisions behind it** — [D67](../decisions/controls.md#d67)
 - **Shared across platforms** — Ask before transferring guest favourites. Remove the local copies only after confirmation from the server. A walker's route says so in its row, and the credit under the list is the catalogue's alone. Once a walker has taken a route back, a guest's phone keeps only its id.
@@ -113,20 +133,20 @@ and `community.photos.*`, with Android resources in `route_preview.xml` and `wal
 
 ## Heatmap and offline copies
 
-- **What a person sees and can do** — Signed-in users can show their finished walks and optionally the parts friends shared. Tap a line to open the usual review. Where walks meet, choose by name, date and distance. Point at a line to see its details. Point at a row or move keyboard focus to highlight its path.
+- **What a person sees and can do** — Signed-in users can show their finished walks and optionally the parts friends shared. Tap a line to open its card. Where walks meet, page by name, date and distance. Point at a line to see its details. Point at a row or move keyboard focus to highlight its path.
 - **Rules it obeys** — R10, R19, R23, R24, R30, R41. Default off. Never request heat while recording or paused. Round the centre and span on a 0.25° grid even without hidden zones. Lower the request zoom until the whole region fits 64 tiles per side.
-- **Decisions behind it** — [D29](../decisions/maps.md#d29) · [D31](../decisions/maps.md#d31) · [D35](../decisions/maps.md#d35) · [D37](../decisions/maps.md#d37) · [D57](../decisions/controls.md#d57) · [D112](../decisions/guidance.md#d112)
-- **Shared across platforms** — Draw separate lines or dots above My tracks and below footprints. Use the curves as returned by the server. One walk is purple, four orange and twelve yellow. Zoom preserves paths and counts. A footprint opens its walk. Elsewhere heat takes priority over My tracks. Dismiss the chooser with the cross, Back, Escape or a press outside it.
-- **Android's own mechanism** — MapLibre hit testing uses only local indices. The picker disappears with the layer, answer or account. Room keeps up to 300 track lines, 12 trips and eight owner-only heat regions per account. Replies over 1 MiB stay in memory. Guests have no cache.
-- **Where the code is** — `trips/TripsModel.kt` `trips/Boxes.kt` `ui/map/HeatLayers.kt` `ui/map/HeatWalks.kt` `data/db/`
-- **How it was checked** — `TripsCacheContractTest` `TripsCacheErasureTest` `BoxesTest` `TripsJsonTest` `TripsModelTest` `HeatLayersTest` `TripListsTest`.
+- **Decisions behind it** — [D29](../decisions/maps.md#d29) · [D31](../decisions/maps.md#d31) · [D35](../decisions/maps.md#d35) · [D37](../decisions/maps.md#d37) · [D57](../decisions/controls.md#d57) · [D112](../decisions/guidance.md#d112) · [D119](../decisions/guidance.md#d119)
+- **Shared across platforms** — Draw separate lines or dots above My tracks and below footprints. Use the curves as returned by the server. On Android and web, use the same seven colours from sky blue through violet to red for 1, 2, 3, 4, 6, 8 and 12 or more walks. Only zoom changes line width. Keep the terrain and labels visible, with no glow or outline around the lines. Grey public routes stay under the heat. The scale in Layers shows how the colours correspond to trip counts. Zoom preserves paths and counts. A footprint opens its walk. Heat and My tracks share the same pages.
+- **Android's own mechanism** — MapLibre hit testing uses only local indices. Changing account or hiding the source clears its selection. A failed refresh or a pan to a different area keeps the pressed page. Room keeps up to 300 track lines, 12 trips and eight owner-only heat regions per account. Replies over 1 MiB stay in memory. Guests have no cache.
+- **Where the code is** — `trips/TripsModel.kt` `trips/Boxes.kt` `ui/map/HeatPaint.kt` `ui/map/HeatLayers.kt` `ui/map/HeatWalks.kt` `data/db/`
+- **How it was checked** — `TripsCacheContractTest` `TripsCacheErasureTest` `BoxesTest` `TripsJsonTest` `TripsModelTest` `HeatLayersTest` `HeatColoursTest` `MapTrailHitsTest` `TripListsTest`.
 
 <details>
 <summary>IDs and keys · API routes</summary>
 
-**Controls** — `map-layer-heatmap`, `map-heat-friends`, `map-heat-signin`, `map-heat-signin-note`, `map-heat-note`, `map-heat-walks`, `map-heat-walks-close`, `map-heat-walk-{uuid}`
+**Controls** — `map-layer-heatmap`, `map-heat-friends`, `map-heat-signin`, `map-heat-signin-note`, `map-heat-note`, `route-card`, `route-pick`, `route-choice-{index}`
 
-**Text** — `map.layers.heatmap`, `map.layers.heat_walks`, `map.layers.heat_friends`, `map.layers.heat_too_wide`, `map.layers.heat_failed`,
+**Text** — `map.layers.heatmap`, `map.layers.heat_friends`, `map.layers.heat_too_wide`, `map.layers.heat_failed`,
 `map.guest.sign_in_for`
 
 **API** — `GET /api/trips/heat?lines=1&bbox=…&z=…` with optional `friends=1`, `GET /api/trips/lines`, `GET /api/trips/{uuid}?max_points=`

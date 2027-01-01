@@ -100,13 +100,15 @@ appId: no.turlink.app
     visible:
       id: "map-goal-clear"
     timeout: 5000
-# The handle hides the sheet but keeps the goal and the active route.
+# Fold the route to its title and bring it back. The same goal must still be set.
 - tapOn:
-    id: "map-sheet-minimize"
+    id: "route-handle"
 - assertNotVisible:
-    id: "map-route-sheet"
-- tapOn:
+    id: "map-goal-clear"
+- assertVisible:
     id: "map-pair-route"
+- tapOn:
+    id: "route-handle"
 - assertVisible:
     id: "map-goal-clear"
 - tapOn:

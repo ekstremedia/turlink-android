@@ -20,6 +20,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeoutOrNull
+import no.turlink.app.BuildConfig
 import no.turlink.app.account.AccountMessage
 import no.turlink.app.account.AccountUiState
 import no.turlink.app.account.MARI
@@ -499,6 +500,28 @@ class MapLinkModelTest {
     }
 
     @Test
+    fun `recreating the viewport frames the opened route and keeps the original return camera`() {
+        camera()
+        open(mailed())
+        eventually { shownRoute() }
+        idle()
+        assertEquals(framed, (last() as? MapCommand.Fit)?.target?.points)
+        model.viewSettled(
+            no.turlink.app.trips
+                .SettledView(
+                    no.turlink.app.trips
+                        .Box(10.0, 60.0, 10.3, 60.3),
+                    11.0,
+                ),
+        )
+        model.mapOpened()
+        assertEquals(framed, (last() as? MapCommand.Fit)?.target?.points)
+        model.routes.finder.back()
+        idle()
+        assertEquals(LatLon(61.62, 8.28), (last() as? MapCommand.Show)?.view?.centre)
+    }
+
+    @Test
     fun `the first position does not take the map from the route a mail names, whichever comes first`() {
         val gate = holdWalks()
         open(mailed())
@@ -758,7 +781,7 @@ class MapLinkModelTest {
     }
 
     @Test
-    fun `the selected line stays in the view link until another view clears it`() {
+    fun `closing a preview immediately omits it from the shared view`() {
         camera()
         open(ViewLink(place.copy(route = route)))
         eventually {
@@ -768,7 +791,7 @@ class MapLinkModelTest {
         model.dismissFinder()
         idle()
         assertFalse(model.ui.value.finder)
-        assertEquals(route, ViewLink.read(model.viewLink(null)!!.substringAfter('#')).view?.route)
+        assertNull(ViewLink.read(model.viewLink(null)!!.substringAfter('#')).view?.route)
         open(ViewLink(place))
         assertFalse(model.ui.value.finder)
         assertNull(model.routes.state.value.open)
@@ -787,7 +810,7 @@ class MapLinkModelTest {
         open(ViewLink(place))
 
         assertNull(model.routes.state.value.open)
-        assertTrue(model.ui.value.finder)
+        assertFalse(model.ui.value.finder)
         assertEquals(moved, last())
     }
 
@@ -1073,7 +1096,8 @@ class MapLinkModelTest {
         idle()
         again.mapOpened()
 
-        assertEquals(moved, last(again))
+        // A cold Room open may outlast idle(). Wait for a command, but fail on the first wrong move.
+        assertEquals(moved, eventually { last(again) })
         // The map was made anew before the move was done: it is told again, and nothing frames the route instead.
         again.mapOpened()
         assertEquals(moved, last(again))
@@ -1485,7 +1509,8 @@ class MapLinkModelTest {
         assertNull("no map yet", model.viewLink(null))
         camera()
         // The app's contour lines are off at first, and a link says so: the format's default shows them.
-        assertEquals("http://10.0.2.2:8140/kart#12/61.62/8.28/30&-contours", model.viewLink(null)?.replace("https://turlink.no", BASE))
+        val site = BuildConfig.API_BASE_URL.trimEnd('/').removeSuffix("/api")
+        assertEquals("$site/kart#12/61.62/8.28/30&-contours", model.viewLink(null))
 
         settings.update { it.copy(layer = MapLayer.SATELLITE, paths = true, contours = true, peaks = false) }
         idle()
@@ -1521,9 +1546,5 @@ class MapLinkModelTest {
         model.setFinder(false)
         idle()
         assertEquals(followed, link().view?.route)
-    }
-
-    private companion object {
-        const val BASE = "http://10.0.2.2:8140"
     }
 }

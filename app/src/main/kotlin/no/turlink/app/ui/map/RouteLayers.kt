@@ -9,6 +9,7 @@ import no.turlink.app.routes.RouteDot
 import no.turlink.app.routes.RoutePaths
 import no.turlink.app.routes.RouteTiles
 import no.turlink.app.routes.WalkerPath
+import no.turlink.app.routes.tileHit
 import no.turlink.app.trips.LonLatPoint
 import no.turlink.app.ui.theme.Motion
 import org.json.JSONArray
@@ -48,13 +49,18 @@ internal class RouteLayers(
 ) {
     private var tiles: RouteTiles? = null
     private var activities: List<RouteActivity>? = null
-    private var front: Set<String>? = null
+    private var matches: Set<String>? = null
+    private var front: Pair<Set<String>, Int?>? = null
+    private var frontVisible = false
     private var chosen: List<Pair<Int?, List<LonLatPoint>>> = emptyList()
+    private var ends: List<LonLatPoint> = emptyList()
     private var part: Int? = null
     private var dots: List<RouteDot> = emptyList()
     private var walkers: List<WalkerPath> = emptyList()
     private var seen: Boolean? = null
     private var fade = FADE_MS
+    private var heating = false
+    private val ink get() = if (heating) HEAT_ROUTE else colour
 
     init {
         // Under the names: over the last layer of the base map that is not one. Asked before anything of the app's is on the style.
@@ -73,57 +79,97 @@ internal class RouteLayers(
                 PropertyFactory.circleStrokeColor(WHITE),
                 PropertyFactory.circleStrokeWidth(DOT_CASING),
             )
+        val endpoints =
+            CircleLayer(ENDS, CHOSEN).withFilter(Expression.raw("""["==",["geometry-type"],"Point"]""")).withProperties(
+                PropertyFactory.circleColor(WHITE),
+                PropertyFactory.circleRadius(4f),
+                PropertyFactory.circleStrokeColor(colour),
+                PropertyFactory.circleStrokeWidth(3.2f),
+                PropertyFactory.circleOpacity(0f),
+                PropertyFactory.circleStrokeOpacity(0f),
+            )
         dot.ease(TransitionOptions(fade, 0))
-        (lines + dot).forEach { layer: Layer -> if (names == null) style.addLayer(layer) else style.addLayerBelow(layer, names) }
+        endpoints.ease(TransitionOptions(fade, 0))
+        (lines + dot + endpoints).forEach { layer: Layer ->
+            if (names == null) {
+                style.addLayer(layer)
+            } else {
+                style.addLayerBelow(layer, names)
+            }
+        }
     }
 
     /** Draws [paths], or with null nothing. What changes eases in and out over [ms]; [rest] is to be called that much later. */
     fun show(
         paths: RoutePaths?,
         ms: Long,
+        heat: Boolean,
     ) {
         if (gone) return
         fadeOver(ms)
-        useTiles(paths?.tiles)
+        if (heating != heat) changeHeat(heat)
+        if (paths != null) useTiles(paths.tiles)
         val near = paths?.near == true
+        val open = paths?.open == true
+        val back = DIM
+        val lifted = paths?.selectedId?.takeIf { paths.chosen.isEmpty() }
+        val ids =
+            if (lifted != null) {
+                setOf(lifted)
+            } else {
+                paths
+                    ?.front
+                    .orEmpty()
+                    .takeUnless { paths?.filtering == true || open }
+                    .orEmpty()
+            }
         if (near && seen != true) visible(true)
         if (paths != null) {
-            filter(paths.activities, paths.front)
+            filter(paths.activities, paths.front.takeIf { paths.filtering }, ids, paths.part)
             draw(paths)
         }
-        val named = paths?.front.orEmpty().isNotEmpty()
-        val open = paths?.open == true
-        val back = if (satellite) AERIAL_DIM else DIM
-        val base =
-            if (!near) {
-                0f
-            } else if (open || named) {
-                back
-            } else {
-                1f
-            }
-        val front =
-            if (!near || !named) {
-                0f
-            } else if (open) {
-                back
-            } else {
-                1f
-            }
+        val dim = open || paths?.dimmed == true || ids.isNotEmpty()
+        val namedStrength = if (heat) HEAT_NAMED else NAMED_STRENGTH
+        val plainStrength = if (heat) HEAT_PLAIN else PLAIN_STRENGTH
+        val base = if (!near) 0f else namedStrength * if (dim) back else 1f
+        val plain = if (!near) 0f else plainStrength * if (dim) PLAIN_DIM else 1f
+        frontVisible = near && ids.isNotEmpty()
+        val raised = if (frontVisible) 1f else 0f
         opacity(BASE, base)
-        opacity(FRONT, front)
-        // A walker's route in a named list was found by that name, as every other in it.
+        opacity(PLAIN, plain)
+        opacity(FRONT, raised)
         val walked = paths?.walkers.orEmpty().isNotEmpty()
         opacity(WALKERS, if (walked) base else 0f)
-        opacity(WALKERS_FRONT, if (walked) front else 0f)
-        chosenOpacity(if (open) 1f else 0f, paths?.part)
+        opacity(WALKERS_FRONT, if (walked) raised else 0f)
+        val hasLine = paths?.chosen.orEmpty().isNotEmpty()
+        chosenOpacity(if (hasLine) 1f else 0f, paths?.part)
         style.getLayer(DOTS)?.setProperties(
             PropertyFactory.circleOpacity(dotStrength(paths, back)),
             PropertyFactory.circleStrokeOpacity(dotStrength(paths, back)),
         )
         wanted = near
-        kept = open to paths?.dots.orEmpty().isNotEmpty()
+        kept = hasLine to paths?.dots.orEmpty().isNotEmpty()
         keptWalkers = walked
+    }
+
+    /** R30. Mute the route overview and keep the ground, selected route and hit layers intact. */
+    private fun changeHeat(heat: Boolean) {
+        heating = heat
+        val ease = TransitionOptions(fade, 0)
+        listOf(BASE, WALKERS, PLAIN).forEach { id ->
+            lineLayer(id)?.apply {
+                setLineColorTransition(ease)
+                setProperties(PropertyFactory.lineColor(ink))
+            }
+            if (id != PLAIN) {
+                listOf(id, "$id-casing").forEach { name ->
+                    lineLayer(name)?.apply {
+                        setLineWidthTransition(ease)
+                        setProperties(PropertyFactory.lineWidth(namedWidth(edge = name != id)))
+                    }
+                }
+            }
+        }
     }
 
     private fun fadeOver(ms: Long) {
@@ -132,6 +178,7 @@ internal class RouteLayers(
         val ease = TransitionOptions(ms, 0)
         (PATHS + CHOSEN_CASING + CHOSEN).forEach { lineLayer(it)?.setLineOpacityTransition(ease) }
         style.getLayerAs<CircleLayer>(DOTS)?.ease(ease)
+        style.getLayerAs<CircleLayer>(ENDS)?.ease(ease)
     }
 
     private fun CircleLayer.ease(ease: TransitionOptions) {
@@ -152,6 +199,7 @@ internal class RouteLayers(
         if (!wanted && seen != false) visible(false)
         if (!kept.first && chosen.isNotEmpty()) {
             chosen = emptyList()
+            ends = emptyList()
             source(CHOSEN)?.setGeoJson(NOTHING)
         }
         if (!kept.second && dots.isNotEmpty()) {
@@ -164,25 +212,29 @@ internal class RouteLayers(
         }
     }
 
-    /** The part of the route that is looked at under the finger, or null. */
-    fun partAt(
-        map: MapLibreMap,
-        at: PointF,
-        density: Float,
-    ): Int? =
-        map
-            .queryRenderedFeatures(around(at, PathHits.REACH_DP * density), CHOSEN)
-            .firstNotNullOfOrNull { if (it.hasProperty(PART)) it.getNumberProperty(PART).toInt() else null }
-
     /** The routes whose path or dot is under the finger, the nearest first. */
     fun at(
         map: MapLibreMap,
         at: PointF,
         density: Float,
+        selected: RouteHitResolver?,
     ): List<PathHit> {
-        if (kept.first) return emptyList() // Fading paths no longer take a tap.
-        val found = map.queryRenderedFeatures(around(at, PathHits.DOT_REACH_DP * density), BASE, WALKERS, DOTS)
-        return PathHits.meant(found.mapNotNull { hit(map, at, density, it) })
+        val layers =
+            buildList {
+                if (wanted && tiles != null) {
+                    add(BASE)
+                    // A favourite can be lifted above an activity filter that excludes it from the base.
+                    if (frontVisible) add(FRONT)
+                    if (map.cameraPosition.zoom >= PLAIN_FROM) add(PLAIN)
+                }
+                if (wanted && keptWalkers) add(WALKERS)
+                if (kept.second) add(DOTS)
+                // When the list closes a selected walker's own drawn line can still open its details.
+                if (kept.first && selected != null) add(CHOSEN)
+            }
+        if (layers.isEmpty()) return emptyList()
+        val found = map.queryRenderedFeatures(around(at, PathHits.DOT_REACH_DP * density), *layers.toTypedArray())
+        return PathHits.meant(found.mapNotNull { hit(map, at, density, it, selected) })
     }
 
     private fun hit(
@@ -190,75 +242,100 @@ internal class RouteLayers(
         at: PointF,
         density: Float,
         feature: Feature,
+        selected: RouteHitResolver?,
     ): PathHit? {
         fun text(key: String) = if (feature.hasNonNullValueForProperty(key)) feature.getProperty(key).asString else null
-        val id = text(ROUTE) ?: return null
+        val id = text(ROUTE)
 
         fun away(line: List<Point>): Double {
             val places = line.map { map.projection.toScreenLocation(LatLng(it.latitude(), it.longitude())) }
             return PathHits.distance(at.x.toDouble(), at.y.toDouble(), places.map { it.x.toDouble() to it.y.toDouble() }) / density
         }
-        return when (val shape = feature.geometry()) {
-            is Point -> PathHit(id, away(listOf(shape)), dot = true)
-            is LineString -> path(id, away(shape.coordinates()), ::text)
-            is MultiLineString -> path(id, shape.coordinates().minOfOrNull(::away) ?: return null, ::text)
-            else -> null
-        }
+        val shape = feature.geometry()
+        val dp =
+            when (shape) {
+                is Point -> return PathHit(id ?: return null, away(listOf(shape)), dot = true)
+                is LineString -> away(shape.coordinates())
+                is MultiLineString -> shape.coordinates().minOfOrNull(::away) ?: return null
+                else -> return null
+            }
+        return if (id == null) selected?.hit(text(PART)?.toDoubleOrNull()?.toInt(), dp) else tileHit(id, dp, ::text)
     }
-
-    private fun path(
-        id: String,
-        dp: Double,
-        text: (String) -> String?,
-    ) = PathHit(id, dp, text("name"), text("number"), text("activity"), boat = text("boat") == "true")
-
-    // ----------------------------------------------------------------------------------------------------------------
 
     /** Another publication has another address: its layers are made anew. */
     private fun useTiles(next: RouteTiles?) {
-        if (next == null || next == tiles) return
-        TILE_PATHS.forEach { style.removeLayer(it) }
-        style.removeSource(SOURCE)
+        if (next == tiles) return
+        if (tiles != null) {
+            TILE_PATHS.forEach { style.removeLayer(it) }
+            style.removeSource(SOURCE)
+        }
+        tiles = next
+        activities = null
+        front = null
+        seen = null
+        if (next == null) return
         val set =
             TileSet("2.2.0", next.url).apply {
                 setMinZoom(next.minZoom.toFloat())
                 setMaxZoom(next.maxZoom.toFloat())
             }
         style.addSource(VectorSource(SOURCE, set))
-        paths(SOURCE, BASE, FRONT).forEach {
+        val plain =
+            listOf(
+                line(PLAIN_CASING, SOURCE, WHITE, if (satellite) AERIAL_PLAIN_CASING else Expression.literal(0f)),
+                line(PLAIN, SOURCE, ink, if (satellite) AERIAL_PLAIN else THIN_PLAIN),
+            ).onEach { it.minZoom = PLAIN_FROM }
+        (plain + paths(SOURCE, BASE, FRONT)).forEach {
             it.setSourceLayer(SOURCE_LAYER)
-            style.addLayerBelow(it, WALKERS_CASING)
+            style.addLayerBelow(it, if (it.id == FRONT || it.id == FRONT_CASING) FIRST_SELECTION else WALKERS_CASING)
         }
-        tiles = next
-        activities = null
-        front = null
-        seen = null
     }
 
+    /** Keep the name filter separate from the lifted line. Paging need not re-filter all the base strokes. */
     private fun filter(
         activities: List<RouteActivity>,
-        front: Set<String>,
+        matches: Set<String>?,
+        ids: Set<String>,
+        part: Int?,
     ) {
-        if (tiles == null) return
-        val chosen = among("activity", activities.map { it.code })
-        if (activities != this.activities) listOf(BASE_CASING, BASE).forEach { lineLayer(it)?.setFilter(chosen) }
-        // What a search found stays while it fades: the filter is emptied only by another search.
-        if (activities != this.activities || (front != this.front && front.isNotEmpty())) {
-            listOf(FRONT_CASING, FRONT).forEach { lineLayer(it)?.setFilter(Expression.all(chosen, among(ROUTE, front))) }
-            this.front = front
+        if (tiles != null && (activities != this.activities || matches != this.matches)) {
+            val active = among("activity", activities.map { it.code })
+            val visible = if (matches == null) active else Expression.all(active, among(ROUTE, matches))
+            val named = Expression.any(Expression.has("name"), Expression.has("number"))
+            listOf(BASE_CASING, BASE).forEach { lineLayer(it)?.setFilter(Expression.all(visible, named)) }
+            listOf(PLAIN_CASING, PLAIN).forEach { lineLayer(it)?.setFilter(Expression.all(visible, Expression.not(named))) }
+            this.activities = activities
+            this.matches = matches
         }
-        this.activities = activities
+        val focus = ids to part
+        if (ids.isNotEmpty() && focus != front) {
+            val routes = among(ROUTE, ids)
+            val featured =
+                if (part == null) {
+                    routes
+                } else {
+                    Expression.all(routes, Expression.eq(Expression.get(PART), Expression.literal(part)))
+                }
+            listOf(FRONT_CASING, FRONT, "$WALKERS_FRONT-casing", WALKERS_FRONT).forEach { lineLayer(it)?.setFilter(featured) }
+            front = focus
+        }
     }
 
     private fun among(
         property: String,
         values: Collection<String>,
-    ): Expression = Expression.`in`(Expression.get(property), Expression.literal(values.toTypedArray<Any>()))
+    ): Expression =
+        if (values.isEmpty()) {
+            Expression.literal(false)
+        } else {
+            Expression.`in`(Expression.get(property), Expression.literal(values.toTypedArray<Any>()))
+        }
 
     private fun draw(paths: RoutePaths) {
-        if (paths.chosen.isNotEmpty() && paths.chosen != chosen) {
+        if (paths.chosen.isNotEmpty() && (paths.chosen != chosen || paths.ends != ends)) {
             chosen = paths.chosen
-            source(CHOSEN)?.setGeoJson(linesOf(paths.chosen))
+            ends = paths.ends
+            source(CHOSEN)?.setGeoJson(linesOf(chosen, ends))
         }
         if (paths.dots.isNotEmpty() && paths.dots != dots) {
             dots = paths.dots
@@ -305,6 +382,7 @@ internal class RouteLayers(
                 )
             }
         listOf(CHOSEN_CASING, CHOSEN).forEach { lineLayer(it)?.setProperties(PropertyFactory.lineOpacity(strength)) }
+        style.getLayer(ENDS)?.setProperties(PropertyFactory.circleOpacity(value), PropertyFactory.circleStrokeOpacity(value))
     }
 
     private fun visible(on: Boolean) {
@@ -318,11 +396,22 @@ internal class RouteLayers(
         base: String,
         front: String,
     ) = listOf(
-        line("$base-casing", source, WHITE, if (satellite) AERIAL_CASING else THIN_CASING),
-        line(base, source, colour, if (satellite) AERIAL else THIN),
+        line("$base-casing", source, WHITE, namedWidth(edge = true)),
+        line(base, source, ink, namedWidth(edge = false)),
         line("$front-casing", source, WHITE, WIDE_CASING),
         line(front, source, colour, WIDE),
     )
+
+    private fun namedWidth(edge: Boolean): Expression {
+        val stops =
+            when {
+                satellite && edge -> AERIAL_CASING
+                satellite -> AERIAL
+                edge -> THIN_CASING
+                else -> THIN
+            }
+        return widths(*stops, factor = if (heating) 0.78f else 1f)
+    }
 
     private fun line(
         id: String,
@@ -350,15 +439,21 @@ internal class RouteLayers(
         private const val SOURCE_LAYER = "routes"
         private const val BASE = "tl-found-line"
         private const val BASE_CASING = "$BASE-casing"
+        private const val PLAIN = "tl-found-plain"
+        private const val PLAIN_CASING = "$PLAIN-casing"
         private const val FRONT = "tl-found-front"
         private const val FRONT_CASING = "$FRONT-casing"
         private const val CHOSEN = "tl-found-chosen"
         private const val CHOSEN_CASING = "$CHOSEN-casing"
+        private const val ENDS = "tl-found-ends"
         private const val DOTS = "tl-found-dots"
         private const val WALKERS = "tl-found-walkers"
         private const val WALKERS_CASING = "$WALKERS-casing"
         private const val WALKERS_FRONT = "tl-found-walkers-front"
-        private val TILE_PATHS = listOf(BASE_CASING, BASE, FRONT_CASING, FRONT)
+
+        /** The first lifted line. Own tracks and heat go between it and the grey route overview. */
+        const val FIRST_SELECTION = "$WALKERS_FRONT-casing"
+        private val TILE_PATHS = listOf(BASE_CASING, BASE, PLAIN_CASING, PLAIN, FRONT_CASING, FRONT)
         private val PATHS = TILE_PATHS + listOf(WALKERS_CASING, WALKERS, "$WALKERS_FRONT-casing", WALKERS_FRONT)
 
         private const val ROUTE = "route"
@@ -367,8 +462,10 @@ internal class RouteLayers(
         private const val WHITE = android.graphics.Color.WHITE
         private const val DIM = 0.5f
 
-        /** Over the photograph the casing shines, so the others step further back there. */
-        private const val AERIAL_DIM = 0.34f
+        private const val PLAIN_FROM = 10f
+        private const val PLAIN_DIM = 0.3f
+        private const val NAMED_STRENGTH = 0.9f
+        private const val PLAIN_STRENGTH = 0.78f
         private const val OTHER_PARTS = 0.4f
         private const val DOT_RADIUS = 5f
         private const val DOT_CASING = 2f
@@ -376,20 +473,26 @@ internal class RouteLayers(
         private const val NOTHING = """{"type":"FeatureCollection","features":[]}"""
 
         // Far out hundreds of paths meet round a town: hairlines there with no casing, so that the map still reads under them.
-        private val THIN_CASING = widths(10 to 0f, 11 to 2.8f, 13 to 5f, 16 to 6.6f)
-        private val THIN = widths(7 to 0.6f, 9 to 0.8f, 10 to 1.1f, 11 to 1.6f, 13 to 2.4f, 16 to 3.4f)
+        private val THIN_CASING = arrayOf(10 to 0f, 11 to 2.8f, 13 to 5f, 16 to 6.6f)
+        private val THIN = arrayOf(7 to 0.6f, 9 to 0.8f, 10 to 1.1f, 11 to 1.6f, 13 to 2.4f, 16 to 3.4f)
 
         // Over the photograph a thin line is lost among the trees: there the far zooms keep their casing.
-        private val AERIAL_CASING = widths(7 to 2f, 9 to 2.6f, 10 to 2.9f, 11 to 3f, 13 to 5f, 16 to 6.6f)
-        private val AERIAL = widths(7 to 0.8f, 9 to 1.2f, 10 to 1.4f, 11 to 1.7f, 13 to 2.4f, 16 to 3.4f)
-        private val WIDE_CASING = widths(7 to 5f, 10 to 6f, 13 to 7.4f, 16 to 9f)
-        private val WIDE = widths(7 to 2.6f, 10 to 3.2f, 13 to 4f, 16 to 5f)
+        private val AERIAL_CASING = arrayOf(7 to 2f, 9 to 2.6f, 10 to 2.9f, 11 to 3f, 13 to 5f, 16 to 6.6f)
+        private val AERIAL = arrayOf(7 to 0.8f, 9 to 1.2f, 10 to 1.4f, 11 to 1.7f, 13 to 2.4f, 16 to 3.4f)
+        private val THIN_PLAIN = widths(10 to 0.6f, 11 to 1f, 13 to 1.6f, 16 to 2.4f)
+        private val AERIAL_PLAIN_CASING = widths(10 to 2.03f, 11 to 2.1f, 13 to 3.5f, 16 to 4.62f)
+        private val AERIAL_PLAIN = widths(10 to 0.98f, 11 to 1.19f, 13 to 1.68f, 16 to 2.38f)
+        private val WIDE_CASING = widths(7 to 6f, 10 to 8f, 13 to 10f, 16 to 12f)
+        private val WIDE = widths(7 to 3.2f, 10 to 4.6f, 13 to 5.6f, 16 to 6.6f)
 
-        private fun widths(vararg stops: Pair<Int, Float>): Expression =
+        private fun widths(
+            vararg stops: Pair<Int, Float>,
+            factor: Float = 1f,
+        ): Expression =
             Expression.interpolate(
                 Expression.linear(),
                 Expression.zoom(),
-                *stops.map { (zoom, width) -> Expression.stop(zoom, width) }.toTypedArray(),
+                *stops.map { (zoom, width) -> Expression.stop(zoom, width * factor) }.toTypedArray(),
             )
 
         private fun around(
@@ -401,12 +504,16 @@ internal class RouteLayers(
 
         private fun along(line: List<LonLatPoint>) = JSONArray().apply { line.forEach { put(place(it)) } }
 
-        private fun linesOf(lines: List<Pair<Int?, List<LonLatPoint>>>): String =
-            collection(
+        private fun linesOf(
+            lines: List<Pair<Int?, List<LonLatPoint>>>,
+            ends: List<LonLatPoint>,
+        ): String {
+            val strokes =
                 lines.filter { it.second.size >= 2 }.map { (part, line) ->
                     feature("LineString", along(line), JSONObject().apply { part?.let { put(PART, it) } })
-                },
-            )
+                }
+            return collection(strokes + ends.map { feature("Point", place(it), JSONObject()) })
+        }
 
         /** With what a tile says of a path, for a press on one ([hit]). */
         private fun walkersOf(paths: List<WalkerPath>): String =
@@ -433,3 +540,6 @@ internal class RouteLayers(
             JSONObject().put("type", "FeatureCollection").put("features", JSONArray(features)).toString()
     }
 }
+
+/** In the gap between public routes and the selected line, always below place names. */
+internal fun Style.addTrail(layer: Layer) = addLayerBelow(layer, RouteLayers.FIRST_SELECTION)

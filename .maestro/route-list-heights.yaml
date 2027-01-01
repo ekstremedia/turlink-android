@@ -1,0 +1,85 @@
+# A portrait phone at rest over local test routes. Start on the map, with the last tab set to Routes.
+appId: no.turlink.app
+---
+- tapOn:
+    id: "map-find"
+- extendedWaitUntil:
+    visible:
+      id: "route-row-.*"
+    timeout: 20000
+- assertVisible:
+    id: "route-handle"
+- assertVisible:
+    id: "route-tab-public"
+    selected: true
+- takeScreenshot: route-list-half
+# Half to full, then two distinct drags back to the compact summary.
+- tapOn:
+    id: "route-handle"
+- waitForAnimationToEnd
+- takeScreenshot: route-list-full
+- swipe:
+    from:
+      id: "route-handle"
+    direction: DOWN
+- assertVisible:
+    id: "route-search"
+- swipe:
+    from:
+      id: "route-handle"
+    direction: DOWN
+- assertVisible:
+    id: "route-handle"
+- assertNotVisible:
+    id: "route-tabs"
+- assertNotVisible:
+    id: "route-search"
+- assertNotVisible:
+    id: "route-results"
+- takeScreenshot: route-list-small
+- tapOn:
+    id: "route-handle"
+- assertVisible:
+    id: "route-search"
+# Moving the map by hand also leaves just the summary.
+- swipe:
+    start: "55%,25%"
+    end: "28%,25%"
+    duration: 500
+- assertVisible:
+    id: "route-handle"
+- assertNotVisible:
+    id: "route-search"
+- tapOn:
+    id: "route-handle"
+- tapOn:
+    id: "route-search"
+- inputText: "qzxqzx"
+- hideKeyboard
+- extendedWaitUntil:
+    visible:
+      id: "route-line-state"
+    timeout: 10000
+# Search focus expanded the list to full. The first drag still leaves the field visible.
+- swipe:
+    from:
+      id: "route-handle"
+    direction: DOWN
+- assertVisible:
+    id: "route-search"
+    text: "qzxqzx"
+- swipe:
+    from:
+      id: "route-handle"
+    direction: DOWN
+- assertNotVisible:
+    id: "route-search"
+- tapOn:
+    id: "route-handle"
+- assertVisible:
+    id: "route-search"
+    text: "qzxqzx"
+- tapOn:
+    id: "map-finder-close"
+- assertVisible:
+    id: "map-find"

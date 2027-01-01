@@ -105,11 +105,11 @@ internal fun catalogueShown(
     found: RouteFinderState,
     following: FollowState?,
     finding: Boolean,
-    /** A dismissed preview's route stands alone. */
+    /** A card has no rows to credit. */
     selectedOnly: Boolean = false,
 ): CatalogueShown? {
     val marked = following?.marked
-    val looked = found.open?.preview.takeIf { finding }
+    val looked = (found.open ?: found.card)?.preview.takeIf { finding }
     val listed = finding && !selectedOnly && found.open?.favourite != true
 
     // Beside what is looked at, which its own notice tells of.
@@ -117,7 +117,7 @@ internal fun catalogueShown(
     val notices = listOfNotNull(looked?.notice, found.notice.takeIf { listed })
     val catalogue =
         looked?.notice?.byWalker == false ||
-            (listed && found.tiles != null) ||
+            found.tiles != null ||
             lists(walkers = false) ||
             (marked != null && marked.walker == null)
     val walkers =
@@ -392,10 +392,7 @@ internal fun PreviewCredits(modifier: Modifier) {
     }
 }
 
-/**
- * The credits in short, which are the button. It is no higher than its words, so that what stands over the line is as near as over anything
- * else at the foot: Compose lets a finger take hold of a small button from 48 dp round it all the same.
- */
+/** Leave room above the attribution for its touch target where the dock clips the lower edge. */
 @Composable
 private fun CreditsWords(
     satellite: Boolean,
@@ -408,13 +405,13 @@ private fun CreditsWords(
     val name = stringResource(R.string.map_credits_label)
     Column(
         Modifier
-            .sizeIn(minWidth = 48.dp, minHeight = if (singleLine) 44.dp else 0.dp)
+            .sizeIn(minWidth = 48.dp, minHeight = if (singleLine) 44.dp else 32.dp)
             .clip(RoundedCornerShape(6.dp))
             .clickable(role = Role.Button, onClick = onOpen)
             .semantics(mergeDescendants = true) { contentDescription = name }
             .testTag("map-credits-button"),
-        horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.Bottom,
+        horizontalAlignment = Alignment.End,
     ) {
         // NVE's line stands over the map's own while its warnings are drawn (R52).
         val open = expandVertically(Motion.pane()) + Motion.fade()
