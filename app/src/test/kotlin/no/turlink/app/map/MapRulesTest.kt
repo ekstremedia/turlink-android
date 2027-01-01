@@ -174,7 +174,7 @@ class MapRulesTest {
         val outdoor = TrackPaint.over(satellite = false)
         val satellite = TrackPaint.over(satellite = true)
 
-        assertEquals("the outdoor map is as it was", TrackPaint(3f, 0.85f, 0f, 0f), outdoor)
+        assertTrue("the outdoor dashes have a light edge", outdoor.outlineWidth > outdoor.width && outdoor.outlineOpacity > 0f)
         assertTrue(satellite.width > outdoor.width && satellite.outlineWidth > satellite.width)
         assertTrue("a chosen route is 5 wide, outlined with 8", satellite.width < 5f && satellite.outlineWidth < 8f)
     }

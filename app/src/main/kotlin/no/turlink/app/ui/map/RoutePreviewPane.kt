@@ -127,16 +127,18 @@ internal fun RoutePreviewPane(
         LazyColumn(Modifier.fillMaxSize().fingerDown { touched = it }, contentPadding = PaddingValues(bottom = 8.dp)) {
             item(key = "name") {
                 Column(Modifier.padding(top = GAP)) {
-                    Text(
-                        (summary?.let(words::title) ?: words.title(open.pick)).breaksAtHyphens(),
-                        style =
-                            MaterialTheme.typography.headlineSmall.copy(
-                                fontSize = 23.sp,
-                                lineHeight = 28.sp,
-                                lineBreak = LineBreak.Heading,
-                            ),
-                        modifier = Modifier.semantics { heading() }.testTag("route-preview-title"),
-                    )
+                    if (!actions.headingShown) {
+                        Text(
+                            (summary?.let(words::title) ?: words.title(open.pick)).breaksAtHyphens(),
+                            style =
+                                MaterialTheme.typography.headlineSmall.copy(
+                                    fontSize = 23.sp,
+                                    lineHeight = 28.sp,
+                                    lineBreak = LineBreak.Heading,
+                                ),
+                            modifier = Modifier.semantics { heading() }.testTag("route-preview-title"),
+                        )
+                    }
                     val facts =
                         when {
                             part != null && preview != null -> words.facts(part, preview.summary)

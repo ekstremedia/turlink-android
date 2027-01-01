@@ -146,7 +146,7 @@ data class FrameMargins(
 /**
  * How the saved tracks are drawn (My tracks, R41). Over a photograph a thin dark green line is lost in trees and shadows, so there it is
  * stronger and has a light outline, still thinner than a chosen route or the walk (5, outlined with 8), which stay
- * the ones that stand out. Over the outdoor map it is as it was: an outline there would only add noise.
+ * the ones that stand out. The outdoor map keeps a slimmer light edge under the green dashes.
  */
 data class TrackPaint(
     val width: Float,
@@ -155,7 +155,7 @@ data class TrackPaint(
     val outlineOpacity: Float,
 ) {
     companion object {
-        fun over(satellite: Boolean): TrackPaint = if (satellite) TrackPaint(4f, 1f, 7f, 0.8f) else TrackPaint(3f, 0.85f, 0f, 0f)
+        fun over(satellite: Boolean): TrackPaint = if (satellite) TrackPaint(4f, 1f, 7f, 0.8f) else TrackPaint(3f, 1f, 5f, 0.85f)
     }
 }
 

@@ -60,7 +60,7 @@ internal class RouteShowcase(
     val places = story.notes?.places.orEmpty()
     var requested by mutableStateOf(false)
     var collapsed by mutableStateOf(false)
-    var badge by mutableStateOf(Rect.Zero)
+    var cardBounds by mutableStateOf(Rect.Zero)
     var selectedPhoto by mutableStateOf<String?>(null)
     var pointedPhoto by mutableStateOf<String?>(null)
     var message by mutableStateOf<RouteMessage?>(null)
@@ -155,7 +155,7 @@ internal fun SelectedRoutePhotos(
     refresh: () -> Unit,
 ) {
     LaunchedEffect(details, collapsed, messages) {
-        details.requested = true
+        if (!collapsed) details.requested = true
         details.collapsed = collapsed
         details.messages = if (collapsed) emptyList() else messages
         if (details.message !in details.messages) details.message = null

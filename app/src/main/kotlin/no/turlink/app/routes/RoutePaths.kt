@@ -210,7 +210,7 @@ object PathHits {
         val each =
             found
                 .filter { it.dp <= if (it.dot) DOT_REACH_DP else REACH_DP }
-                .groupBy { it.id }
+                .groupBy { it.id to it.part }
                 .values
                 .map { same -> same.minBy { it.dp } }
                 .sortedBy { it.dp + if (!it.dot && it.name.isNullOrBlank() && it.number.isNullOrBlank()) YIELD_DP else 0.0 }

@@ -10,7 +10,7 @@ earlier ones. The maintainer owns product choices and the Android team owns impl
 | D24–D43 | [Maps and sharing](decisions/maps.md) | Map sources, offline routes, links and account access |
 | D44–D67 | [Map controls and editing](decisions/controls.md) | Camera, GPS, trip search and editing |
 | D68–D85 | [Forecasts and platform support](decisions/weather.md) | Weather, recovery, shared features and releases |
-| D86–D115 | [Guidance and recent changes](decisions/guidance.md) | Route guidance, layout, privacy, layers, statistics and release notes |
+| D86–D116 | [Guidance and recent changes](decisions/guidance.md) | Route guidance, layout, privacy, layers, statistics and release notes |
 
 When adding a decision, keep existing numbers. Record the owner, date, reason and
 alternative considered. Link the decision from the feature guide in the same change.

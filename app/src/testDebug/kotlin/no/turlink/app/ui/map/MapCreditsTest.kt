@@ -372,8 +372,9 @@ class MapCreditsTest {
             node("map-credits-walker").assertTextEquals("Kari Eksempel, turgåer (CC BY 4.0)")
             assertFalse(says("Turrutebasen"))
         }
-        // So does one of the list once its panel is closed: the paths around it are off the map.
-        box(catalogueShown(list(routeBody("a")).looking(walkerPreviewBody("w")), null, finding = true, selectedOnly = true))
+        // A walker on the small card keeps the same credit while the surrounding rows are off the map.
+        val walker = list(routeBody("a")).looking(walkerPreviewBody("w"))
+        box(catalogueShown(walker.copy(card = walker.open, open = null), null, finding = true, selectedOnly = true))
         node("map-credits-walker").assertTextEquals("Kari Eksempel, turgåer (CC BY 4.0)")
         assertFalse(says("Turrutebasen"))
 

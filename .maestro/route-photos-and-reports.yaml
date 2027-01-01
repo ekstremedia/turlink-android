@@ -19,16 +19,13 @@ appId: no.turlink.app
 - tapOn:
     id: "route-photo-locate"
 - waitForAnimationToEnd
-- tapOn:
-    id: "map-finder-close"
-- assertVisible:
-    id: "route-selected-open"
+# Locating a photo keeps the route open. Its pin belongs only to the details.
 - extendedWaitUntil:
     visible:
       id: "route-photo-pin"
     timeout: 10000
-- tapOn:
-    id: "route-selected-open"
+- assertVisible:
+    id: "route-preview"
 - scrollUntilVisible:
     element:
       id: "route-messages-toggle"
@@ -67,7 +64,9 @@ appId: no.turlink.app
     id: "route-report-cancel"
 - tapOn:
     id: "map-finder-close"
-- tapOn:
-    id: "route-selected-clear"
+- assertNotVisible:
+    id: "route-card"
+- assertNotVisible:
+    id: "route-preview"
 - assertNotVisible:
     id: "route-photo-pin"

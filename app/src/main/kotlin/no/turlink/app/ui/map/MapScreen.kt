@@ -5,13 +5,12 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
 import android.view.Surface
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateIntAsState
@@ -41,7 +40,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentWidth
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -104,7 +102,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import no.turlink.app.BuildConfig
 import no.turlink.app.R
 import no.turlink.app.account.AccountUiState
-import no.turlink.app.favourites.FavouritesState
 import no.turlink.app.follow.FollowAsk
 import no.turlink.app.follow.FollowState
 import no.turlink.app.i18n.AppLocale
@@ -137,14 +134,12 @@ import no.turlink.app.recording.service.PositionSource
 import no.turlink.app.recording.service.RecordingHost
 import no.turlink.app.routes.CourseMark
 import no.turlink.app.routes.OpenRoute
-import no.turlink.app.routes.RouteFinderState
 import no.turlink.app.routes.RoutePaths
 import no.turlink.app.routes.RoutePress
 import no.turlink.app.routes.RouteProblem
 import no.turlink.app.routes.RouteStory
 import no.turlink.app.routes.RouteWords
 import no.turlink.app.sync.SharePhase
-import no.turlink.app.trips.FinderGroups
 import no.turlink.app.trips.FinderRow
 import no.turlink.app.trips.FinderStatus
 import no.turlink.app.trips.HeatStatus
@@ -169,7 +164,6 @@ import no.turlink.app.ui.theme.WebIcon
 import no.turlink.app.ui.theme.wordsAtStart
 import no.turlink.app.ui.warnings.SheetView
 import no.turlink.app.ui.warnings.WarningDialog
-import no.turlink.app.ui.warnings.along
 import no.turlink.app.ui.warnings.here
 import no.turlink.app.ui.warnings.rememberWarningWords
 import no.turlink.app.warnings.Source
@@ -430,7 +424,8 @@ fun MapScreen(
     val discovery = settings.routes && !recording && following == null && review == null && trimSubject == null && ui.placing == null
     RouteDiscovery(model, calls, enabled = inFront && mapDrawn && discovery)
     val catalogue = !recording && ui.showsCatalogue(found.open?.favourite == true)
-    val selection = found.open?.takeIf { catalogue }
+    val selection = (found.open ?: found.card)?.takeIf { catalogue }
+    val walkGroups by model.groups.collectHere()
     val overlay =
         Overlay(
             walk = state.line,
@@ -438,7 +433,7 @@ fun MapScreen(
             // A walk is private (R19, R41): while one is recorded nothing of other trips is drawn.
             tracks =
                 when {
-                    recording || selection != null -> TracksView(emptyList(), emptyList(), emptyList())
+                    recording -> TracksView(emptyList(), emptyList(), emptyList())
                     // The trip that is trimmed is drawn by the trimmer alone, or its cut ends would show under the dashes (R44).
                     trimSubject != null -> tracks.without(trimming?.uuid)
                     else -> tracks
@@ -446,7 +441,6 @@ fun MapScreen(
             heat =
                 if (signedIn &&
                     settings.heat &&
-                    selection == null &&
                     !recording &&
                     settings.heatFriends == browse.heat.friends
                 ) {
@@ -464,7 +458,18 @@ fun MapScreen(
             emptied = emptied,
         )
 
-    // ---- The finder. Collapsing the preview keeps its line and photo covers.
+    // A press is resolved locally against only the layers that are on this map.
+    val touch =
+        if (!recording && following == null && review == null && ui.placing == null && !ui.mine) {
+            TrailPress(ui.routesView, overlay.tracks, walkGroups?.own.orEmpty(), model.cards::press)
+        } else {
+            null
+        }
+    LaunchedEffect(overlay.tracks.owners, overlay.heat, ui.routesView.pages, settings.routes) {
+        model.cards.visible(overlay.tracks, overlay.heat, public = settings.routes)
+    }
+
+    // ---- The finder. Only an opened route owns the camera and report pins.
     val finding = ui.finder && !recording
     val near = RoutesOnMap.near(camera)
     // A route too small to be seen as a line has a dot. That changes slowly with the zoom, so it is worked out for halves of it.
@@ -482,17 +487,22 @@ fun MapScreen(
     val picking by model.reports.picking.collectAsStateWithLifecycle(false)
     val reportPin by model.reports.pin.collectAsStateWithLifecycle(null)
     val paths =
-        remember(found, near, zoomStep, discovery, catalogue, ui.finderTab, ui.routeSelected, reportPin) {
+        remember(found, near, zoomStep, discovery, catalogue, ui.finderTab, ui.routesView, reportPin) {
             val scale = camera?.metresPerPixel
             if (scale != null && (discovery || selection != null)) {
-                RoutePaths.of(
-                    if (catalogue) found else found.copy(open = null),
-                    near && discovery,
-                    scale,
-                    ui.routeSelected,
-                    reportPin,
-                    listed = discovery && finding && ui.finderTab == FinderTab.PUBLIC,
-                )
+                val chosen = (ui.routesView.current as? Trail.Public)?.hit
+                RoutePaths
+                    .of(
+                        found.copy(open = selection),
+                        near && discovery,
+                        scale,
+                        ui.routeSelected,
+                        reportPin,
+                        listed = discovery && ui.routesView.step == RouteView.Step.LIST && ui.finderTab == FinderTab.PUBLIC,
+                    ).copy(
+                        dimmed = ui.routesView.selection,
+                        part = selection?.part ?: chosen?.part.takeIf { selection?.loading == true },
+                    )
             } else {
                 null
             }
@@ -633,20 +643,15 @@ fun MapScreen(
                     onCamera = model::cameraMoved,
                     onGesture = model::gesture,
                     onSettled = model::viewSettled,
-                    onTrip = model::openReview,
+                    trailPress = touch,
                     paths = paths,
-                    showcase = showcase.takeUnless { picking },
+                    showcase = showcase.takeUnless { picking || ui.routeSelected },
                     course = course,
                     trim = trimLine?.let { line -> trimming?.let { TrimShown(line, it.ends) } },
                     covered = underPanel,
                     column = column,
                     finderOpen = ui.finder,
                     onGround = model.routes::groundSeen,
-                    onPaths = { hits ->
-                        model.setFinder(true)
-                        model.setFinderTab(FinderTab.PUBLIC)
-                        model.routes.press(hits)
-                    },
                     onPart = model.routes.finder::choosePart,
                     // The blank style that stands in while the chosen one is on its way is not the map; late, it is what there is.
                     onDrawn = { late ->
@@ -925,33 +930,42 @@ internal fun MapPaneLayer(
     // stays: a finder, list or review hidden under those controls is still closed first, then the placing.
     val liveState = model.live.state.collectAsState()
     val friendOpen by remember { derivedStateOf { liveState.value.focusedWalk?.position != null } }
-    BackHandler(
-        enabled =
-            ui.menu || ui.weather || half != null || friendOpen || ui.finder || ui.mine || placing || full || ui.layers || review != null,
-    ) {
-        when {
-            ui.menu -> model.setMenu(false)
-            ui.layers -> model.setLayers(false)
-            half != null -> model.closePair()
-            // The forecast panel closes where Escape closes it on the web: after the layers menu, before the rest (R38).
-            ui.weather -> model.closeWeather()
-            // A friend's open card, before what lies under it.
-            friendOpen -> model.live.dismiss()
-            full && !placing -> model.setFullscreen(false)
-            // One step back at a time: the report's wait for a press on the map, from a route to the list, and then out.
-            ui.finder && model.reports.stopPicking() -> {}
-            ui.finder -> {
-                // "Mine and shared" has a step of its own only while a favourite is looked at in it (R51).
-                val none = ui.finderTab == FinderTab.MINE && found.open?.favourite != true
-                if (none || !model.routes.finder.back()) model.setFinder(false)
+    val backSlide =
+        mapBack(
+            moving = ui.routesView.selection || ui.finder,
+            wide = wide,
+            enabled =
+                ui.menu ||
+                    ui.weather ||
+                    half != null ||
+                    friendOpen ||
+                    ui.finder ||
+                    ui.routeSelected ||
+                    ui.mine ||
+                    placing ||
+                    full ||
+                    ui.layers ||
+                    review != null,
+        ) {
+            when {
+                ui.menu -> model.setMenu(false)
+                ui.layers -> model.setLayers(false)
+                half != null -> model.closePair()
+                // The forecast panel closes where Escape closes it on the web: after the layers menu, before the rest (R38).
+                ui.weather -> model.closeWeather()
+                // A friend's open card, before what lies under it.
+                friendOpen -> model.live.dismiss()
+                full && !placing -> model.setFullscreen(false)
+                // One step back at a time: the report's wait for a press on the map, from a route to the list, and then out.
+                ui.finder && model.reports.stopPicking() -> {}
+                ui.finder || ui.routeSelected -> model.cards.back()
+                ui.mine -> model.setMine(false)
+                // The trimmer goes first and cuts nothing; while the server is asked there is nothing to go back from.
+                trimming != null -> model.trimmer.cancel()
+                review != null -> model.backReview()
+                placing -> model.cancelPlacing()
             }
-            ui.mine -> model.setMine(false)
-            // The trimmer goes first and cuts nothing; while the server is asked there is nothing to go back from.
-            trimming != null -> model.trimmer.cancel()
-            review != null -> model.closeReview()
-            placing -> model.cancelPlacing()
         }
-    }
 
     val reviewed = review?.trip?.takeIf { review.status == ReviewStatus.READY }
     val reviewTitle = reviewed?.let { rowTitle(it.name, it.startedAtMs, it.utcOffsetS) }.orEmpty()
@@ -1243,7 +1257,7 @@ internal fun MapPaneLayer(
     // ---- The finder and the own list, wherever they stand
     val finder =
         FinderShown(
-            ui.finderTab,
+            if (ui.routesView.step == RouteView.Step.OPEN && found.open?.favourite != true) FinderTab.PUBLIC else ui.finderTab,
             badges.sharedTrips,
             found,
             followedRoute(following),
@@ -1256,22 +1270,16 @@ internal fun MapPaneLayer(
     val routeWords =
         remember(language, resources) { RouteWords(NumbersFormat.style(language)) { id, args -> resources.getString(id, *args) } }
     val mine = MineShown(groups?.own, visibility, ui.query, browse.finder, browse.listComplete)
-    // What the previewed route runs into (R52), in words, for its preview in either view of the finder.
-    val along by model.warnings.along.collectHere()
-    val alongSaid = remember(along, warningWords) { along?.let(warningWords::along) }
-    val finderPane: @Composable (FinderShown, Dp, Modifier, PaddingValues) -> Unit = { shown, high, place, around ->
-        val at = position?.at
-        val here = remember(at) { at?.let { LonLatPoint(it.lon, it.lat) } }
-        val looked = shown.routes.open
-        // What a favourite opened stands in "Mine and shared" (R51); every other preview in the public view. The star is of the one
-        // that is on show, once it has its answer and it is known whether it is a favourite.
-        val star =
-            looked
-                ?.preview
-                ?.takeIf { shown.favourites.list != null && looked.favourite == (shown.tab == FinderTab.MINE) }
-                ?.let { preview ->
-                    PaneStar(shown.favourites.has(preview.summary)) {
-                        // What it is at the press, not at the last drawing: two quick presses are a save and its removal.
+    val small = ui.routesView.takeIf { it.card && !recording && following == null && !reviewing && !placing && !ui.weather }
+    val cardPane: @Composable (RouteView, Modifier) -> Unit = { view, place ->
+        val controls = model.cards
+        if (view.step == RouteView.Step.PICK) {
+            RoutePicker(view, routeWords, controls::page, controls::close, place.then(backSlide))
+        } else {
+            val card = found.card
+            val star =
+                card?.preview?.takeIf { favourites.list != null }?.let { preview ->
+                    PaneStar(favourites.has(preview.summary)) {
                         model.star(
                             preview,
                             !model.favourites.state.value
@@ -1279,82 +1287,21 @@ internal fun MapPaneLayer(
                         )
                     }
                 }
-        // Back stands in the tabs' place only over what this view shows: a favourite in "Mine and shared", the rest in the public one.
-        val stepped = if (looked != null) looked.favourite == (shown.tab == FinderTab.MINE) else shown.tab == FinderTab.PUBLIC
-        val routes: @Composable (RouteFinderState) -> Unit = { state ->
-            RoutePane(
-                state = state,
-                followed = shown.followed,
-                position = here,
-                words = routeWords,
-                actions = routeActions(model.routes, actions.onFollowRoute, showcase),
-                report = remember(signedIn) { ReportSlot(model.reports, signedIn, actions.onOpenAccount) },
-                favourites = shown.favourites,
-                wait = waiting,
-                warnings = alongSaid,
-                onWarning = { model.warnings.sheet.open(SheetView.One(it.item), day = it.day) },
+            RouteCard(
+                view,
+                card,
+                routeWords,
+                star,
+                showcase,
+                controls::open,
+                controls::close,
+                controls::page,
+                controls::pick,
+                place.then(backSlide),
             )
         }
-        FinderPane(
-            around = around,
-            tab = shown.tab,
-            sharedTrips = shown.sharedTrips,
-            height = high,
-            onTab = model::setFinderTab,
-            onClose = model::dismissFinder,
-            modifier = place,
-            star = star,
-            head = if (stepped) routeHead(shown.routes, routeWords) { model.routes.finder.back() } else null,
-            public = { routes(shown.routes.copy(open = looked?.takeUnless { it.favourite })) },
-            mine = {
-                // Kept over a look at a favourite, so that Back finds the list where it was.
-                val scroll = rememberLazyListState()
-                val kept = looked?.takeIf { it.favourite }
-                AnimatedContent(
-                    targetState = kept,
-                    modifier = Modifier.fillMaxSize(),
-                    contentKey = { it != null },
-                    transitionSpec = { stepping(if (targetState != null) 1 else -1) },
-                    label = "a favourite",
-                ) { open ->
-                    Leaving((open != null) != (kept != null), Modifier.fillMaxSize()) {
-                        if (open != null) {
-                            routes(shown.routes.copy(open = open, choices = null))
-                        } else {
-                            // The rows of an account that is gone have no way out: another list stands there in the same frame.
-                            key(model.emptied.collectHere().value) {
-                                MineAndShared(
-                                    groups = shown.groups,
-                                    query = shown.query,
-                                    status = shown.status,
-                                    sharedKnown = shown.sharedKnown,
-                                    signedIn = signedIn,
-                                    languageTag = language,
-                                    onQuery = model::setQuery,
-                                    onOpen = { row -> model.openReview(row.uuid) },
-                                    onMine = { model.setMine(true) },
-                                    onSignIn = actions.onOpenAccount,
-                                    onAdd = model::notReady,
-                                    favourites =
-                                        FavouritesUi(
-                                            state = shown.favourites,
-                                            words = routeWords,
-                                            position = here,
-                                            onOpen = { row ->
-                                                row.favourite.opens?.let { model.routes.finder.openFavourite(it.id, row.title) }
-                                            },
-                                            onRemove = model::removeFavourite,
-                                            onRetry = model::retryFavourites,
-                                        ),
-                                    scroll = scroll,
-                                )
-                            }
-                        }
-                    }
-                }
-            },
-        )
     }
+    val finderPane = finderPanel(model, ui, position?.at, routeWords, signedIn, actions, showcase, waiting, backSlide)
     val minePane: @Composable (MineShown, Modifier, PaddingValues) -> Unit = { shown, place, around ->
         MyTracks(
             rows = shown.rows,
@@ -1457,18 +1404,9 @@ internal fun MapPaneLayer(
             val chipGrows = onChip?.card != null || panelShown != null
             // One the panel is closing into stays where it was, should it go on the way: the panel is still headed there.
             val chipAimedAt = weatherGrow.arrival?.moving == true
-            val routeName =
-                found.open
-                    ?.preview
-                    ?.summary
-                    ?.takeIf { ui.routeSelected && !recording && !reviewing && !placing && !ui.weather }
-                    ?.let(routeWords::title)
-            // Leave the clear button available on very short maps where notes or radar leave room for one card.
-            val bothHeight = with(density) { (PaneInset + ToolSize + 8.dp + 48.dp + StackGap).roundToPx() }
-            val fitsBoth by remember(bothHeight) { derivedStateOf { footTop.intValue >= bothHeight } }
-            val weatherHere = onChip.takeIf { routeName == null || fitsBoth }
+            val wideCard = small.takeIf { wide && !lowScreen }
             SlotPane(
-                (weatherHere to routeName).takeIf { weatherHere != null || routeName != null },
+                (onChip to wideCard).takeIf { onChip != null || wideCard != null },
                 if (chipGrows && weatherGrow.arrival != null) EnterTransition.None else Motion.slideIn(Motion.Edge.LEFT),
                 if (chipAimedAt || (chipGrows && weatherGrows)) ExitTransition.None else Motion.slideOut(Motion.Edge.LEFT),
                 Modifier.padding(start = PaneInset, top = PaneInset, end = PaneInset + ToolStrip),
@@ -1489,18 +1427,8 @@ internal fun MapPaneLayer(
                             },
                         )
                     }
-                    MotionPane(route, Motion.fade(), Motion.fadeAway()) { name ->
-                        Box(
-                            Modifier
-                                .padding(top = if (weather != null) 8.dp else 0.dp)
-                                .onGloballyPositioned { showcase?.badge = it.boundsInRoot() },
-                        ) {
-                            SelectedRoute(
-                                name,
-                                onOpen = { model.setFinder(true) },
-                                onClear = { model.setFinder(false) },
-                            )
-                        }
+                    MotionPane(route, Motion.fade(), Motion.fadeAway()) { view ->
+                        cardPane(view, Modifier.padding(top = if (weather != null) 12.dp else 0.dp).width(368.dp))
                     }
                 }
             }
@@ -1857,7 +1785,19 @@ internal fun MapPaneLayer(
                     bottom = FootMargin + bars.bare,
                 )
             val edges = Modifier.toTheEdges(around)
-            SlotPane(finder.takeIf { panel && ui.finder }, rise, sink, edges) { finderPane(it, rooms.finder, Modifier, around) }
+            // One bottom slot grows upwards from the card, with its title at the top from the first frame.
+            val docked = small.takeIf { !wide || lowScreen }
+            val visit = (finder to docked).takeIf { docked != null || panel && ui.finder }
+            SlotPane(visit, rise, sink, edges) { (shown, card) ->
+                Box(Modifier.fillMaxWidth().animateContentSize(Motion.screen())) {
+                    if (card != null) {
+                        val place = Modifier.padding(around).padding(horizontal = 12.dp)
+                        cardPane(card, if (lowWide) place.width(320.dp) else place)
+                    } else {
+                        finderPane(shown, if (ui.routesView.full) rooms.list else rooms.finder, Modifier, around)
+                    }
+                }
+            }
             SlotPane(mine.takeIf { panel && ui.mine }, rise, sink, edges) {
                 minePane(it, Modifier.heightIn(max = rooms.list + around.calculateBottomPadding()), around)
             }
@@ -2202,30 +2142,6 @@ private data class RouteSheetShown(
     val about: Boolean,
 )
 
-/** What the public view asks of [routes]. */
-private fun routeActions(
-    routes: RoutesOnMap,
-    onFollow: () -> Unit,
-    showcase: RouteShowcase?,
-): RouteActions =
-    with(routes.finder) {
-        RouteActions(
-            showcase = showcase,
-            onType = ::type,
-            onSubmit = ::submit,
-            onToggle = ::toggle,
-            onEvery = ::everyActivity,
-            onSelect = ::select,
-            onPart = ::choosePart,
-            onRetry = ::retry,
-            onRest = ::fetchRest,
-            onWiden = ::widen,
-            onSearchEvery = ::searchEveryActivity,
-            onNearEnd = ::nearEnd,
-            onFollow = onFollow,
-        )
-    }
-
 /**
  * The clock, read when [key] is new and, while [counting], again each minute the map is in front: what is counted down is
  * never read off an old one.
@@ -2350,19 +2266,6 @@ internal fun outingStart(
 /** What the finder needs to know of what is followed; null while nothing is. */
 private fun followedRoute(following: FollowState?): FollowedRoute? =
     following?.let { FollowedRoute(it.marked?.id, it.marked?.part, it.name) }
-
-/** What the finder shows. */
-private data class FinderShown(
-    val tab: FinderTab,
-    val sharedTrips: Int,
-    val routes: RouteFinderState,
-    val followed: FollowedRoute?,
-    val groups: FinderGroups?,
-    val query: String,
-    val status: FinderStatus,
-    val sharedKnown: Boolean,
-    val favourites: FavouritesState,
-)
 
 /** What "My tracks" shows. */
 private data class MineShown(

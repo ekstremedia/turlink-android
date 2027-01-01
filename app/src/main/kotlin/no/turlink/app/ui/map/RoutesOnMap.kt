@@ -185,8 +185,7 @@ class RoutesOnMap(
         val to = before
         before = null
         stays = false
-        // Closing the finder leaves the map where it is.
-        if (to == null || finder.closed) return
+        if (to == null) return
         ground = groundBefore
         move(MapCommand.Show(to))
         if (unchosen) letsGo()

@@ -1,0 +1,65 @@
+# Local synthetic fixture in portrait, centred on one saved walk and two marked routes.
+# Show the walk in both My tracks and Heat. It must count only once. Use Bokmål or English.
+appId: no.turlink.app
+---
+- tapOn:
+    point: "50%,50%"
+- extendedWaitUntil:
+    visible:
+      id: "route-card"
+    timeout: 10000
+- assertVisible:
+    id: "route-pages"
+- assertVisible:
+    text: "1 (av 3 her|of 3 here)"
+- assertNotVisible:
+    id: "route-favourite"
+- tapOn:
+    id: "route-next"
+- extendedWaitUntil:
+    visible:
+      id: "route-favourite"
+    timeout: 10000
+- assertVisible:
+    id: "route-pages"
+- assertVisible:
+    text: "2 (av 3 her|of 3 here)"
+- takeScreenshot: route-card-pages
+- tapOn:
+    id: "route-pages"
+- assertVisible:
+    id: "route-pick"
+- assertVisible:
+    id: "route-choice-1"
+    checked: true
+- tapOn:
+    id: "route-choice-2"
+- assertVisible:
+    id: "route-pages"
+- assertVisible:
+    text: "3 (av 3 her|of 3 here)"
+- tapOn:
+    id: "route-previous"
+- swipe:
+    from:
+      id: "route-card"
+    direction: RIGHT
+- assertVisible:
+    id: "route-pages"
+- assertVisible:
+    text: "1 (av 3 her|of 3 here)"
+- tapOn:
+    id: "route-preview-title"
+- extendedWaitUntil:
+    visible:
+      id: "map-review-title"
+    timeout: 10000
+- back
+- assertVisible:
+    id: "route-card"
+- tapOn:
+    id: "map-finder-close"
+- assertNotVisible:
+    id: "route-card"
+- assertVisible:
+    id: "map-find"

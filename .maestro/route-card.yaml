@@ -1,0 +1,66 @@
+# Open a synthetic map view on the local test site, centred on a single marked line.
+# The phone is upright, the list is closed and the map is at rest, with no position follow.
+appId: no.turlink.app
+---
+- assertVisible:
+    id: "map-find"
+- assertNotVisible:
+    id: "map-finder"
+- tapOn:
+    point: "50%,50%"
+- extendedWaitUntil:
+    visible:
+      id: "route-card"
+    timeout: 10000
+- assertNotVisible:
+    id: "route-preview"
+- assertNotVisible:
+    id: "route-pages"
+- waitForAnimationToEnd
+- takeScreenshot: route-card
+# A second press at that point works because the first press left the camera alone.
+- tapOn:
+    point: "50%,50%"
+- extendedWaitUntil:
+    visible:
+      id: "route-preview"
+    timeout: 10000
+- assertNotVisible:
+    id: "route-card"
+- tapOn:
+    id: "route-handle"
+- waitForAnimationToEnd
+- back
+- assertVisible:
+    id: "route-preview"
+- back
+- extendedWaitUntil:
+    visible:
+      id: "route-card"
+    timeout: 10000
+- waitForAnimationToEnd
+- back
+- assertNotVisible:
+    id: "route-card"
+- assertVisible:
+    id: "map-find"
+- tapOn:
+    point: "50%,50%"
+- extendedWaitUntil:
+    visible:
+      id: "route-card"
+    timeout: 5000
+- tapOn:
+    id: "route-card"
+- extendedWaitUntil:
+    visible:
+      id: "route-preview"
+    timeout: 10000
+- tapOn:
+    id: "map-finder-close"
+- assertNotVisible:
+    id: "map-finder"
+- assertNotVisible:
+    id: "route-card"
+- assertVisible:
+    id: "map-find"

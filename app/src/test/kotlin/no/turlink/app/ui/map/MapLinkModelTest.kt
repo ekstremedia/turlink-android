@@ -781,7 +781,7 @@ class MapLinkModelTest {
     }
 
     @Test
-    fun `the selected line stays in the view link until another view clears it`() {
+    fun `closing a preview immediately omits it from the shared view`() {
         camera()
         open(ViewLink(place.copy(route = route)))
         eventually {
@@ -791,7 +791,7 @@ class MapLinkModelTest {
         model.dismissFinder()
         idle()
         assertFalse(model.ui.value.finder)
-        assertEquals(route, ViewLink.read(model.viewLink(null)!!.substringAfter('#')).view?.route)
+        assertNull(ViewLink.read(model.viewLink(null)!!.substringAfter('#')).view?.route)
         open(ViewLink(place))
         assertFalse(model.ui.value.finder)
         assertNull(model.routes.state.value.open)
@@ -810,7 +810,7 @@ class MapLinkModelTest {
         open(ViewLink(place))
 
         assertNull(model.routes.state.value.open)
-        assertTrue(model.ui.value.finder)
+        assertFalse(model.ui.value.finder)
         assertEquals(moved, last())
     }
 
@@ -1096,7 +1096,8 @@ class MapLinkModelTest {
         idle()
         again.mapOpened()
 
-        assertEquals(moved, last(again))
+        // A cold Room open may outlast idle(). Wait for a command, but fail on the first wrong move.
+        assertEquals(moved, eventually { last(again) })
         // The map was made anew before the move was done: it is told again, and nothing frames the route instead.
         again.mapOpened()
         assertEquals(moved, last(again))

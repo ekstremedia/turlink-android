@@ -215,6 +215,7 @@ internal class RouteLayers(
         map: MapLibreMap,
         at: PointF,
         density: Float,
+        selected: PathHit? = null,
     ): List<PathHit> {
         val layers =
             buildList {
@@ -224,10 +225,12 @@ internal class RouteLayers(
                 }
                 if (wanted && keptWalkers) add(WALKERS)
                 if (kept.second) add(DOTS)
+                // When the list closes a selected walker's own drawn line can still open its details.
+                if (kept.first && selected != null) add(CHOSEN)
             }
         if (layers.isEmpty()) return emptyList()
         val found = map.queryRenderedFeatures(around(at, PathHits.DOT_REACH_DP * density), *layers.toTypedArray())
-        return PathHits.meant(found.mapNotNull { hit(map, at, density, it) })
+        return PathHits.meant(found.mapNotNull { hit(map, at, density, it, selected) })
     }
 
     private fun hit(
@@ -235,9 +238,10 @@ internal class RouteLayers(
         at: PointF,
         density: Float,
         feature: Feature,
+        selected: PathHit?,
     ): PathHit? {
         fun text(key: String) = if (feature.hasNonNullValueForProperty(key)) feature.getProperty(key).asString else null
-        val id = text(ROUTE) ?: return null
+        val id = text(ROUTE) ?: selected?.id ?: return null
 
         fun away(line: List<Point>): Double {
             val places = line.map { map.projection.toScreenLocation(LatLng(it.latitude(), it.longitude())) }
@@ -245,7 +249,10 @@ internal class RouteLayers(
         }
         return when (val shape = feature.geometry()) {
             is Point -> PathHit(id, away(listOf(shape)), dot = true)
-            is LineString -> tileHit(id, away(shape.coordinates()), ::text)
+            is LineString -> {
+                val dp = away(shape.coordinates())
+                if (text(ROUTE) == null) selected?.copy(dp = dp) else tileHit(id, dp, ::text)
+            }
             is MultiLineString -> tileHit(id, shape.coordinates().minOfOrNull(::away) ?: return null, ::text)
             else -> null
         }

@@ -7,7 +7,6 @@ import no.turlink.app.trips.heatJson
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Rendering keeps geometry, gaps and strength from the grouped reply. Pointer hits remain local. */
@@ -52,12 +51,8 @@ class HeatLayersTest {
 
     @Test
     fun aSingleWalkOpensEvenWhenTheNativeMapReturnsItFromMultipleTiles() {
-        val heat = HeatWalks(listOf(trail))
-        val opened = mutableListOf<String>()
-        assertFalse(heat.pick(emptySequence(), opened::add))
-        assertTrue(heat.pick(sequenceOf(trail, trail), opened::add))
-        assertEquals(listOf("h1"), opened)
-        assertTrue(heat.choices.isEmpty())
+        val pages = trailsHere((trail.walks + trail.walks).map { Trail.Walk(it, 0.0) })
+        assertEquals("h1", (pages.single() as Trail.Walk).row.uuid)
     }
 
     @Test
@@ -67,15 +62,24 @@ class HeatLayersTest {
         val start = System.nanoTime()
         val geo = heatLines(heat.trails, heat.generation)
         val drawn = System.nanoTime()
-        assertTrue(heat.pick(sequenceOf(many)) { error("A shared path needs the chooser") })
+        val pages = trailsHere(many.walks.map { Trail.Walk(it, 0.0) })
         val picked = System.nanoTime()
         println(
             "5000 grouped walks: ${geo.length} GeoJSON chars, ${(drawn - start) / 1000} us to draw, ${(picked - drawn) / 1000} us to choose",
         )
         assertEquals(1, JSONObject(geo).getJSONArray("features").length())
-        assertEquals(5000, heat.choices.size)
-        assertEquals("walk-4999", heat.choices.first().uuid)
-        heat.dismiss()
-        assertTrue(heat.choices.isEmpty())
+        assertEquals(5000, pages.size)
+        assertEquals("walk-4999", (pages.first() as Trail.Walk).row.uuid)
+        assertEquals(
+            RouteView.Step.PICK,
+            RouteView.Map
+                .press(
+                    pages,
+                    many.parts
+                        .first()
+                        .line
+                        .first(),
+                ).step,
+        )
     }
 }

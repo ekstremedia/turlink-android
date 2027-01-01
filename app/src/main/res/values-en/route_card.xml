@@ -1,0 +1,8 @@
+<resources>
+    <string name="routes_yours">Your walk</string>
+    <string name="routes_page">%1$s of %2$s here</string>
+    <string name="routes_previous">Previous</string>
+    <string name="routes_next">Next</string>
+    <string name="routes_expand">Show full route</string>
+    <string name="routes_collapse">Show less</string>
+</resources>

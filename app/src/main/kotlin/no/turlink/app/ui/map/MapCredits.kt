@@ -109,7 +109,7 @@ internal fun catalogueShown(
     selectedOnly: Boolean = false,
 ): CatalogueShown? {
     val marked = following?.marked
-    val looked = found.open?.preview.takeIf { finding }
+    val looked = (found.open ?: found.card)?.preview.takeIf { finding }
     val listed = finding && !selectedOnly && found.open?.favourite != true
 
     // Beside what is looked at, which its own notice tells of.

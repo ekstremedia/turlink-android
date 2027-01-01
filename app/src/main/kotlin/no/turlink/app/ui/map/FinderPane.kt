@@ -108,6 +108,7 @@ internal fun FinderPane(
     star: PaneStar? = null,
     /** Null over a view's own list, which has the two views' tabs there. */
     head: PaneHead? = null,
+    detail: DetailHead? = null,
     /** What its ground has round it ([toTheEdges]); [height] is without it. */
     around: PaddingValues = NothingAround,
     public: @Composable () -> Unit,
@@ -121,44 +122,55 @@ internal fun FinderPane(
         around = around,
     ) {
         Column(Modifier.padding(horizontal = SheetInset)) {
-            val line by animateFloatAsState(if (head != null) 1f else 0f, Motion.pane(), label = "the line under the head")
-            val ink = MaterialTheme.colorScheme.outlineVariant
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .drawBehind {
-                        // From edge to edge of the panel, for what is under it scrolls beneath it.
-                        val out = SheetInset.toPx()
-                        val y = size.height - 0.5.dp.toPx()
-                        drawLine(ink, Offset(-out, y), Offset(size.width + out, y), 1.dp.toPx(), alpha = line)
-                    }.padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                AnimatedContent(
-                    targetState = head,
-                    modifier = Modifier.weight(1f),
-                    contentKey = { it?.run { depth to word } },
-                    transitionSpec = {
-                        stepping((targetState?.depth ?: 0) - (initialState?.depth ?: 0)) using
-                            SizeTransform(clip = false) { _, _ -> Motion.pane() }
-                    },
-                    contentAlignment = Alignment.CenterStart,
-                    label = "the finder's head",
-                ) { shown ->
-                    Leaving(shown?.depth != head?.depth || shown?.word != head?.word) {
-                        if (shown != null) {
-                            BackTo(shown) { steps.back(shown.onBack) }
-                        } else {
-                            Tabs(tab, sharedTrips) { steps.press { onTab(it) } }
+            if (detail != null) {
+                detail.Handle()
+                if (head != null) BackTo(head) { steps.back(head.onBack) }
+                RouteCardHead(
+                    name = detail.name,
+                    onOpen = null,
+                    onClose = { steps.press(onClose) },
+                    star = star?.let { { Star(it) } },
+                )
+            } else {
+                val line by animateFloatAsState(if (head != null) 1f else 0f, Motion.pane(), label = "the line under the head")
+                val ink = MaterialTheme.colorScheme.outlineVariant
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .drawBehind {
+                            // From edge to edge of the panel, for what is under it scrolls beneath it.
+                            val out = SheetInset.toPx()
+                            val y = size.height - 0.5.dp.toPx()
+                            drawLine(ink, Offset(-out, y), Offset(size.width + out, y), 1.dp.toPx(), alpha = line)
+                        }.padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AnimatedContent(
+                        targetState = head,
+                        modifier = Modifier.weight(1f),
+                        contentKey = { it?.run { depth to word } },
+                        transitionSpec = {
+                            stepping((targetState?.depth ?: 0) - (initialState?.depth ?: 0)) using
+                                SizeTransform(clip = false) { _, _ -> Motion.pane() }
+                        },
+                        contentAlignment = Alignment.CenterStart,
+                        label = "the finder's head",
+                    ) { shown ->
+                        Leaving(shown?.depth != head?.depth || shown?.word != head?.word) {
+                            if (shown != null) {
+                                BackTo(shown) { steps.back(shown.onBack) }
+                            } else {
+                                Tabs(tab, sharedTrips) { steps.press { onTab(it) } }
+                            }
                         }
                     }
+                    MotionPane(
+                        star,
+                        Motion.fade() + expandHorizontally(Motion.pane()),
+                        Motion.fadeAway() + shrinkHorizontally(Motion.pane()),
+                    ) { Star(it) }
+                    CloseCross(stringResource(R.string.nav_close), "map-finder-close", { steps.press(onClose) }, CrossAtEdge)
                 }
-                MotionPane(
-                    star,
-                    Motion.fade() + expandHorizontally(Motion.pane()),
-                    Motion.fadeAway() + shrinkHorizontally(Motion.pane()),
-                ) { Star(it) }
-                CloseCross(stringResource(R.string.nav_close), "map-finder-close", { steps.press(onClose) }, CrossAtEdge)
             }
             AnimatedContent(
                 targetState = tab,
@@ -240,7 +252,7 @@ private val ARROW_ROOM = 7.dp
 
 /** `route-favourite`, beside the ✕: filled where it is a favourite, and a screen reader hears what a press does. */
 @Composable
-private fun Star(star: PaneStar) {
+internal fun Star(star: PaneStar) {
     val label = stringResource(if (star.on) R.string.routes_favourite_remove else R.string.routes_favourite_add)
     val colour = LocalContentColor.current
     IconToggleButton(

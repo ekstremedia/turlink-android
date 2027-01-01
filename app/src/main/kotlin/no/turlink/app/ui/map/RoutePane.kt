@@ -125,6 +125,7 @@ internal class RouteActions(
     val onNearEnd: () -> Unit = {},
     val onFollow: () -> Unit = {},
     val showcase: RouteShowcase? = null,
+    val headingShown: Boolean = false,
 )
 
 /** What is followed while the finder is open. [id] is null for a trip. */
@@ -713,33 +714,6 @@ private fun Choices(
                 ) { actions.onSelect(pick) }
                 HorizontalDivider()
             }
-        }
-    }
-}
-
-/** The route left on the map. The name reopens its details and the cross clears just this selection. */
-@Composable
-internal fun SelectedRoute(
-    title: String,
-    onOpen: () -> Unit,
-    onClear: () -> Unit,
-) {
-    Pane(Modifier.widthIn(max = 440.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                Modifier
-                    .weight(1f, fill = false)
-                    .heightIn(min = 48.dp)
-                    .clickable(role = Role.Button, onClick = onOpen)
-                    .testTag("route-selected-open")
-                    .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                WebIcon(R.drawable.ic_web_route, tint = MaterialTheme.colorScheme.secondary)
-                Text(title, style = MaterialTheme.typography.titleSmall.words(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-            CloseCross(stringResource(R.string.routes_selection_clear), "route-selected-clear", onClear)
         }
     }
 }
