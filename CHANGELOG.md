@@ -5,6 +5,7 @@ Record Google Play dates and versions only after public availability is confirme
 
 ## Unreleased
 
+- 2027-01-01 · [turlink#95](https://github.com/ekstremedia/turlink/issues/95) · Tap or pull down the line above a route or recording to see more of the map. The row stays the same colour when pressed, and reopening the panel preserves your scroll position.
 - 2027-01-01 · [turlink#89](https://github.com/ekstremedia/turlink/issues/89) · Choose a walk from the overlap list to open its review directly. The arrows bring each route back into view after a pan. Hold a section in the strip to see its line and tap to choose it. The info circle beside a walk’s name opens the review, with the date and recorded start and finish times.
 
 - 2027-01-01 · [turlink#89](https://github.com/ekstremedia/turlink/issues/89) · Tap a route to see it on the map with Follow beside the distance. Drag the handle down to the title for more map space, or up for details. The same handle works while following or recording.

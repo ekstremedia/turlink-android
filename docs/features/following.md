@@ -22,6 +22,11 @@ goal when reached. The sheet for either activity closes the other.
 For a public route, use the followed part only if the publication still matches the saved revision. Close returns
 to guidance. Hide the action while recording and for link walks. See [D121](../decisions/guidance.md#d121).
 
+On Android phones the centred line (`route-handle`) stays above the scrolling content, as on the
+[route sheets](routes.md#marked-routes). Tap or pull down to leave the title visible. Tap or pull up to restore the
+controls at the same scroll position. The goal, alerts and recording continue. Side cards have no handle. Covered by
+`FollowPairTest` and `.maestro/follow.yaml`.
+
 Following outlives the screen. Opening the app again shows the route that is still followed, for the guest or account
 that chose it. Another account or Log out ends it. A login that ends elsewhere does not, also when the system starts the
 service again ([D108](../decisions/guidance.md#d108)). Start no route while Log out sends what is queued, and look once

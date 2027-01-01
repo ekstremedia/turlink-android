@@ -1,9 +1,13 @@
 package no.turlink.app.ui.map
 
 import android.Manifest
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import kotlinx.coroutines.CompletableDeferred
@@ -70,6 +74,38 @@ class RouteSelectionTest : WarningPanesHarness() {
         assertFalse(model.ui.value.finder)
         assertEquals(searches, api.searches.size)
         gone("route-preview", "map-finder", "route-card")
+    }
+
+    @Test
+    fun `holding the finder handle leaves the background on both sides of the line unchanged`() {
+        // Foundation draws its pressed state in Compose. Android's native ripple can be invisible to Robolectric.
+        var level = FinderLevel.HALF
+        compose.setContent {
+            FinderPane(
+                tab = FinderTab.PUBLIC,
+                sharedTrips = 0,
+                height = 320.dp,
+                onTab = {},
+                onClose = {},
+                level = level,
+                resize = { level = it },
+                public = {},
+                mine = {},
+            )
+        }
+        val handle = drawn("route-handle").assertHeightIsAtLeast(48.dp)
+        val before = handle.captureToImage().toPixelMap()
+        handle.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(350)
+        val held = handle.captureToImage().toPixelMap()
+        handle.performTouchInput { up() }
+        compose.waitForIdle()
+
+        val y = before.height / 2
+        for (x in listOf(before.width / 4, 3 * before.width / 4)) {
+            assertEquals(before[x, y], held[x, y])
+        }
+        assertEquals(FinderLevel.FULL, level)
     }
 
     @Test

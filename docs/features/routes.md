@@ -51,8 +51,8 @@ Only open details show the report and place pins. Other lines fade and remain ta
 A long title ends in an ellipsis and stays available in full to a screen reader. Tap to restore the summary.
 The selected distance and “Følg ruten” (`route-follow`) share a row when space allows. Large type stacks them.
 Warnings stay above Follow. Tap again or drag up for the full details. A drag follows the finger without a
-press highlight. The comparison card, chooser, My tracks, playback and guidance use the same handle.
-See [D121](../decisions/guidance.md#d121).
+press highlight on the 48 dp target. `RouteSelectionTest` checks a held press. The comparison card, chooser,
+My tracks, playback and guidance use the same handle. See [D121](../decisions/guidance.md#d121).
 
 At 744 dp or more, the list uses a
 392 dp column. A low landscape phone uses 320 dp. From 1112 dp the opened list row and the list can
