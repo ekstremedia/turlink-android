@@ -5,6 +5,8 @@ Record Google Play dates and versions only after public availability is confirme
 
 ## Unreleased
 
+- 2027-01-01 · [turlink#95](https://github.com/ekstremedia/turlink/issues/95) · Tap or pull down the small line at the top of the route or recording panel to see more of the map. Your goal, alerts and recording stay as they were.
+
 - 2026-12-31 · [turlink#84](https://github.com/ekstremedia/turlink/issues/84) · Tap a saved walk’s map to place a marker or move a photo. Choose a type by icon and keep the map in view while filling in the form. The editor and route suggestions now use the app’s theme so fields and buttons stay legible in dark mode.
 
 - 2026-12-31 · [turlink#77](https://github.com/ekstremedia/turlink/issues/77) · Tap photos, places and published reports on a route. Include up to three pictures in a report and choose who can see it. A selected route hides unrelated lines until cleared, and My tracks no longer covers the heatmap colours.

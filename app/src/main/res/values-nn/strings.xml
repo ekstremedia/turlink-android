@@ -1057,6 +1057,7 @@
     <string name="map_follow_whole">Vis heile ruta</string>
     <string name="map_follow_about">Om turen</string>
     <string name="map_follow_no_position">Ingen posisjon no</string>
+    <string name="map_sheet_minimize">Minimer panelet</string>
     <string name="map_walk_mine">Min tur</string>
     <string name="map_walk_no_pauses">utan pausar</string>
     <string name="map_walk_height_now">Høgd no</string>

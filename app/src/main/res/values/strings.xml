@@ -1072,6 +1072,7 @@
     <string name="map_follow_whole">Vis hele ruten</string>
     <string name="map_follow_about">Om turen</string>
     <string name="map_follow_no_position">Ingen posisjon nå</string>
+    <string name="map_sheet_minimize">Minimer panelet</string>
     <string name="map_walk_mine">Min tur</string>
     <string name="map_walk_no_pauses">uten pauser</string>
     <string name="map_walk_height_now">Høyde nå</string>

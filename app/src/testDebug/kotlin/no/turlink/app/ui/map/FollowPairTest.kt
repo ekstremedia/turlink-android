@@ -1,8 +1,10 @@
 package no.turlink.app.ui.map
 
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsSelected
@@ -11,6 +13,8 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -151,6 +155,46 @@ class FollowPairTest : MapPaneHarness() {
         back()
         gone("map-route-sheet")
         here("map-pair")
+    }
+
+    @Test
+    fun `a tap on the handle hides only the sheet and the route keeps its goal and alerts`() {
+        state = recording()
+        following = walking(goal = goal(500.0), tell = true)
+        screen()
+        press("map-pair-route")
+        compose
+            .onNodeWithTag("map-sheet-minimize")
+            .assertContentDescriptionEquals("Minimer panelet")
+            .assertHasClickAction()
+            .assertHeightIsAtLeast(48.dp)
+        press("map-sheet-minimize")
+        gone("map-route-sheet", "map-sheet-minimize")
+        here("map-pair-route", "map-pair-walk")
+        press("map-pair-route")
+        here("map-goal-clear")
+        drawn("map-follow-tell").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "På"))
+        assertTrue(asked.isEmpty())
+    }
+
+    @Test
+    fun `only a downward pull on the handle minimizes an active walk`() {
+        state = recording()
+        following = walking()
+        screen()
+        press("map-pair-walk")
+        val handle = compose.onNodeWithTag("map-sheet-minimize")
+        handle.performTouchInput { swipe(center, center.copy(y = centerY - height)) }
+        here("map-walk-sheet")
+        handle.performTouchInput { swipe(center, bottomCenter) }
+        here("map-walk-sheet")
+        handle.performTouchInput { swipe(center, center.copy(y = centerY + height)) }
+        gone("map-walk-sheet", "map-sheet-minimize")
+        here("map-pair-route", "map-pair-walk")
+        press("map-pair-walk")
+        here("map-pause", "map-finish")
+        drawn("map-status").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Tar opp"))
+        assertTrue(asked.isEmpty())
     }
 
     @Test
@@ -310,6 +354,7 @@ class FollowPairTest : MapPaneHarness() {
         here("map-brand", "map-pair")
         for (half in listOf("route", "walk")) {
             press("map-pair-$half")
+            gone("map-sheet-minimize")
             val card = bounds("map-$half-sheet")
             assertEquals(372f, card.right.value - card.left.value, 1f)
             assertTrue("$card", card.top >= bounds("map-pair").bottom)
@@ -327,6 +372,7 @@ class FollowPairTest : MapPaneHarness() {
         following = walking()
         screen()
         press("map-pair-route")
+        gone("map-sheet-minimize")
         assertTrue("${bounds("map-route-sheet")}", bounds("map-route-sheet").right < 400.dp)
     }
 
@@ -335,6 +381,7 @@ class FollowPairTest : MapPaneHarness() {
     fun `with very large text everything in the sheets can be reached`() {
         fontScale = 2f
         roomFor()
+        here("map-sheet-minimize")
     }
 
     private fun roomFor() {

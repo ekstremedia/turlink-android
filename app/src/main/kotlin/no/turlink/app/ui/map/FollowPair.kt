@@ -8,6 +8,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
@@ -48,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -137,6 +140,7 @@ internal data class WalkHalf(
 
 /** What the route's sheet can be asked for. */
 internal class RouteSheetActions(
+    val onMinimize: () -> Unit,
     val onAim: (Guide.Goal?) -> Unit,
     val onTell: (Boolean) -> Unit,
     val onWhole: () -> Unit,
@@ -146,6 +150,7 @@ internal class RouteSheetActions(
 
 /** What the walk's sheet can be asked for. */
 internal class WalkSheetActions(
+    val onMinimize: () -> Unit,
     val onPause: () -> Unit,
     val onFinish: () -> Unit,
     val onShare: () -> Unit,
@@ -441,28 +446,54 @@ private fun FittedValue(
 /** Between the rows of a sheet. */
 private val SheetGap = 12.dp
 
-/** What a sheet of the bar stands on: over the bar on a phone, edge to edge; under the header on a wide screen, a card. */
+/** R27. Only the sheet above the bar has a handle. Its contents can scroll without moving the handle. */
 @Composable
 private fun PairSheet(
     title: String,
     tag: String,
     card: Boolean,
     modifier: Modifier,
+    onMinimize: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val named = modifier.semantics { paneTitle = title }.testTag(tag)
-    val body: @Composable () -> Unit = {
-        // What is higher than its room scrolls.
-        Column(
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(SheetGap),
-            content = content,
-        )
+    Pane(if (card) named else named.fillMaxWidth(), if (card) RoundedCornerShape(14.dp) else SheetShape) {
+        Column {
+            if (!card) SheetHandle(onMinimize)
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = SheetInset)
+                    .padding(top = if (card) 14.dp else 0.dp, bottom = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(SheetGap),
+                content = content,
+            )
+        }
     }
-    if (card) {
-        Pane(named, RoundedCornerShape(14.dp), content = body)
-    } else {
-        Pane(named.fillMaxWidth(), SheetShape, content = body)
+}
+
+/** A tap or a deliberate downward pull returns to the bar. Leave drags in the body to scrolling. */
+@Composable
+private fun SheetHandle(onMinimize: () -> Unit) {
+    val minimize by rememberUpdatedState(onMinimize)
+    val label = stringResource(R.string.map_sheet_minimize)
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .testTag("map-sheet-minimize")
+            .semantics { contentDescription = label }
+            .pointerInput(Unit) {
+                var travel = 0f
+                detectVerticalDragGestures(
+                    onDragStart = { travel = 0f },
+                    onDragEnd = { if (travel >= 24.dp.toPx()) minimize() },
+                ) { _, delta -> travel += delta }
+            }.clickable(role = Role.Button, onClick = onMinimize),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.size(40.dp, 4.dp).background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f), CircleShape))
     }
 }
 
@@ -517,7 +548,7 @@ internal fun RouteSheet(
     modifier: Modifier = Modifier,
 ) {
     val style = NumbersFormat.style(languageTag)
-    PairSheet(name, "map-route-sheet", card, modifier) {
+    PairSheet(name, "map-route-sheet", card, modifier, actions.onMinimize) {
         Row(Modifier.heightIn(min = 28.dp), verticalAlignment = Alignment.CenterVertically) {
             SheetTitle(name.breaksAtHyphens(), Modifier.weight(1f).testTag("map-follow-name"))
             if (about) SheetLink(stringResource(R.string.map_follow_about), "map-follow-about", actions.onAbout)
@@ -713,7 +744,7 @@ internal fun WalkSheet(
     modifier: Modifier = Modifier,
 ) {
     val title = stringResource(R.string.map_walk_mine)
-    PairSheet(title, "map-walk-sheet", card, modifier) {
+    PairSheet(title, "map-walk-sheet", card, modifier, actions.onMinimize) {
         FlowRow(
             Modifier.fillMaxWidth().heightIn(min = 28.dp),
             horizontalArrangement = Arrangement.SpaceBetween,

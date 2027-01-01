@@ -1063,6 +1063,7 @@
     <string name="map_follow_whole">Ver toda la ruta</string>
     <string name="map_follow_about">Sobre la ruta</string>
     <string name="map_follow_no_position">Sin posición ahora</string>
+    <string name="map_sheet_minimize">Minimizar panel</string>
     <string name="map_walk_mine">Mi recorrido</string>
     <string name="map_walk_no_pauses">sin pausas</string>
     <string name="map_walk_height_now">Altitud actual</string>

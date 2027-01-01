@@ -1180,6 +1180,7 @@ internal fun MapPaneLayer(
             showcase = showcase?.takeIf { it.story == shown.state.marked?.story },
             actions =
                 RouteSheetActions(
+                    onMinimize = model::closePair,
                     onAim = { model.askFollow(FollowAsk.Aim(it)) },
                     onTell = { model.askFollow(FollowAsk.Tell(it)) },
                     onWhole = model::showWholeRoute,
@@ -1196,6 +1197,7 @@ internal fun MapPaneLayer(
             sharing = sharing.takeIf { it.uuid != null },
             actions =
                 WalkSheetActions(
+                    onMinimize = model::closePair,
                     onPause = onPause,
                     onFinish = { model.setFinish(true) },
                     onShare = actions.onOpenFriends,

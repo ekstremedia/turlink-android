@@ -1057,6 +1057,7 @@
     <string name="map_follow_whole">Show the whole route</string>
     <string name="map_follow_about">About the trip</string>
     <string name="map_follow_no_position">No position right now</string>
+    <string name="map_sheet_minimize">Minimize panel</string>
     <string name="map_walk_mine">My trip</string>
     <string name="map_walk_no_pauses">without pauses</string>
     <string name="map_walk_height_now">Height now</string>
