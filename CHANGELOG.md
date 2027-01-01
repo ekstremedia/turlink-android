@@ -5,6 +5,7 @@ Record Google Play dates and versions only after public availability is confirme
 
 ## Unreleased
 
+- 2027-01-01 · [What your own build can do](docs/dev-environment.md#what-your-own-build-can-do) · The source is public. Explain what a build of your own can reach, and what only the maintainer can sign and publish.
 - 2027-01-01 · [Review and merge](CONTRIBUTING.md#review-and-merge) · Run the full test suite on every pull request before it can merge, and check its description and changelog, as the web project does. An update that did not compile had reached `main`. Tester builds now start from a branch.
 
 - 2026-12-31 · [turlink#84](https://github.com/ekstremedia/turlink/issues/84) · Tap a saved walk’s map to place a marker or move a photo. Choose a type by icon and keep the map in view while filling in the form. The editor and route suggestions now use the app’s theme so fields and buttons stay legible in dark mode.

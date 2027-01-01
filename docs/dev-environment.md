@@ -53,6 +53,16 @@ map tiles and online features. Check `http://127.0.0.1:8140/up` before running t
 Debug and release use the same package ID with different signatures. Switching builds
 can require uninstalling the previous app, which deletes its local walks.
 
+## What your own build can do
+
+A build of your own meets TurLink as any visitor does. The server decides what an account may read or change,
+and the app contains no secret key and no administrator functions.
+
+- Debug builds use your local server. Develop and test against that one, not against turlink.no.
+- Only the maintainer has the key that signs the official app. Android refuses an update signed with another key.
+  turlink.no trusts that key alone, so its passkeys and links that open the app by themselves need the official build.
+- The name and logo are not under the MIT licence. Give an app that you publish its own name, icon and application ID.
+
 ## Releases for testers
 
 When a maintainer asks to “build the app”, run `./MakeBuild.sh --notes "…"` with
