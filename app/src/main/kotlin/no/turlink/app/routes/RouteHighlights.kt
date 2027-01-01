@@ -54,6 +54,9 @@ internal class ProfileLine(
         }
     }
 
+    /** Length of the drawn line, counted once on an out-and-back. */
+    val length: Double get() = distances.lastOrNull() ?: 0.0
+
     fun point(
         progress: Double,
         returns: Boolean,

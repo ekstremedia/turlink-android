@@ -320,12 +320,12 @@ class RouteWords(
     fun facts(outing: RouteOuting): List<RouteFact> =
         listOf(RouteFact(length(outing.totalM, outing.crossingM)), RouteFact(finish(outing.finish)))
 
-    fun part(part: RoutePart): String = t(R.string.routes_parts_one, count(part.section + 1))
+    fun part(part: RoutePart): String = t(R.string.routes_parts_one, count(part.displayNumber))
 
     private fun partOf(
         part: RoutePart,
         of: RouteSummary,
-    ): String = t(R.string.routes_parts_of, count(part.section + 1), count(of.sections))
+    ): String = t(R.string.routes_parts_of, count(part.displayNumber), count(of.sections))
 
     // ---- What one must know
 

@@ -52,6 +52,7 @@ import kotlinx.coroutines.MainScope
 import no.turlink.app.recording.NumbersFormat
 import no.turlink.app.routes.CC0
 import no.turlink.app.routes.FakeReports
+import no.turlink.app.routes.HeightSample
 import no.turlink.app.routes.OpenRoute
 import no.turlink.app.routes.PreviewedLine
 import no.turlink.app.routes.RouteActivity
@@ -61,6 +62,8 @@ import no.turlink.app.routes.RoutePick
 import no.turlink.app.routes.RoutePress
 import no.turlink.app.routes.RouteProblem
 import no.turlink.app.routes.RouteReporting
+import no.turlink.app.routes.RouteStory
+import no.turlink.app.routes.RouteTerrain
 import no.turlink.app.routes.RouteWords
 import no.turlink.app.routes.RoutesJson
 import no.turlink.app.routes.previewBody
@@ -105,6 +108,7 @@ class RoutePaneTest {
     private var followed by mutableStateOf<FollowedRoute?>(null)
     private var warnings by mutableStateOf<AlongSaid?>(null)
     private val done = mutableListOf<String>()
+    private var details: RouteShowcase? = null
     private var signedIn by mutableStateOf(true)
     private val reports = FakeReports()
     private val reporting = RouteReporting(reports, MainScope()).apply { setOwner(reports.mari) }
@@ -141,6 +145,8 @@ class RoutePaneTest {
                             onWiden = { done += "widen" },
                             onSearchEvery = { done += "search every" },
                             onFollow = { done += "follow" },
+                            showcase = details,
+                            onShowMore = { done += "more" },
                         ),
                 )
             }
@@ -377,6 +383,72 @@ class RoutePaneTest {
     }
 
     @Test
+    fun `the strip follows the geographic order and the entire trail is one press away`() {
+        val ordered = org.json.JSONArray(parts(2))
+        ordered.getJSONObject(0).put("position", 2)
+        ordered.getJSONObject(1).put("position", 1)
+        val route = routeBody("a") { put("shape", "sections").put("sections", 2).put("axis", "ns").put("mapped_m", 1800) }
+        val preview = RoutesJson.preview(previewBody(route, sections = ordered.toString()))!!
+        val open = OpenRoute(RoutePick.Listed(answer.rows[0]), preview, part = 0)
+        pane(answered().copy(open = open))
+        node("route-part-strip").assertContentDescriptionEquals("Del 2 av 2")
+        node("route-whole").assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals("part null", done.last())
+        state = state.copy(open = open.copy(preview = preview.copy(axis = null)))
+        node("route-part-strip").assertDoesNotExist()
+        node("route-whole").assertIsDisplayed()
+    }
+
+    @Test
+    fun `terrain fills in the figures and moving on the profile points to this route`() {
+        val open = looked()
+        val samples = listOf(HeightSample(0.0, 90.0), HeightSample(4200.0, 170.0))
+        val showcase = RouteShowcase(RouteStory(open.preview!!), locate = {})
+        details = showcase
+        pane(answered().copy(open = open))
+        node("route-details-ascent").assertDoesNotExist()
+        node("route-profile").assertDoesNotExist()
+        compose.runOnIdle { showcase.terrain = mapOf(null to RouteTerrain(samples, ascentM = 80.0, minutes = 70)) }
+        node("route-details-ascent").assertTextContains("80 m")
+        node("route-details-time").assertTextContains("10", substring = true)
+        node("route-profile-handle").assertContentDescriptionEquals("Høydeprofil fra terrengkartet").performTouchInput {
+            down(center)
+            up()
+        }
+        node("route-profile-readout").assertIsDisplayed()
+        compose.waitUntil(5_000) { showcase.cursor != null }
+        node("route-more").performClick()
+        assertEquals("more", done.last())
+        node("route-credit").assertIsDisplayed()
+    }
+
+    @Test
+    fun `a profile drag follows only the selected section and its marker leaves with it`() {
+        val body = previewBody(routeBody("a") { put("shape", "sections").put("sections", 2) }, sections = parts(2))
+        val preview = RoutesJson.preview(body)!!
+        val open = OpenRoute(RoutePick.Listed(answer.rows[0]), preview, part = 1)
+        val samples = listOf(HeightSample(0.0, 90.0), HeightSample(900.0, 110.0))
+        val showcase = RouteShowcase(RouteStory(preview), locate = {})
+        showcase.terrain = mapOf(1 to RouteTerrain(samples, ascentM = 20.0, minutes = 20))
+        details = showcase
+        pane(answered().copy(open = open))
+        node("route-details-length").assertTextContains("900 m")
+        node("route-details-ascent").assertTextContains("20 m")
+        node("route-profile-handle").performTouchInput {
+            down(Offset(center.x / 2, center.y))
+            moveTo(center)
+            up()
+        }
+        compose.waitUntil(5000) { showcase.cursor != null }
+        assertEquals(10.11, showcase.cursor!!.lon, 1E-6)
+        assertTrue(showcase.cursor!!.lat in 60.13..60.17)
+        state = state.copy(open = open.copy(part = 0))
+        node("route-details-ascent").assertDoesNotExist()
+        node("route-profile-handle").assertDoesNotExist()
+        assertNull(showcase.cursor)
+    }
+
+    @Test
     fun `a route that is gone says so and has nothing to try again`() {
         pane(answered().copy(open = OpenRoute(RoutePick.Listed(answer.rows[0]), problem = RouteProblem.NOT_FOUND)))
         node("route-preview-state").assertTextContains("Denne ruten finnes ikke lenger.")
@@ -422,10 +494,10 @@ class RoutePaneTest {
         node("route-details").assertIsDisplayed()
         compose.onNodeWithText("Samlet lengde").assertIsDisplayed()
         node("route-details-length").assertTextContains("123,5 km uten båt")
-        node("route-details-segments").assertTextContains("87")
-        node("route-details-road").assertTextContains("1,8 km")
+        node("route-details-segments").assertDoesNotExist()
         compose.onNodeWithText("Lengden gjelder alle strekningene til sammen.").assertIsDisplayed()
         toFoot()
+        node("route-details-road").assertTextContains("1,8 km")
         node("route-details-added").assertTextContains("2024", substring = true)
         node("route-details-updated").assertTextContains("2026", substring = true)
         node("route-details-source").assertTextContains("Turrutebasen © Kartverket", substring = true)
@@ -736,8 +808,9 @@ class RoutePaneTest {
         for ((over, under) in order.zipWithNext()) assertTrue("$over over $under", bottom(over) <= top(under))
         val lefts = order.map { node(it).getUnclippedBoundsInRoot().left }
         assertEquals("$order at $lefts", 1, lefts.distinct().size)
-        // The button is as wide as the panel's words may be.
-        assertEquals(node("route-details").getUnclippedBoundsInRoot().right, node("route-follow").getUnclippedBoundsInRoot().right)
+        val more = node("route-more").getUnclippedBoundsInRoot()
+        assertEquals(node("route-details").getUnclippedBoundsInRoot().right, more.right)
+        assertTrue(node("route-follow").getUnclippedBoundsInRoot().right + 8.dp <= more.left)
     }
 
     private fun written(vararg messages: org.json.JSONObject) =

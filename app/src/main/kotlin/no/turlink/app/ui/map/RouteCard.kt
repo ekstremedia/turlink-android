@@ -48,6 +48,8 @@ import no.turlink.app.R
 import no.turlink.app.i18n.AppLocale
 import no.turlink.app.routes.OpenRoute
 import no.turlink.app.routes.RouteWords
+import no.turlink.app.routes.displayNumber
+import no.turlink.app.routes.partsInOrder
 import no.turlink.app.ui.theme.Motion
 import no.turlink.app.ui.theme.WebIcon
 
@@ -104,6 +106,8 @@ private fun Trail.facts(
     words: RouteWords,
     trips: TripTexts,
     open: OpenRoute?,
+    pages: Boolean = false,
+    minutes: Int? = null,
 ): List<String> =
     when (this) {
         is Trail.Walk ->
@@ -119,10 +123,14 @@ private fun Trail.facts(
         is Trail.Public -> {
             val preview = open?.preview
             val part = open?.part?.let { preview?.parts?.getOrNull(it) }
-            val length = preview?.let { words.previewLength(it, part) } ?: hit.lengthM?.let(words::distance)
+            val length = if (preview == null) hit.lengthM?.let(words::distance) else words.previewLength(preview, part)
+            val time = minutes?.let { stringResource(R.string.routes_time_about, routeDuration(it, words)) }
             val number =
                 when {
+                    part != null && preview != null && !pages && preview.partsInOrder().isEmpty() ->
+                        stringResource(R.string.routes_parts_of, words.count(part.displayNumber), words.count(preview.summary.sections))
                     part != null -> words.part(part)
+                    preview != null -> null
                     hit.position != null && (hit.parts ?: 0) > 1 -> stringResource(R.string.routes_parts_one, words.count(hit.position))
                     else -> null
                 }
@@ -137,7 +145,7 @@ private fun Trail.facts(
             when {
                 number != null -> listOfNotNull(number, length)
                 preview?.summary?.byWalker == true -> listOfNotNull(length, stringResource(R.string.routes_community_walkers))
-                else -> listOfNotNull(length, grade?.let { stringResource(it) })
+                else -> listOfNotNull(length, time, grade?.let { stringResource(it) })
             }
         }
     }
@@ -163,8 +171,9 @@ private fun CardFacts(
     }
 }
 
+/** Travelling between nearby routes keeps the same press and page order at both heights. */
 @Composable
-private fun Pages(
+internal fun RoutePages(
     view: RouteView,
     words: RouteWords,
     onPage: (Int) -> Unit,
@@ -250,17 +259,37 @@ internal fun RouteCard(
         ) {
             val name = open?.preview?.summary?.let(words::title) ?: open?.pick?.let(words::title) ?: item.name(words, trips)
             RouteCardHead(name, onOpen, onClose, star = star?.let { { Star(it) } })
-            val facts = item.facts(words, trips, open)
-            val stacked = LocalDensity.current.fontScale >= 1.35f
-            if (!pages || stacked) {
-                CardFacts(facts, Modifier.fillMaxWidth().padding(end = 12.dp, bottom = if (stacked && pages) 0.dp else 16.dp, top = 4.dp))
-                if (pages) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { Pages(view, words, onPage, onPick) }
-            } else {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    CardFacts(facts, Modifier.weight(1f))
-                    Pages(view, words, onPage, onPick)
-                }
+            val preview = open?.preview
+            val minutes =
+                showcase
+                    ?.takeIf { preview != null && it.story.summary.id == preview.summary.id && it.story.revision == preview.revision }
+                    ?.terrain
+                    ?.get(open?.part)
+                    ?.minutes
+            val facts = item.facts(words, trips, open, pages, minutes)
+            val pager: (@Composable () -> Unit)? = if (pages) ({ RoutePages(view, words, onPage, onPick) }) else null
+            CardLine(facts, pager)
+            if (preview != null && open.part != null) {
+                PartStrip(preview, open.part, opened = false, modifier = Modifier.padding(end = 12.dp, bottom = 12.dp))
             }
+        }
+    }
+}
+
+/** The same page controls sit below the two heading actions on a card and in its details. */
+@Composable
+internal fun CardLine(
+    facts: List<String>,
+    pages: (@Composable () -> Unit)?,
+) {
+    val stacked = LocalDensity.current.fontScale >= 1.35f
+    if (pages == null || stacked) {
+        CardFacts(facts, Modifier.fillMaxWidth().padding(end = 12.dp, bottom = if (pages == null) 16.dp else 0.dp, top = 4.dp))
+        if (pages != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { pages() }
+    } else {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            CardFacts(facts, Modifier.weight(1f))
+            pages()
         }
     }
 }

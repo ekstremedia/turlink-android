@@ -117,7 +117,7 @@ internal class RouteActions(
     val onToggle: (RouteActivity) -> Unit = {},
     val onEvery: () -> Unit = {},
     val onSelect: (RoutePick) -> Unit = {},
-    val onPart: (Int) -> Unit = {},
+    val onPart: (Int?) -> Unit = {},
     val onRetry: () -> Unit = {},
     val onRest: () -> Unit = {},
     val onWiden: () -> Unit = {},
@@ -126,6 +126,8 @@ internal class RouteActions(
     val onFollow: () -> Unit = {},
     val showcase: RouteShowcase? = null,
     val headingShown: Boolean = false,
+    val onShowMore: () -> Unit = {},
+    val pages: (@Composable () -> Unit)? = null,
 )
 
 /** What is followed while the finder is open. [id] is null for a trip. */

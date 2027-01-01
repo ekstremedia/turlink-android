@@ -85,7 +85,7 @@ internal fun finderPanel(
                 followed = shown.followed,
                 position = here,
                 words = routeWords,
-                actions = routeActions(model, actions.onFollowRoute, showcase),
+                actions = routeActions(model, actions.onFollowRoute, showcase, ui.routesView, routeWords),
                 report = remember(signedIn) { ReportSlot(model.reports, signedIn, actions.onOpenAccount) },
                 favourites = shown.favourites,
                 wait = waiting,
@@ -173,10 +173,19 @@ private fun routeActions(
     model: MapScreenModel,
     onFollow: () -> Unit,
     showcase: RouteShowcase?,
+    view: RouteView,
+    words: RouteWords,
 ): RouteActions =
     with(model.routes.finder) {
         RouteActions(
             headingShown = true,
+            onShowMore = { model.cards.expand(true) },
+            pages =
+                if (view.step == RouteView.Step.OPEN && view.pages.size > 1) {
+                    { RoutePages(view, words, model.cards::page, model.cards::pick) }
+                } else {
+                    null
+                },
             showcase = showcase,
             onType = ::type,
             onSubmit = ::submit,

@@ -40,6 +40,7 @@ import no.turlink.app.routes.RouteMessage
 import no.turlink.app.routes.RoutePhoto
 import no.turlink.app.routes.RoutePin
 import no.turlink.app.routes.RouteStory
+import no.turlink.app.routes.RouteTerrain
 import no.turlink.app.routes.RoutesJson
 import no.turlink.app.routes.WalkerPlace
 import no.turlink.app.trips.LonLatPoint
@@ -58,6 +59,9 @@ internal class RouteShowcase(
     val image: suspend (String, Boolean) -> ByteArray = PublicPhotos::image,
 ) {
     val places = story.notes?.places.orEmpty()
+
+    /** One profile per part, valid for this preview only and retained when its card grows. */
+    var terrain by mutableStateOf<Map<Int?, RouteTerrain>>(emptyMap())
     var requested by mutableStateOf(false)
     var collapsed by mutableStateOf(false)
     var cardBounds by mutableStateOf(Rect.Zero)

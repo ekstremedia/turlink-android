@@ -938,6 +938,8 @@ internal fun Profile(
     tag: String = "map-profile",
     /** Public height samples can be unevenly spaced along a walk. */
     fractions: List<Float>? = null,
+    /** A solid fill on the route sheet, the original fading line colour in the recording and review. */
+    fill: Color? = null,
 ) {
     if (profile !is Numbers.Profile.Drawn) return
     val name = stringResource(R.string.map_profile_label)
@@ -969,7 +971,11 @@ internal fun Profile(
                     lineTo(0f, size.height)
                     close()
                 }
-            drawPath(under, Brush.verticalGradient(listOf(line.copy(alpha = 0.33f), line.copy(alpha = 0f))))
+            if (fill != null) {
+                drawPath(under, fill)
+            } else {
+                drawPath(under, Brush.verticalGradient(listOf(line.copy(alpha = 0.33f), line.copy(alpha = 0f))))
+            }
         }
         drawPath(path, line, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
     }

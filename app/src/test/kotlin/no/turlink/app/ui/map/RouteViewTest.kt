@@ -17,6 +17,16 @@ class RouteViewTest {
     private val card = RouteView.Map.press(listOf(route, other, walk), place)
 
     @Test
+    fun detailsKeepTheExactCardForThePageButtonsAndChooser() {
+        val full = card.page(1).open().height(true)
+        assertEquals(card.page(1), full.underDetails())
+        assertEquals(card, full.underDetails().page(0))
+        assertEquals(card.page(1), full.underDetails().pick().back())
+        val fromList = RouteView.List.open()
+        assertEquals(fromList, fromList.underDetails())
+    }
+
+    @Test
     fun tapShowsTheCardAndTheSecondTapOpensIt() {
         assertEquals(RouteView.Step.CARD, card.step)
         assertEquals(route, card.current)

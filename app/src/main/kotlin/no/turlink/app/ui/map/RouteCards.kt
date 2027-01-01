@@ -40,9 +40,19 @@ internal class RouteCards(
         return true
     }
 
-    fun page(index: Int) = show(current.page(index))
+    /** An open page keeps its height, unless the new page is a walk with its own review. */
+    fun page(index: Int) {
+        val was = current
+        val card = was.underDetails().page(index)
+        if (!card.card) return
+        show(card)
+        if (was.step == RouteView.Step.OPEN) {
+            open()
+            if (was.full && card.current is Trail.Public) expand(true)
+        }
+    }
 
-    fun pick() = show(current.pick())
+    fun pick() = show(current.underDetails().pick())
 
     /** An explicit list row bypasses the card. */
     fun select(pick: RoutePick) {

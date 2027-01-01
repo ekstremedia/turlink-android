@@ -355,10 +355,6 @@ fun MapScreen(
             load = { StyleLoader.load(BuildConfig.API_BASE_URL, it) },
             onFailed = model::setTilesFailed,
         )
-    val contours =
-        rememberContours(wanted = settings.contours && style?.fallback == false) {
-            StyleLoader.load(BuildConfig.API_BASE_URL, MapLayer.OUTDOOR)
-        }
     val calls =
         remember {
             // As it is chosen when a piece is to be asked for again, also before the screen has heard of a change.
@@ -476,11 +472,16 @@ fun MapScreen(
     val zoomStep = camera?.let { floor(it.zoom * 2) }
     val visible = inFront && !LocalVeiled.current && !ui.fullscreen
     val displayed = selection?.preview?.takeIf { visible }
+    val contours =
+        rememberContours(wanted = (settings.contours || displayed != null) && style?.fallback == false) {
+            StyleLoader.load(BuildConfig.API_BASE_URL, MapLayer.OUTDOOR)
+        }
     val walking = following?.marked?.story?.takeIf { visible && ui.pair == PairHalf.ROUTE && paired(following, browse, ui, recording) }
     val showcase =
         remember(displayed, walking) {
             (displayed?.let(::RouteStory) ?: walking)?.let { RouteShowcase(it, model.routes::locate) }
         }
+    if (displayed != null && showcase != null && contours != null) RouteElevation(selection, showcase, contours)
     if (displayed != null && showcase != null) {
         SelectedRoutePhotos(showcase, selection.messages.orEmpty(), ui.routeSelected, model.routes.finder::retry)
     }

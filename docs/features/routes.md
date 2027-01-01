@@ -23,6 +23,16 @@ a walker's route by its `community_revision` and never by the answer's `revision
 tile has it. An empty `source_url` in a notice means that a walker has made the route; `TurLink` as its `attribution`
 means that they are not named. Only the two known licence addresses are links.
 
+**Route parts** — The card and the opened route keep the same heading. The tile’s zero-based `part` selects
+the geometry. Display `position` when supplied, otherwise the section plus one. Omit the strip when there is no safe order.
+On older tiles, show the name first. The preview supplies length. Offer the chooser if there is no clearly
+nearest section. “Følg ruten” uses the selected geometry. The whole-route action restores the full route.
+More expands the facts. Own walks keep the existing review controls. See [D117](../decisions/guidance.md#d117).
+
+**Elevation** — Read the contour archive at zoom 12, with at most 128 intervals and eight tiles, two at
+a time. A missing or over-budget profile leaves the other details usable. Walking time uses 4 km/h plus
+10 minutes per 100 m of ascent, rounded to ten minutes. The source and markings belong in the full view.
+
 **Public preview** — Only show approved photos fetched without account credentials, for the displayed route revision.
 Match a place photo by both `place_kind` and the exact published coordinates. A regular route picture in the
 same spot stays in the full gallery. The profile uses distance, even if the first measured height is after the start.
@@ -68,7 +78,7 @@ and `community.photos.*`, with Android resources in `route_preview.xml` and `wal
 `route-card`, `route-pages`, `route-previous`, `route-next`, `route-pick`, `route-choice-{index}`, `route-handle`, `route-details`, `route-details-length`, `route-details-segments`,
 `route-details-road`, `route-details-added`, `route-details-source`, `route-details-updated`, `route-chooser`,
 `route-choice-{id}`, `route-preview`, `route-preview-title`, `route-preview-going`, `route-preview-start`,
-`route-back`, `route-parts`, `route-part-{number}`, `route-parts-all`, `route-zoom-in`, `route-messages`,
+`route-back`, `route-part-strip`, `route-whole`, `route-parts`, `route-part-{number}`, `route-parts-all`, `route-zoom-in`, `route-messages`,
 `route-messages-toggle`, `route-message-{number}`, `route-report-signin`, `route-report-open`,
 `route-report-category`, `route-report-observed`, `route-report-message`, `route-report-pin`, `route-report-submit`,
 `route-report-cancel`, `route-report-error`, `route-report-sent`, `route-report-category-{kind}`,

@@ -1,6 +1,7 @@
 package no.turlink.app.ui.map
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -8,7 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -18,6 +22,7 @@ import no.turlink.app.R
 import no.turlink.app.routes.OpenRoute
 import no.turlink.app.routes.RouteMessage
 import no.turlink.app.routes.RouteWords
+import no.turlink.app.routes.version
 import no.turlink.app.ui.theme.AppDialog
 import no.turlink.app.ui.theme.DialogAnswer
 
@@ -31,7 +36,28 @@ internal fun RouteMessagesRow(
     open: OpenRoute,
     words: RouteWords,
     day: (String) -> String,
-    modifier: Modifier = Modifier,
+    report: ReportSlot,
+) {
+    val version = open.preview?.version ?: return
+    val state by report.reporting.state.collectAsState()
+    val phrase = stringResource(R.string.routes_community_button)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val space = maxWidth / LocalDensity.current.fontScale
+        val inline = report.signedIn && state.thanked != version && state.draft?.picking != true && space >= (240 + phrase.length * 9).dp
+        val button: @Composable () -> Unit = { RouteReport(version, report) }
+        Column {
+            Observations(open, words, day, if (inline) button else null)
+            if (!inline) button()
+        }
+    }
+}
+
+@Composable
+private fun Observations(
+    open: OpenRoute,
+    words: RouteWords,
+    day: (String) -> String,
+    action: (@Composable () -> Unit)?,
 ) {
     val messages = open.messages.orEmpty()
     val told = messages.firstOrNull { it.kind == RouteMessage.Kind.DANGER } ?: messages.firstOrNull()
@@ -52,7 +78,7 @@ internal fun RouteMessagesRow(
                 else -> null
             },
         tag = "route-messages",
-        modifier = modifier,
+        trailing = action,
     ) {
         if (messages.isNotEmpty()) {
             Text(

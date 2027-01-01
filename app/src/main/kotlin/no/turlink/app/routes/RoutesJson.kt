@@ -61,6 +61,7 @@ object RoutesJson {
                 parts = optJSONArray("sections")?.also { need(it.length() <= MAX_PARTS) }?.objects { part() }.orEmpty(),
                 notice = getJSONObject("notice").notice(),
                 notes = optJSONObject("community")?.notes(),
+                axis = result.textOrNull("axis")?.takeIf { it == "ns" || it == "we" },
             )
         }
 
@@ -374,6 +375,7 @@ object RoutesJson {
     private fun JSONObject.part() =
         RoutePart(
             section = count("section"),
+            position = if (isNull("position")) null else count("position").takeIf { it in 1..MAX_PARTS },
             shape = shape(),
             lengthM = number("length_m"),
             crossing = textOrNull("crossing"),

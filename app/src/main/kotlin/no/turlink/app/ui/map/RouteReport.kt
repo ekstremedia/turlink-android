@@ -101,7 +101,7 @@ internal fun RouteReport(
     val reporting = slot.reporting
     val state by reporting.state.collectAsState()
     val draft = state.draft?.takeIf { it.of == of && slot.signedIn }
-    Column(Modifier.fillMaxWidth().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         when {
             !slot.signedIn -> Choice(stringResource(R.string.routes_community_signin), "route-report-signin", onPress = slot.onSignIn)
             draft?.picking == true -> PinButton(false, true, false) { reporting.stopPicking() }
@@ -113,7 +113,10 @@ internal fun RouteReport(
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("route-report-sent"),
                     )
                 }
-                Choice(stringResource(R.string.routes_community_report), "route-report-open") { reporting.write(of) }
+                TextButton(
+                    onClick = { reporting.write(of) },
+                    modifier = Modifier.heightIn(min = 48.dp).testTag("route-report-open"),
+                ) { Text(stringResource(R.string.routes_community_button)) }
             }
         }
     }

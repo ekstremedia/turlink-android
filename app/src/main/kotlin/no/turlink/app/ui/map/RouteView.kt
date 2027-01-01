@@ -77,6 +77,9 @@ data class RouteView private constructor(
     /** Opening a list row and a route link skips the small card. */
     fun open(review: Boolean = current is Trail.Walk): RouteView = copy(step = if (review) Step.REVIEW else Step.OPEN, full = false)
 
+    /** The location and exact card underneath these details also own the pager and short list. */
+    internal fun underDetails(): RouteView = if (step == Step.OPEN && current != null) height(false).back() else this
+
     /** Only a card can open the short list a second time. */
     fun pick(): RouteView = if (step == Step.CARD && pages.size > 1) copy(step = Step.PICK, pickedFromCard = true) else this
 

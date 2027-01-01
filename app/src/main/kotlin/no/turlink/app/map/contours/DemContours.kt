@@ -130,6 +130,13 @@ class DemContours(
         return HeightGrid(side, metres)
     }
 
+    /** Share each decoded terrain tile and its in-flight request with public route elevation profiles. */
+    internal suspend fun terrainTile(
+        z: Int,
+        x: Int,
+        y: Int,
+    ): FloatArray? = heights(z, x, y).await()
+
     private fun heights(
         z: Int,
         x: Int,
