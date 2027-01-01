@@ -127,10 +127,10 @@ and `community.photos.*`, with Android resources in `route_preview.xml` and `wal
 - **What a person sees and can do** — Signed-in users can show their finished walks and optionally the parts friends shared. Tap a line to open its card. Where walks meet, page by name, date and distance. Point at a line to see its details. Point at a row or move keyboard focus to highlight its path.
 - **Rules it obeys** — R10, R19, R23, R24, R30, R41. Default off. Never request heat while recording or paused. Round the centre and span on a 0.25° grid even without hidden zones. Lower the request zoom until the whole region fits 64 tiles per side.
 - **Decisions behind it** — [D29](../decisions/maps.md#d29) · [D31](../decisions/maps.md#d31) · [D35](../decisions/maps.md#d35) · [D37](../decisions/maps.md#d37) · [D57](../decisions/controls.md#d57) · [D112](../decisions/guidance.md#d112)
-- **Shared across platforms** — Draw separate lines or dots above My tracks and below footprints. Use the curves as returned by the server. One walk is purple, four orange and twelve yellow. Zoom preserves paths and counts. A footprint opens its walk. Heat and My tracks share the same pages.
+- **Shared across platforms** — Draw separate lines or dots above My tracks and below footprints. Use the curves as returned by the server. Use seven steps from purple through orange to yellow. Grey public routes stay under the heat. The scale in Layers shows how the colours correspond to trip counts. Zoom preserves paths and counts. A footprint opens its walk. Heat and My tracks share the same pages.
 - **Android's own mechanism** — MapLibre hit testing uses only local indices. The picker disappears with the layer, answer or account. Room keeps up to 300 track lines, 12 trips and eight owner-only heat regions per account. Replies over 1 MiB stay in memory. Guests have no cache.
 - **Where the code is** — `trips/TripsModel.kt` `trips/Boxes.kt` `ui/map/HeatLayers.kt` `ui/map/HeatWalks.kt` `data/db/`
-- **How it was checked** — `TripsCacheContractTest` `TripsCacheErasureTest` `BoxesTest` `TripsJsonTest` `TripsModelTest` `HeatLayersTest` `TripListsTest`.
+- **How it was checked** — `TripsCacheContractTest` `TripsCacheErasureTest` `BoxesTest` `TripsJsonTest` `TripsModelTest` `HeatLayersTest` `HeatColoursTest` `TripListsTest`.
 
 <details>
 <summary>IDs and keys · API routes</summary>

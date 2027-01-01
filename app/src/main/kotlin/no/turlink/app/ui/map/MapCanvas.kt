@@ -78,6 +78,7 @@ import org.maplibre.android.module.http.HttpRequestUtil
 import org.maplibre.android.style.expressions.Expression
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.FillLayer
+import org.maplibre.android.style.layers.Layer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory
@@ -141,7 +142,6 @@ data class OverlayColours(
     val zone: Int,
     /** The route that is followed. */
     val follow: Int,
-    val heat: Int,
     /** The marked routes of the finder. */
     val found: Int,
     /** The new end of a trip that is trimmed. */
@@ -172,6 +172,8 @@ data class Overlay(
     val walked: List<List<LonLatPoint>> = emptyList(),
     /** Moves when whose all of this was is gone (a log out, "Remove everything"): it leaves the map at once, and does not fade (R43). */
     val emptied: Int = 0,
+    /** The map softens as soon as the switch comes on, also while the lines are on their way. */
+    val heatOn: Boolean = heat.isNotEmpty(),
 )
 
 /** A press on the followed route chooses a goal there while its sheet is open (R27); [onAim] has the place, or null to take it away. */
@@ -694,12 +696,12 @@ internal fun MapCanvas(
 
     // The marked routes, and once they have faded what is to be taken off.
     val pointed = (heat.pointed as? Trail.Public)?.hit?.takeUnless { trailPress?.view?.selection == true }
-    LaunchedEffect(routes, paths, pointed) {
+    LaunchedEffect(routes, paths, pointed, overlay.heatOn) {
         val layers = routes ?: return@LaunchedEffect
         if (map?.style?.isFullyLoaded != true) return@LaunchedEffect
         val ms = fadeOf(RouteLayers.FADE_MS)
         val hover = pointed?.let { paths?.copy(selectedId = it.id, part = it.part) }
-        layers.show(hover ?: paths, ms)
+        layers.show(hover ?: paths, ms, overlay.heatOn)
         delay(ms)
         layers.rest()
     }
@@ -1095,7 +1097,10 @@ private fun addOverlayLayers(
         width: Expression,
         casing: Expression,
     ) {
-        style.addLayer(
+        fun draw(layer: Layer) {
+            if (source == SRC_HEAT_FOCUS) style.addTrail(layer) else style.addLayer(layer)
+        }
+        draw(
             LineLayer("$source-casing", source).withProperties(
                 PropertyFactory.lineColor(WHITE),
                 PropertyFactory.lineWidth(casing),
@@ -1104,7 +1109,7 @@ private fun addOverlayLayers(
                 PropertyFactory.lineJoin("round"),
             ),
         )
-        style.addLayer(
+        draw(
             LineLayer("$source-line", source).withProperties(
                 PropertyFactory.lineColor(colour),
                 PropertyFactory.lineWidth(width),
@@ -1126,7 +1131,7 @@ private fun addOverlayLayers(
     )
     // The outline is the same line, so a gap in a track stays a gap; a tap is still looked for on `tl-tracks-line` alone.
     if (tracks.outlineWidth > 0f) {
-        style.addLayer(
+        style.addTrail(
             LineLayer("tl-tracks-casing", SRC_TRACKS).withProperties(
                 PropertyFactory.lineColor(WHITE),
                 PropertyFactory.lineWidth(tracks.outlineWidth),
@@ -1136,7 +1141,7 @@ private fun addOverlayLayers(
             ),
         )
     }
-    style.addLayer(
+    style.addTrail(
         LineLayer("tl-tracks-line", SRC_TRACKS).withProperties(
             PropertyFactory.lineColor(colours.track),
             PropertyFactory.lineWidth(tracks.width),
@@ -1146,10 +1151,10 @@ private fun addOverlayLayers(
         ),
     )
     // A single track can otherwise cover the entire colour scale.
-    style.addHeatLayers(colours.heat)
+    style.addHeatLayers()
     line(SRC_HEAT_FOCUS, colours.track, Expression.literal(5.6f), Expression.literal(10f))
     style.getLayerAs<LineLayer>("$SRC_HEAT_FOCUS-line")?.setProperties(PropertyFactory.lineDasharray(arrayOf(1.8f, 1.5f)))
-    style.addLayer(
+    style.addTrail(
         CircleLayer("tl-heat-focus-dot", SRC_HEAT_FOCUS).withFilter(Expression.raw("""["==",["geometry-type"],"Point"]""")).withProperties(
             PropertyFactory.circleColor(colours.track),
             PropertyFactory.circleRadius(5f),

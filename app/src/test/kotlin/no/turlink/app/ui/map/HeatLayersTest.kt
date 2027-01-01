@@ -14,6 +14,18 @@ class HeatLayersTest {
     private val trail = TripsJson.heat(JSONObject(heatJson()))!!.single()
 
     @Test
+    fun `two glows and a light edge sit under the solid line and dots`() {
+        assertEquals(listOf(0.15f, 0.20f, 0.85f, 1f, 1f), HEAT_STRENGTHS.values.toList())
+    }
+
+    @Test
+    fun `the legend follows the same seven counts and widths as the map`() {
+        assertEquals(listOf(1, 2, 3, 4, 6, 8, 12), HEAT_STOPS.map { it.visits })
+        assertEquals(listOf(1.9f, 2.4f, 2.9f, 3.4f, 4f, 4.6f, 5.4f), HEAT_STOPS.map { it.width })
+        assertEquals(listOf(0f, 3f, 5f, 7f, 9f, 11f, 13f), HEAT_STOPS.map { it.glow })
+    }
+
+    @Test
     fun eachPartHasItsOwnShapeStrengthAndLocalIndex() {
         val dot = HeatPart(1, listOf(LonLatPoint(10.2, 60.2)))
         val split = trail.copy(parts = trail.parts + dot + trail.parts.single().copy(n = 12))

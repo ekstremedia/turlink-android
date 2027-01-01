@@ -101,9 +101,6 @@ object MapColours {
     /** The marked routes of the finder: the web's `--found-route`. */
     val Found = Color(0xFF8A2F6B)
 
-    /** The coolest line on the heatmap (R30). */
-    val Heat = Color(0xFF7139AC)
-
     /** The north end of the compass needle. */
     val North = Color(0xFFD93A2B)
     val RecordFill = Color(0xFFFFC162)
@@ -600,6 +597,7 @@ internal fun LayersMenu(
         }
         SwitchRow(stringResource(R.string.map_layers_heatmap), heat.on, "map-layer-heatmap", onHeat, R.drawable.ic_web_flame)
         // Under the switch: the menu hangs from its upper edge, so what comes there does not move it from under the finger.
+        Unfolding(heat.on) { HeatScale() }
         Unfolding(heat.askSignIn) {
             Column {
                 Text(

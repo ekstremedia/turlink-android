@@ -388,7 +388,6 @@ fun MapScreen(
             MapColours.Start.toArgb(),
             MapColours.Zone.toArgb(),
             MapColours.Follow.toArgb(),
-            MapColours.Heat.toArgb(),
             MapColours.Found.toArgb(),
             MapColours.Recording.toArgb(),
         )
@@ -439,6 +438,7 @@ fun MapScreen(
                     trimSubject != null -> tracks.without(trimming?.uuid)
                     else -> listedTracks
                 },
+            heatOn = signedIn && settings.heat && !recording,
             heat =
                 if (signedIn &&
                     settings.heat &&
