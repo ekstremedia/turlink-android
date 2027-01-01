@@ -23,12 +23,11 @@ class HeatColoursTest {
         val roads = listOf(0xffffff, 0xfbe39a, 0xf5b88a)
         val heat = HEAT_STOPS.map { lab(it.colour) }
 
-        fun veiled(rgb: Int) = over(HEAT_VEIL, rgb, VEIL_OPACITY)
-        val routes = land.flatMap { ground -> listOf(HEAT_NAMED, HEAT_PLAIN).map { over(HEAT_ROUTE, veiled(ground), it) } }
+        val routes = land.flatMap { ground -> listOf(HEAT_NAMED, HEAT_PLAIN).map { over(HEAT_ROUTE, ground, it) } }
 
         fun closest(paints: List<Int>) = paints.minOf { rgb -> heat.minOf { delta(lab(rgb), it) } }
         val route = closest(routes)
-        val road = closest(roads.map(::veiled))
+        val road = closest(roads)
         assertTrue("Closest route: $route", route >= 14)
         assertTrue("Closest road: $road", road >= 12)
     }

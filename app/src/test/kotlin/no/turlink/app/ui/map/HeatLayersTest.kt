@@ -14,15 +14,22 @@ class HeatLayersTest {
     private val trail = TripsJson.heat(JSONObject(heatJson()))!!.single()
 
     @Test
-    fun `two glows and a light edge sit under the solid line and dots`() {
-        assertEquals(listOf(0.15f, 0.20f, 0.85f, 1f, 1f), HEAT_STRENGTHS.values.toList())
+    fun `a trail has one solid stroke without an outline or glow`() {
+        assertEquals(mapOf(HEAT_LINE to 1f, HEAT_DOT to 1f), HEAT_STRENGTHS)
     }
 
     @Test
-    fun `the legend follows the same seven counts and widths as the map`() {
+    fun `lines and legend share the blue to red visit scale`() {
         assertEquals(listOf(1, 2, 3, 4, 6, 8, 12), HEAT_STOPS.map { it.visits })
-        assertEquals(listOf(1.9f, 2.4f, 2.9f, 3.4f, 4f, 4.6f, 5.4f), HEAT_STOPS.map { it.width })
-        assertEquals(listOf(0f, 3f, 5f, 7f, 9f, 11f, 13f), HEAT_STOPS.map { it.glow })
+        assertEquals(
+            listOf(0xff37a6ff, 0xff3677e8, 0xff7057d1, 0xffb143a3, 0xffe83563, 0xffef2f35, 0xffeb2e12),
+            HEAT_STOPS.map { it.colour.toLong() and 0xffffffffL },
+        )
+    }
+
+    @Test
+    fun `only zoom controls the width so repeated visits cannot cover neighbouring paths`() {
+        assertEquals("[interpolate, [linear], [zoom], 6.0, 1.1, 16.0, 2.4]", heatWidth().toArray().contentDeepToString())
     }
 
     @Test

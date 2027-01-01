@@ -18,7 +18,6 @@ import org.maplibre.android.geometry.LatLng
 import org.maplibre.android.maps.MapLibreMap
 import org.maplibre.android.maps.Style
 import org.maplibre.android.style.expressions.Expression
-import org.maplibre.android.style.layers.BackgroundLayer
 import org.maplibre.android.style.layers.CircleLayer
 import org.maplibre.android.style.layers.Layer
 import org.maplibre.android.style.layers.LineLayer
@@ -153,21 +152,10 @@ internal class RouteLayers(
         keptWalkers = walked
     }
 
-    /** R30. Leave the foreground stroke and hit layers intact. Only the ground and route overview change. */
+    /** R30. Mute the route overview and keep the ground, selected route and hit layers intact. */
     private fun changeHeat(heat: Boolean) {
         heating = heat
         val ease = TransitionOptions(fade, 0)
-        if (!satellite) {
-            val veil =
-                style.getLayerAs<BackgroundLayer>(VEIL)
-                    ?: BackgroundLayer(VEIL)
-                        .withProperties(
-                            PropertyFactory.backgroundColor(HEAT_VEIL),
-                            PropertyFactory.backgroundOpacity(0f),
-                        ).also { style.addLayerBelow(it, if (tiles == null) WALKERS_CASING else PLAIN_CASING) }
-            veil.setBackgroundOpacityTransition(ease)
-            veil.setProperties(PropertyFactory.backgroundOpacity(if (heat) VEIL_OPACITY else 0f))
-        }
         listOf(BASE, WALKERS, PLAIN).forEach { id ->
             lineLayer(id)?.apply {
                 setLineColorTransition(ease)
@@ -447,7 +435,6 @@ internal class RouteLayers(
         /** How long the lines take to come, go and step back. */
         const val FADE_MS = Motion.SMALL_MS.toLong()
 
-        private const val VEIL = "tl-heat-veil"
         private const val SOURCE = "tl-found"
         private const val SOURCE_LAYER = "routes"
         private const val BASE = "tl-found-line"
