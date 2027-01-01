@@ -32,6 +32,15 @@ internal class RouteCards(
         if (previous == next) return hits.isNotEmpty()
         when {
             next.step == RouteView.Step.MAP -> close()
+            next.direct && next.step != RouteView.Step.PICK -> {
+                if (previous.step == RouteView.Step.OPEN) routes.movedElsewhere()
+                finder.clearSpot()
+                set(next)
+                when (val item = checkNotNull(next.current)) {
+                    is Trail.Public -> finder.select(pickFor(item))
+                    is Trail.Walk -> review(item.row.uuid)
+                }
+            }
             next.step == RouteView.Step.OPEN || next.step == RouteView.Step.REVIEW -> open()
             else -> {
                 // A press on a different line starts a new card at this camera, even over an opened route.
@@ -47,11 +56,18 @@ internal class RouteCards(
     fun page(index: Int) {
         val was = current
         val card = was.underDetails().page(index)
+        if (card.step == RouteView.Step.REVIEW && was.step == RouteView.Step.PICK) {
+            set(card)
+            review((card.current as Trail.Walk).row.uuid)
+            return
+        }
         if (!card.card) return
         show(card)
         if (was.step == RouteView.Step.OPEN) {
             open()
-            if (was.full && card.current is Trail.Public) expand(true)
+            if (card.current is Trail.Public) resize(was.level)
+        } else if (was.step == RouteView.Step.CARD && was.index != card.index) {
+            card.current?.let(routes::fitPage)
         }
     }
 
@@ -85,18 +101,38 @@ internal class RouteCards(
 
     fun expand(full: Boolean) = set(current.height(full))
 
+    fun resize(level: FinderLevel) = set(current.height(level))
+
     /** A review uses its existing panel and owns its camera only until it closes. */
     fun reviewing() {
-        beforeReview = if (current.fromList || current.card) camera() else null
-        set(if (current.card || current.step == RouteView.Step.LIST) current.open(review = true) else RouteView.Map.open(review = true))
+        val pressed = current.direct && current.step == RouteView.Step.REVIEW
+        beforeReview = if (current.fromList || current.card || pressed) camera() else null
+        if (!pressed) {
+            set(
+                if (current.card ||
+                    current.step == RouteView.Step.LIST
+                ) {
+                    current.open(review = true)
+                } else {
+                    RouteView.Map.open(review = true)
+                },
+            )
+        }
         finder.card(null)
     }
 
-    fun reviewed(back: Boolean) {
+    fun reviewed(
+        back: Boolean,
+        alternatives: Boolean = false,
+    ) {
         if (current.step != RouteView.Step.REVIEW) return
         beforeReview?.let { restore(MapCommand.Show(it)) }
         beforeReview = null
-        if (back) show(current.back()) else close()
+        when {
+            alternatives && current.hasAlternatives -> show(current.alternatives())
+            back -> show(current.back())
+            else -> close()
+        }
     }
 
     fun back(wide: Boolean = false) {
@@ -126,25 +162,22 @@ internal class RouteCards(
             finder.clearSpot()
             return
         }
-        val route = (next.current as? Trail.Public)?.hit
-        val pick =
-            if (route == null || next.step == RouteView.Step.PICK && !next.pickedFromCard) {
-                null
-            } else {
-                val row =
-                    routes.state.value.rows
-                        ?.firstOrNull { it.id == route.id }
-                if (row?.summary?.byWalker == true || route.dot && row != null) {
-                    RoutePick.Listed(row)
-                } else {
-                    val title = words().titleOnMap(route.name, route.number, route.activity, route.boat, route.place)
-                    RoutePick.Unlisted(route.id, title, itself = true, hit = route)
-                }
-            }
-        finder.card(pick)
+        val item = next.current as? Trail.Public
+        finder.card(item?.takeUnless { next.step == RouteView.Step.PICK && !next.pickedFromCard }?.let(::pickFor))
+    }
+
+    private fun pickFor(item: Trail.Public): RoutePick {
+        val route = item.hit
+        val row =
+            routes.state.value.rows
+                ?.firstOrNull { it.id == route.id }
+        if (row != null && (row.summary.byWalker || route.dot)) return RoutePick.Listed(row)
+        val title = words().titleOnMap(route.name, route.number, route.activity, route.boat, route.place)
+        return RoutePick.Unlisted(route.id, title, itself = true, hit = route)
     }
 
     private fun set(view: RouteView) {
+        if (current.current != view.current || view.step != RouteView.Step.CARD) routes.cancelPageFit()
         ui.update {
             it.copy(
                 routesView = view,

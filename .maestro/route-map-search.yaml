@@ -38,7 +38,7 @@ appId: no.turlink.app
     point: "50%,50%"
 - extendedWaitUntil:
     visible:
-      id: "route-card"
+      id: "route-preview"
     timeout: 10000
 - assertVisible:
     id: "route-preview-title"

@@ -8,26 +8,25 @@ appId: no.turlink.app
     point: "50%,50%"
 - extendedWaitUntil:
     visible:
-      id: "route-part-strip"
+      id: "route-follow"
     timeout: 15000
-- assertVisible:
-    id: "route-card"
 - assertNotVisible:
-    id: "route-pages"
-- takeScreenshot: route-part-card
+    id: "route-card"
+- assertVisible:
+    id: "route-preview"
+- assertVisible:
+    id: "route-details-length"
+- assertVisible:
+    id: "route-more"
+- takeScreenshot: route-part-open
 - tapOn:
-    id: "route-preview-title"
+    id: "route-handle"
 - extendedWaitUntil:
     visible:
       id: "route-whole"
     timeout: 15000
 - assertVisible:
     id: "route-part-strip"
-- assertVisible:
-    id: "route-details-length"
-- takeScreenshot: route-part-open
-- tapOn:
-    id: "route-handle"
 - tapOn:
     id: "route-whole"
 - extendedWaitUntil:

@@ -17,6 +17,43 @@ class RouteViewTest {
     private val card = RouteView.Map.press(listOf(route, other, walk), place)
 
     @Test
+    fun onePublicHitOpensDirectlyAndBackSkipsTheCard() {
+        val opened = RouteView.Map.press(listOf(route), place)
+        assertEquals(RouteView.Step.OPEN, opened.step)
+        assertEquals(route, opened.current)
+        assertEquals(RouteView.Map, opened.back())
+        assertEquals(RouteView.List, RouteView.List.press(listOf(other), place).back())
+        assertEquals(RouteView.Map, opened.press(emptyList(), place))
+    }
+
+    @Test
+    fun personalTrackWinsOverPublicLinesAndKeepsTheOtherChoices() {
+        val review = RouteView.Map.press(listOf(walk, route, other), place)
+        assertEquals(RouteView.Step.REVIEW, review.step)
+        assertEquals(walk, review.current)
+        assertEquals(listOf(walk, route, other), review.pages)
+        assertTrue(review.hasAlternatives)
+        val choices = review.alternatives()
+        assertEquals(RouteView.Step.PICK, choices.step)
+        assertEquals(RouteView.Map, choices.back())
+        assertEquals(other, choices.page(2).current)
+        assertEquals(choices.page(2), choices.page(2).open().back())
+        assertEquals(RouteView.Map, review.back())
+        assertEquals(RouteView.Map, review.press(emptyList(), place))
+        assertEquals(RouteView.Step.REVIEW, RouteView.Map.press(listOf(walk), place).step)
+        assertEquals(RouteView.Step.PICK, RouteView.Map.press(listOf(walk) + List(5) { route }, place).step)
+    }
+
+    @Test
+    fun sharedAndOverlappingHeatWalksCanStillBeCompared() {
+        val hot = walk.copy(fromHeat = true)
+        val friend = hot.copy(row = walk.row.copy(owner = "Ada"))
+        assertEquals(RouteView.Step.CARD, RouteView.Map.press(listOf(friend), place).step)
+        assertEquals(RouteView.Step.CARD, RouteView.Map.press(listOf(hot, route), place).step)
+        assertEquals(RouteView.Step.REVIEW, RouteView.Map.press(listOf(hot), place).step)
+    }
+
+    @Test
     fun detailsKeepTheExactCardForThePageButtonsAndChooser() {
         val full = card.page(1).open().height(true)
         assertEquals(card.page(1), full.underDetails())
@@ -32,7 +69,7 @@ class RouteViewTest {
         assertEquals(route, card.current)
         assertEquals(card.open(), card.press(listOf(other, route), place))
         val replace = card.press(listOf(other), place)
-        assertEquals(RouteView.Step.CARD, replace.step)
+        assertEquals(RouteView.Step.OPEN, replace.step)
         assertEquals(other, replace.current)
         assertEquals(RouteView.Map, card.press(emptyList(), place))
         assertEquals(RouteView.Map, card.open().press(emptyList(), place))
@@ -81,6 +118,28 @@ class RouteViewTest {
         assertEquals(card, last.page(last.index + 1))
         assertEquals(last, last.pick().back())
         assertEquals(card, last.pick().page(0))
+    }
+
+    @Test
+    fun choosingAPersonalHeatWalkOpensReviewWithAllEightChoicesAndNoIntermediateCard() {
+        val shared = walk.copy(row = walk.row.copy(uuid = "other", owner = "Ada"), fromHeat = true)
+        val personal = walk.copy(fromHeat = true)
+        val crowd = listOf(shared, personal) + (0..5).map { Trail.Public(PathHit("path-$it", 0.0)) }
+        val chooser = RouteView.Map.press(crowd, place)
+        val review = chooser.page(1)
+        assertEquals(RouteView.Step.REVIEW, review.step)
+        assertEquals(personal, review.current)
+        assertTrue(review.hasAlternatives)
+        val again = review.alternatives()
+        assertEquals(crowd, again.pages)
+        assertEquals(1, again.index)
+        assertTrue(again.marksChoice)
+        assertEquals(again, review.back())
+        assertEquals(RouteView.Map, again.back())
+        assertEquals(RouteView.Step.CARD, again.page(0).step)
+        assertEquals(RouteView.Step.CARD, again.page(2).step)
+        assertEquals(RouteView.Step.REVIEW, card.pick().page(2).step)
+        assertEquals(card.page(2), card.page(2).pick().back())
     }
 
     @Test

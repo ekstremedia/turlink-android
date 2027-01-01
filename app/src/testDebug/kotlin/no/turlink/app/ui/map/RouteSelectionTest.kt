@@ -194,7 +194,7 @@ class RouteSelectionTest : WarningPanesHarness() {
         screen()
         rest()
         val before = bounds("map-weather")
-        tap("a")
+        tap("a", "b")
         here("route-card")
         assertTrue(says("Rute a"))
         assertTrue(bounds("map-finder-close").height >= 48.dp)
@@ -210,14 +210,16 @@ class RouteSelectionTest : WarningPanesHarness() {
     }
 
     @Test
-    fun `the card pages at rest and reuses the preview when it opens or comes back`() {
+    fun `the first card stays put and arrows fit a page without losing the cached previews`() {
         screen()
         rest()
         tap("a", "b")
         here("route-pages", "route-previous", "route-next")
+        assertNull(move())
         press("route-next")
         settle()
         assertTrue(says("Rute b"))
+        assertTrue(move() is MapCommand.Fit)
         press("route-pages")
         here("route-pick")
         press("route-choice-0")
@@ -245,12 +247,11 @@ class RouteSelectionTest : WarningPanesHarness() {
     }
 
     @Test
-    fun `a tap on the body of a single card opens it and the cross clears everything`() {
+    fun `one single route opens without a card and the cross clears everything`() {
         screen()
         rest()
         tap("a")
-        touch("route-card")
-        settle()
+        gone("route-card")
         here("route-preview")
         press("map-finder-close")
         gone("route-card", "route-preview", "map-finder")
@@ -262,7 +263,7 @@ class RouteSelectionTest : WarningPanesHarness() {
     fun `a second press opens the same line and empty ground clears it`() {
         screen()
         rest()
-        tap("a")
+        tap("a", "b")
         tap("a")
         here("route-preview")
         tap()
@@ -314,7 +315,7 @@ class RouteSelectionTest : WarningPanesHarness() {
     fun `Find routes always opens the list even from a card`() {
         screen()
         rest()
-        tap("a")
+        tap("a", "b")
         press("map-find")
         change { model.routes.groundSeen(HERE) }
         settle()

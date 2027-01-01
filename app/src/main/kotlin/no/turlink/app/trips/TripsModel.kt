@@ -63,6 +63,8 @@ data class DeviceTrip(
     val runMs: Long = 0,
     /** The ascent as the server counted it, of a trip whose ends were cut (R44); null where it is worked out from the points. */
     val ascentM: Double? = null,
+    /** A finished walk's actual end, including any pauses. */
+    val endedAtMs: Long? = null,
 )
 
 /** A fix of a trip of the device, hidden-zone fixes already left out. */
@@ -208,6 +210,8 @@ data class ReviewTrip(
     val gpx: Boolean = false,
     /** An unfinished recording opened from Statistics is a read-only snapshot and is never cached as a finished route. */
     val running: Boolean = false,
+    /** The recorded end is distinct from the time spent walking. */
+    val endedAtMs: Long? = null,
 )
 
 data class Review(
@@ -971,7 +975,7 @@ class TripsModel(
                 trip.runMs / MS_PER_S,
                 onDevice = true,
                 onServer = signedIn && trip.onServer,
-            )
+            ).copy(endedAtMs = trip.endedAtMs)
         return if (points.size < 2) head else withContext(compute) { build(head, points) }
     }
 
@@ -993,7 +997,7 @@ class TripsModel(
                 route.durationS,
                 onDevice = false,
                 onServer = route.access == "owner",
-            ).copy(access = route.access, running = running)
+            ).copy(access = route.access, running = running, endedAtMs = route.endedAtMs)
         return build(head, points)
     }
 
@@ -1021,6 +1025,7 @@ class TripsModel(
                         trip.track,
                         trip.utcOffsetS,
                         trip.access,
+                        endedAtMs = trip.endedAtMs.takeIf { trip.access == "owner" },
                     )
                 // The account may have gone while the trip was on its way: its copy is not written for the next one (D35).
                 if (mine != epoch || !stillSignedIn(session)) return null
@@ -1274,6 +1279,7 @@ class TripsModel(
                 trip.track,
                 trip.utcOffsetS,
                 trip.access,
+                endedAtMs = trip.endedAtMs,
             ),
         )
     }

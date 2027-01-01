@@ -19,6 +19,10 @@ sealed interface Trail {
 
     data class Public(
         val hit: PathHit,
+        val walker: Boolean = false,
+        val line: List<LonLatPoint> = emptyList(),
+        /** A strip preview can comprise several disconnected lines. Never join the gaps. */
+        val partLines: List<List<LonLatPoint>> = emptyList(),
     ) : Trail {
         override val dp get() = hit.dp
     }
@@ -43,8 +47,14 @@ internal fun trailsHere(
         sharing
             .filterIsInstance<Trail.Walk>()
             .groupingBy { it.row.uuid }
-            .reduce { _, a, b -> if (a.dp <= b.dp) a else b }
-            .values
+            .reduce { _, a, b ->
+                // When both layers draw this trip, keep the heat group together regardless of their simplification.
+                when {
+                    a.fromHeat != b.fromHeat -> if (a.fromHeat) a else b
+                    a.dp <= b.dp -> a
+                    else -> b
+                }
+            }.values
     // A shorter section of the same route must not take the press from the one under the finger.
     val routes =
         sharing
@@ -61,7 +71,7 @@ internal fun trailsHere(
 
 /**
  * R39. The only navigation state for the map's finder. A spot and its pages live only for this visit, in memory.
- * A press has no camera effect. Opening a page preserves it as the way back, including the tab behind it.
+ * Turning a page or opening details frames the route. Back restores a card when it was actually shown, otherwise the original list or map.
  */
 @ConsistentCopyVisibility
 data class RouteView private constructor(
@@ -70,26 +80,35 @@ data class RouteView private constructor(
     val pages: List<Trail> = emptyList(),
     val index: Int = 0,
     val at: LonLatPoint? = null,
-    val full: Boolean = false,
+    val level: FinderLevel = FinderLevel.HALF,
     val pickedFromCard: Boolean = false,
+    val direct: Boolean = false,
+    private val fromChooser: Boolean = false,
 ) {
     enum class Step { MAP, LIST, PICK, CARD, OPEN, REVIEW }
 
+    val full get() = level == FinderLevel.FULL
     val current get() = pages.getOrNull(index)
     val card get() = step == Step.CARD || step == Step.PICK
     val panel get() = step == Step.LIST || step == Step.OPEN
     val active get() = step != Step.MAP
     val selection get() = card || step == Step.OPEN
 
-    /** The second press opens the current page even if other trails are underneath it. */
+    /** A single public route or a personal track opens immediately. Keep grouped heat visits comparable. */
     fun press(
         hits: List<Trail>,
         spot: LonLatPoint,
     ): RouteView =
         when {
-            hits.isEmpty() -> if (selection) Map else this
+            hits.isEmpty() -> if (selection || step == Step.REVIEW) Map else this
             step == Step.CARD && pressedAgain(hits) -> open()
-            else -> RouteView(if (hits.size > 5) Step.PICK else Step.CARD, fromList, hits, at = spot)
+            hits.size > 5 -> RouteView(Step.PICK, fromList, hits, at = spot)
+            hits.singleOrNull() is Trail.Public -> RouteView(Step.OPEN, fromList, hits, at = spot, direct = true)
+            else -> {
+                val first = hits.first() as? Trail.Walk
+                val review = first != null && first.row.owner == null && (hits.size == 1 || !first.fromHeat)
+                RouteView(if (review) Step.REVIEW else Step.CARD, fromList, hits, at = spot, direct = review)
+            }
         }
 
     private fun pressedAgain(hits: List<Trail>): Boolean {
@@ -98,27 +117,47 @@ data class RouteView private constructor(
     }
 
     /** Opening a list row and a route link skips the small card. */
-    fun open(review: Boolean = current is Trail.Walk): RouteView = copy(step = if (review) Step.REVIEW else Step.OPEN, full = false)
+    fun open(review: Boolean = current is Trail.Walk): RouteView =
+        copy(step = if (review) Step.REVIEW else Step.OPEN, level = FinderLevel.HALF)
 
     /** The location and exact card underneath these details also own the pager and short list. */
     internal fun underDetails(): RouteView = if (step == Step.OPEN && current != null) height(false).back() else this
 
+    /** The review can hand the other trails at this press back to the chooser. */
+    val marksChoice get() = pickedFromCard || (step == Step.PICK && direct)
+    val hasAlternatives get() = step == Step.REVIEW && direct && pages.size > 1
+
+    fun alternatives(): RouteView = if (hasAlternatives) copy(step = Step.PICK, fromChooser = false) else this
+
     /** Only a card can open the short list a second time. */
     fun pick(): RouteView = if (step == Step.CARD && pages.size > 1) copy(step = Step.PICK, pickedFromCard = true) else this
 
-    /** Arrows wrap. A short-list row always returns to the card. */
-    fun page(next: Int): RouteView =
-        if (!card || pages.isEmpty()) this else copy(step = Step.CARD, index = Math.floorMod(next, pages.size), pickedFromCard = false)
+    /** Arrows compare pages. An explicit choice of a personal walk goes straight to its review. */
+    fun page(next: Int): RouteView {
+        if (!card || pages.isEmpty()) return this
+        val chosen = Math.floorMod(next, pages.size)
+        val walk = pages[chosen] as? Trail.Walk
+        return if (step == Step.PICK && walk != null && walk.row.owner == null && walk.row.openable) {
+            copy(step = Step.REVIEW, index = chosen, direct = true, fromChooser = true)
+        } else {
+            cardAt(chosen)
+        }
+    }
 
-    fun height(expanded: Boolean): RouteView = if (step == Step.OPEN) copy(full = expanded) else this
+    private fun cardAt(chosen: Int) = copy(step = Step.CARD, index = chosen, pickedFromCard = false, direct = false)
+
+    fun height(expanded: Boolean): RouteView = height(if (expanded) FinderLevel.FULL else FinderLevel.HALF)
+
+    fun height(level: FinderLevel): RouteView = if (step == Step.OPEN) copy(level = level) else this
 
     /** Back commits exactly one step. A cancelled gesture changes nothing. */
     fun back(wide: Boolean = false): RouteView =
         when {
             // A rotated phone can retain its sheet height. The visible column has only one height.
             full && !wide -> height(false)
-            step == Step.PICK && pickedFromCard -> page(index)
-            (step == Step.OPEN || step == Step.REVIEW) && current != null -> copy(step = Step.CARD, full = false)
+            step == Step.REVIEW && fromChooser && hasAlternatives -> alternatives()
+            step == Step.PICK && pickedFromCard -> cardAt(index)
+            (step == Step.OPEN || step == Step.REVIEW) && !direct && current != null -> copy(step = Step.CARD, level = FinderLevel.HALF)
             fromList && step != Step.LIST -> List
             else -> Map
         }
@@ -145,9 +184,9 @@ data class RouteView private constructor(
                 is Trail.Walk -> {
                     val row = rows[page.row.uuid]
                     when {
-                        !page.fromHeat && page.row.uuid in tracks.owners -> {
+                        (!page.fromHeat || heat == null) && page.row.uuid in tracks.owners -> {
                             val latest = own.firstOrNull { it.uuid == page.row.uuid } ?: page.row
-                            page.copy(row = latest.drawnOn(tracks))
+                            page.copy(row = latest.drawnOn(tracks), fromHeat = false)
                         }
                         row != null -> page.copy(row = row, fromHeat = true)
                         page.fromHeat && heat != null && heat.status != HeatStatus.OFF && !answered -> page

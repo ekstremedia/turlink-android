@@ -17,6 +17,17 @@ class MapRulesTest {
     // ----- Fit (R38)
 
     @Test
+    fun `a route clears wrapped credits while reserving at least half a short map for its line`() {
+        fun bottom(
+            height: Double,
+            credits: Double,
+        ) = Fit.margins(400.0, 0.0, 100.0, 0.0, 0.0, height, publicRoute = true, creditsDp = credits).bottom
+        assertEquals(464.0, bottom(900.0, 24.0), 0.0)
+        assertEquals(496.0, bottom(900.0, 56.0), 0.0)
+        assertEquals(425.0, bottom(600.0, 56.0), 0.0)
+    }
+
+    @Test
     fun `the label above the high end of a route clears the weather chip even at the left edge`() {
         fun margins(
             height: Double,

@@ -9,11 +9,21 @@ appId: no.turlink.app
       id: "route-card"
     timeout: 10000
 - assertVisible:
+    id: "route-handle"
+- assertVisible:
     id: "route-pages"
 - assertVisible:
     text: "1 (av 3 her|of 3 here)"
 - assertNotVisible:
     id: "route-favourite"
+- takeScreenshot: route-personal-info
+# A page turn should bring the next route back into view even after moving away.
+- swipe:
+    start: "80%,38%"
+    end: "15%,38%"
+    duration: 650
+- assertVisible:
+    id: "route-pages"
 - tapOn:
     id: "route-next"
 - extendedWaitUntil:
@@ -24,7 +34,30 @@ appId: no.turlink.app
     id: "route-pages"
 - assertVisible:
     text: "2 (av 3 her|of 3 here)"
+- waitForAnimationToEnd
 - takeScreenshot: route-card-pages
+# Minimise the comparison card without losing its title action, favourite or close button.
+- swipe:
+    from:
+      id: "route-handle"
+    direction: DOWN
+    duration: 650
+- waitForAnimationToEnd
+- assertVisible:
+    id: "route-preview-title"
+- assertVisible:
+    id: "route-favourite"
+- assertVisible:
+    id: "map-finder-close"
+- assertNotVisible:
+    id: "route-pages"
+- takeScreenshot: route-card-folded
+- tapOn:
+    id: "route-handle"
+- extendedWaitUntil:
+    visible:
+      id: "route-pages"
+    timeout: 5000
 - tapOn:
     id: "route-pages"
 - assertVisible:
@@ -54,6 +87,12 @@ appId: no.turlink.app
     visible:
       id: "map-review-title"
     timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: "map-review-date"
+      text: ".*[0-9]{2}:[0-9]{2}–[0-9]{2}:[0-9]{2}.*"
+    timeout: 10000
+- takeScreenshot: route-personal-dates
 - back
 - assertVisible:
     id: "route-card"

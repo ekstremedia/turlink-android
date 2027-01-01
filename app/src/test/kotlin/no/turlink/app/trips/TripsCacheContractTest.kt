@@ -122,7 +122,8 @@ abstract class TripsCacheContractTest {
             cache.putRoute("a1", route("r").copy(utcOffsetS = 7200, access = "friend"))
             assertEquals(7200, cache.route("a1", "r")?.utcOffsetS)
             assertEquals("friend", cache.route("a1", "r")?.access)
-            cache.follow("a1", route("f").copy(utcOffsetS = -3600, access = "owner"))
+            cache.follow("a1", route("f").copy(utcOffsetS = -3600, access = "owner", endedAtMs = 726000L))
+            assertEquals(726000L, cache.followed("a1")?.endedAtMs)
             assertEquals(-3600, cache.followed("a1")?.utcOffsetS)
             assertEquals("owner", cache.followed("a1")?.access)
         }

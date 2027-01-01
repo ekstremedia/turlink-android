@@ -296,6 +296,8 @@ sealed interface MapCommand {
     data class Fit(
         val target: FitTarget,
         val own: Boolean,
+        /** A comparison page leaves a route already in the clear at its current scale and bearing. */
+        val onlyIfOutside: Boolean = false,
     ) : MapCommand
 
     /** To [zoom] around the screen centre, or with [aboutVisible] around the ground left clear by the finder. */
@@ -1733,11 +1735,11 @@ class MapScreenModel(
     }
 
     /** A link or About the trip has no list to search or to return to. */
-    private fun openById() {
+    private fun openById(full: Boolean = false) {
         routes.finder.clearSpot()
         mutableUi.update {
             it.copy(
-                routesView = RouteView.Map.open(),
+                routesView = RouteView.Map.open().height(full),
                 mine = false,
                 menu = false,
                 pair = null,
@@ -2528,6 +2530,13 @@ class MapScreenModel(
         }
     }
 
+    /** Offer the other lines at a press without leaving a review active underneath the chooser. */
+    internal fun reviewChoices() {
+        if (!mutableUi.value.routesView.hasAlternatives) return
+        cards.reviewed(back = false, alternatives = true)
+        browse.closeReview()
+    }
+
     fun closeReview() {
         cards.reviewed(back = false)
         browse.closeReview()
@@ -2603,8 +2612,8 @@ class MapScreenModel(
         val now = following.value ?: return
         closePair()
         val marked = now.marked ?: return openReview(now.uuid)
-        openById()
-        routes.preview(marked.id)
+        openById(full = true)
+        routes.preview(marked.id, marked)
     }
 
     // ----------------------------------------------------------------------------------------------------------------

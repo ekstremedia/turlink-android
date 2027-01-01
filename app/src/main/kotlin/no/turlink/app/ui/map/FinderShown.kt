@@ -52,6 +52,7 @@ internal fun finderPanel(
     showcase: RouteShowcase?,
     waiting: String?,
     backSlide: Modifier,
+    drag: SheetDrag,
 ): @Composable (FinderShown, Dp, Modifier, PaddingValues) -> Unit {
     val configuration = LocalConfiguration.current
     val language = AppLocale.of(configuration).tag
@@ -111,6 +112,7 @@ internal fun finderPanel(
             height = high,
             level = ui.finderLevel.takeIf { !wide && ui.routesView.step == RouteView.Step.LIST },
             resize = model::finderLevel,
+            drag = drag,
             summary =
                 when (shown.tab) {
                     FinderTab.PUBLIC -> routeHint(shown.routes, routeWords, false) + " · " + routeWords.chosen(shown.routes.activities)
@@ -125,9 +127,9 @@ internal fun finderPanel(
                 looked?.takeIf { stepped }?.let { route ->
                     DetailHead(
                         name = route.preview?.summary?.let(routeWords::title) ?: routeWords.title(route.pick),
-                        full = ui.routesView.full,
-                        expand = if (wide) null else ({ model.cards.expand(true) }),
-                        back = { model.cards.back(wide) },
+                        level = ui.routesView.level,
+                        resize = if (wide) null else model.cards::resize,
+                        drag = drag,
                     )
                 },
             head =
@@ -201,6 +203,8 @@ private fun routeActions(
     with(model.routes.finder) {
         RouteActions(
             headingShown = true,
+            compact = !wide && !view.full,
+            phoneSheet = !wide,
             onShowMore = { if (!wide) model.cards.expand(true) },
             pages =
                 if (view.step == RouteView.Step.OPEN && view.pages.size > 1) {
@@ -240,6 +244,7 @@ internal fun cardContent(
     routeWords: RouteWords,
     showcase: RouteShowcase?,
     backSlide: Modifier,
+    onBodyHeight: (Int) -> Unit,
 ): @Composable (RouteView, Modifier) -> Unit =
     { view, place ->
         val controls = model.cards
@@ -268,6 +273,11 @@ internal fun cardContent(
                 controls::page,
                 controls::pick,
                 place.then(backSlide),
+                onBodyHeight = onBodyHeight,
+                onPart = { index ->
+                    controls.open()
+                    model.routes.finder.choosePart(index)
+                },
             )
         }
     }

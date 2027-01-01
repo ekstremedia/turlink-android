@@ -113,6 +113,7 @@ internal fun FinderPane(
     /** What its ground has round it ([toTheEdges]); [height] is without it. */
     around: PaddingValues = NothingAround,
     level: FinderLevel? = null,
+    drag: SheetDrag = remember { SheetDrag() },
     summary: String = "",
     resize: (FinderLevel) -> Unit = {},
     public: @Composable () -> Unit,
@@ -127,20 +128,23 @@ internal fun FinderPane(
     ) {
         Column(Modifier.padding(horizontal = SheetInset)) {
             if (level != null) {
-                FinderHandle(level, summary, resize, onClose)
-                if (level == FinderLevel.SMALL) return@Column
+                FinderHandle(level, summary, resize, onClose, drag)
+                if (level == FinderLevel.SMALL && height <= 48.dp) return@Column
             }
             if (detail != null) {
                 detail.Handle()
-                if (head != null) BackTo(head) { steps.back(head.onBack) }
+                val titleOnly = detail.resize != null && height <= TitleHeight
+                if (head != null && !titleOnly) BackTo(head) { steps.back(head.onBack) }
                 RouteCardHead(
                     name = detail.name,
                     // A partially scrolled row must not clip the heading's accessibility bounds.
                     modifier = Modifier.zIndex(1f),
-                    onOpen = null,
+                    onOpen = detail.expand,
+                    singleLine = true,
                     onClose = { steps.press(onClose) },
                     star = star?.let { { Star(it) } },
                 )
+                if (titleOnly) return@Column
             } else {
                 val line by animateFloatAsState(if (head != null) 1f else 0f, Motion.pane(), label = "the line under the head")
                 val ink = MaterialTheme.colorScheme.outlineVariant

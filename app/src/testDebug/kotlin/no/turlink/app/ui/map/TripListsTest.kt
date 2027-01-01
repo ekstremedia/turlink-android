@@ -94,9 +94,9 @@ class TripListsTest {
 
     @OptIn(ExperimentalComposeUiApi::class)
     @Test
-    fun crossingOffersDistinctWalksAndKeyboardChoosesTheWalkOnTheCard() {
+    fun keyboardOpensTheChosenWalkDirectlyAndGroupedHeatStillPages() {
         val pages = trailsHere(listOf(near, far, near).map { Trail.Walk(it, 0.0) })
-        var view by mutableStateOf(RouteView.Map.press(pages, LonLatPoint(10.0, 60.0)).pick())
+        var view by mutableStateOf(RouteView.Map.press(pages, LonLatPoint(10.0, 60.0)).alternatives())
         lateinit var input: InputModeManager
         compose.setContent {
             input = LocalInputModeManager.current
@@ -125,6 +125,16 @@ class TripListsTest {
         choice.requestFocus().assertIsFocused()
         choice.performKeyInput { pressKey(Key.Enter) }
         node("route-pick").assertDoesNotExist()
+        node("route-card").assertDoesNotExist()
+        compose.runOnIdle {
+            assertEquals(RouteView.Step.REVIEW, view.step)
+            assertEquals(far, (view.current as Trail.Walk).row)
+            assertTrue(view.hasAlternatives)
+            assertEquals(2, view.alternatives().pages.size)
+            // Swiping between grouped heat visits still offers comparison cards.
+            val heat = listOf(near, far).map { Trail.Walk(it, 0.0, fromHeat = true) }
+            view = RouteView.Map.press(heat, LonLatPoint(10.0, 60.0)).page(1)
+        }
         node("route-card").assertIsDisplayed()
         node("route-favourite").assertDoesNotExist()
         node("route-previous").performClick()

@@ -9,19 +9,23 @@ import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,6 +40,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import no.turlink.app.R
 import no.turlink.app.ui.theme.Motion
@@ -92,35 +97,65 @@ internal fun mapBack(
     }
 }
 
-/** A phone can show one additional height. Drag down a step at a time, just like Back. */
+/** The handle and the title share the phone's single expansion action. */
 internal class DetailHead(
     val name: String,
-    val full: Boolean,
-    val expand: (() -> Unit)?,
-    val back: () -> Unit,
-)
+    val level: FinderLevel,
+    val resize: ((FinderLevel) -> Unit)?,
+    val drag: SheetDrag = SheetDrag(),
+) {
+    val expand: (() -> Unit)? get() = resize?.takeUnless { level == FinderLevel.FULL }?.let { change -> { change(level.press()) } }
+}
 
 @Composable
 internal fun DetailHead.Handle() {
-    val lift = expand ?: return
-    val label = stringResource(if (full) R.string.routes_collapse else R.string.routes_expand)
+    val changeHeight = resize ?: return
+    RouteHandle(level, drag, changeHeight)
+}
+
+/** One quiet, 48 dp touch target for the phone's map sheets. */
+@Composable
+internal fun RouteHandle(
+    level: FinderLevel,
+    drag: SheetDrag,
+    changeHeight: (FinderLevel) -> Unit,
+    modifier: Modifier = Modifier,
+    label: String = stringResource(if (level == FinderLevel.FULL) R.string.routes_collapse else R.string.routes_expand),
+    summary: String? = null,
+) {
+    val latest by rememberUpdatedState(changeHeight)
     Box(
-        Modifier
+        modifier
             .fillMaxWidth()
             .height(48.dp)
-            .pointerInput(full) {
-                var delta = 0f
-                detectVerticalDragGestures(onDragStart = { delta = 0f }, onDragEnd = {
-                    when {
-                        delta > 20.dp.toPx() -> back()
-                        delta < -20.dp.toPx() && !full -> lift()
-                    }
-                }) { _, y -> delta += y }
-            }.clickable(role = Role.Button, onClick = if (full) back else lift)
-            .semantics { contentDescription = label }
+            .pointerInput(level, drag) {
+                detectVerticalDragGestures(
+                    onDragStart = { drag.reset() },
+                    onDragCancel = drag::reset,
+                    onDragEnd = { latest(drag.finish(level)) },
+                ) { change, y ->
+                    change.consume()
+                    drag.move(y.toDp())
+                }
+            }.clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                role = Role.Button,
+                onClick = { changeHeight(level.press()) },
+            ).semantics { contentDescription = label }
             .testTag("route-handle"),
         contentAlignment = Alignment.Center,
     ) {
-        Box(Modifier.size(36.dp, 4.dp).background(MaterialTheme.colorScheme.outline, CircleShape))
+        if (summary != null) {
+            Text(
+                summary,
+                Modifier.align(Alignment.CenterStart).padding(top = 8.dp),
+                style = MaterialTheme.typography.titleSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        val place = if (summary == null) Modifier else Modifier.align(Alignment.TopCenter).padding(top = 5.dp)
+        Box(place.size(36.dp, 4.dp).background(MaterialTheme.colorScheme.outline, CircleShape))
     }
 }

@@ -54,6 +54,10 @@ import no.turlink.app.recording.service.RecordingHost
 import no.turlink.app.routes.FakeRoutesApi
 import no.turlink.app.routes.MarkedRoute
 import no.turlink.app.routes.RouteProblem
+import no.turlink.app.routes.RouteStory
+import no.turlink.app.routes.RoutesJson
+import no.turlink.app.routes.previewBody
+import no.turlink.app.routes.routeBody
 import no.turlink.app.routes.walkerPreviewBody
 import no.turlink.app.serverAnswer
 import no.turlink.app.social.FakeSocialApi
@@ -444,6 +448,51 @@ class MapLinkModelTest {
 
         assertEquals(emptyList<CachedRoute>(), written)
         assertFalse("and no permission is asked for before the answer", model.ui.value.walkAsk)
+    }
+
+    @Test
+    fun `About opens only the followed part and Close returns to guidance without searching`() {
+        val sections =
+            """[{"section":0,"shape":"line","length_m":400,"follow":true,"lines":[[[10.11,60.11],[10.12,60.12]]]},
+                {"section":1,"shape":"line","length_m":300,"follow":true,"lines":[[[10.15,60.15],[10.16,60.16]]]}]"""
+        val body = previewBody(routeBody(route) { put("shape", "sections").put("sections", 2) }, sections = sections)
+        val story = RouteStory(checkNotNull(RoutesJson.preview(body)))
+        val marked = MarkedRoute(route, part = 1, story = story)
+        val active = FollowState(marked.key, "Rute", line, OneWay(100.0), marked = marked)
+        FollowHost.set(active)
+        api.previewReply = { Reply(200, body) }
+
+        model.aboutFollowed()
+        eventually {
+            model.routes.state.value.open
+                ?.preview
+        }
+        assertEquals(
+            1,
+            model.routes.state.value.open
+                ?.part,
+        )
+        val view = model.ui.value.routesView
+        assertEquals(RouteView.Step.OPEN, view.step)
+        assertTrue(view.full)
+        assertFalse(view.fromList)
+        model.dismissFinder()
+        idle()
+        assertEquals(RouteView.Map, model.ui.value.routesView)
+        assertEquals(active, model.following.value)
+        assertTrue(api.searches.isEmpty())
+
+        // A new edition can use the same index for a different part.
+        api.previewReply = { Reply(200, body.put("revision", "8")) }
+        model.aboutFollowed()
+        eventually {
+            model.routes.state.value.open
+                ?.preview
+        }
+        assertNull(
+            model.routes.state.value.open
+                ?.part,
+        )
     }
 
     @Test

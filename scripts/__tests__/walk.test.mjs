@@ -167,3 +167,30 @@ assert commands.count('input keyevent KEYCODE_ESCAPE') == 2
 assert seen[-3:] == ['card-return', 'card-map', 'miss-card-map']
 `);
 });
+
+test('a single route opens directly and Escape goes straight to the pre-press map', () => {
+  simulated(`
+hand = walk['Walk']('', 'phone')
+walk['find'] = lambda tag: tag == 'map-find' or (tag == 'route-preview' and 'input keyevent KEYCODE_ESCAPE' not in commands)
+seen = []
+hand.look = lambda name, **opts: seen.append(name) or True
+hand.tap = lambda tag: seen.append(tag)
+hand.details = lambda name: seen.append('details-' + name)
+hand.card()
+assert commands.count('input keyevent KEYCODE_ESCAPE') == 1
+assert seen == ['direct-open', 'direct-map', 'details-direct-open', 'map-finder-close']
+`);
+});
+
+test('a personal walk chosen from a comparison list needs no second tap on a title', () => {
+  simulated(`
+hand = walk['Walk']('', 'phone')
+seen = []
+walk['find'] = lambda tag: tag in ('map-find', 'route-pages') or (tag == 'map-review-title' and 'route-choice-1' in seen)
+hand.look = lambda name, *args, **opts: seen.append(name) or True
+hand.tap = lambda tag: seen.append(tag)
+hand.card()
+assert 'route-preview-title' not in seen
+assert seen[-3:] == ['route-choice-1', 'card-review', 'map-review-close']
+`);
+});

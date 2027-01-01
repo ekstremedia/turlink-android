@@ -33,6 +33,11 @@ import org.maplibre.geojson.LineString
 import org.maplibre.geojson.MultiLineString
 import org.maplibre.geojson.Point
 
+/** R30. Only the background purple changes under heat. Widths and opacity stay the same. */
+internal const val HEAT_ROUTE = 0xff552044.toInt()
+internal const val NAMED_STRENGTH = 0.9f
+internal const val PLAIN_STRENGTH = 0.78f
+
 /**
  * The marked routes on the map (`docs/map-screen.md`, "As built (the web's route finder)"): every route's path from the site's own vector
  * tiles, the lines of the walkers' routes that are listed, which are in no tile, those a name search found drawn stronger on top, the
@@ -59,8 +64,7 @@ internal class RouteLayers(
     private var walkers: List<WalkerPath> = emptyList()
     private var seen: Boolean? = null
     private var fade = FADE_MS
-    private var heating = false
-    private val ink get() = if (heating) HEAT_ROUTE else colour
+    private var ink = colour
 
     init {
         // Under the names: over the last layer of the base map that is not one. Asked before anything of the app's is on the style.
@@ -107,7 +111,17 @@ internal class RouteLayers(
     ) {
         if (gone) return
         fadeOver(ms)
-        if (heating != heat) changeHeat(heat)
+        val background = if (heat) HEAT_ROUTE else colour
+        if (ink != background) {
+            ink = background
+            val ease = TransitionOptions(ms, 0)
+            listOf(BASE, WALKERS, PLAIN).forEach { id ->
+                lineLayer(id)?.apply {
+                    setLineColorTransition(ease)
+                    setProperties(PropertyFactory.lineColor(ink))
+                }
+            }
+        }
         if (paths != null) useTiles(paths.tiles)
         val near = paths?.near == true
         val open = paths?.open == true
@@ -129,10 +143,8 @@ internal class RouteLayers(
             draw(paths)
         }
         val dim = open || paths?.dimmed == true || ids.isNotEmpty()
-        val namedStrength = if (heat) HEAT_NAMED else NAMED_STRENGTH
-        val plainStrength = if (heat) HEAT_PLAIN else PLAIN_STRENGTH
-        val base = if (!near) 0f else namedStrength * if (dim) back else 1f
-        val plain = if (!near) 0f else plainStrength * if (dim) PLAIN_DIM else 1f
+        val base = if (!near) 0f else NAMED_STRENGTH * if (dim) back else 1f
+        val plain = if (!near) 0f else PLAIN_STRENGTH * if (dim) PLAIN_DIM else 1f
         frontVisible = near && ids.isNotEmpty()
         val raised = if (frontVisible) 1f else 0f
         opacity(BASE, base)
@@ -150,26 +162,6 @@ internal class RouteLayers(
         wanted = near
         kept = hasLine to paths?.dots.orEmpty().isNotEmpty()
         keptWalkers = walked
-    }
-
-    /** R30. Mute the route overview and keep the ground, selected route and hit layers intact. */
-    private fun changeHeat(heat: Boolean) {
-        heating = heat
-        val ease = TransitionOptions(fade, 0)
-        listOf(BASE, WALKERS, PLAIN).forEach { id ->
-            lineLayer(id)?.apply {
-                setLineColorTransition(ease)
-                setProperties(PropertyFactory.lineColor(ink))
-            }
-            if (id != PLAIN) {
-                listOf(id, "$id-casing").forEach { name ->
-                    lineLayer(name)?.apply {
-                        setLineWidthTransition(ease)
-                        setProperties(PropertyFactory.lineWidth(namedWidth(edge = name != id)))
-                    }
-                }
-            }
-        }
     }
 
     private fun fadeOver(ms: Long) {
@@ -410,7 +402,7 @@ internal class RouteLayers(
                 edge -> THIN_CASING
                 else -> THIN
             }
-        return widths(*stops, factor = if (heating) 0.78f else 1f)
+        return widths(*stops)
     }
 
     private fun line(
@@ -451,7 +443,7 @@ internal class RouteLayers(
         private const val WALKERS_CASING = "$WALKERS-casing"
         private const val WALKERS_FRONT = "tl-found-walkers-front"
 
-        /** The first lifted line. Own tracks and heat go between it and the grey route overview. */
+        /** The first lifted line. Own tracks and heat go between it and the purple route overview. */
         const val FIRST_SELECTION = "$WALKERS_FRONT-casing"
         private val TILE_PATHS = listOf(BASE_CASING, BASE, PLAIN_CASING, PLAIN, FRONT_CASING, FRONT)
         private val PATHS = TILE_PATHS + listOf(WALKERS_CASING, WALKERS, "$WALKERS_FRONT-casing", WALKERS_FRONT)
@@ -464,8 +456,6 @@ internal class RouteLayers(
 
         private const val PLAIN_FROM = 10f
         private const val PLAIN_DIM = 0.3f
-        private const val NAMED_STRENGTH = 0.9f
-        private const val PLAIN_STRENGTH = 0.78f
         private const val OTHER_PARTS = 0.4f
         private const val DOT_RADIUS = 5f
         private const val DOT_CASING = 2f
@@ -485,14 +475,11 @@ internal class RouteLayers(
         private val WIDE_CASING = widths(7 to 6f, 10 to 8f, 13 to 10f, 16 to 12f)
         private val WIDE = widths(7 to 3.2f, 10 to 4.6f, 13 to 5.6f, 16 to 6.6f)
 
-        private fun widths(
-            vararg stops: Pair<Int, Float>,
-            factor: Float = 1f,
-        ): Expression =
+        private fun widths(vararg stops: Pair<Int, Float>): Expression =
             Expression.interpolate(
                 Expression.linear(),
                 Expression.zoom(),
-                *stops.map { (zoom, width) -> Expression.stop(zoom, width * factor) }.toTypedArray(),
+                *stops.map { (zoom, width) -> Expression.stop(zoom, width) }.toTypedArray(),
             )
 
         private fun around(

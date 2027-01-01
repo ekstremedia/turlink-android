@@ -647,6 +647,7 @@ class TripsModelTest {
             assertEquals(ReviewStatus.READY, review.status)
             val trip = review.trip!!
             assertEquals("Fjelltur", trip.name)
+            assertEquals(2000L, trip.endedAtMs)
             assertEquals(1200.5, trip.distanceM!!, 1e-9)
             assertEquals(1, trip.segments.size)
             assertEquals(300, trip.samples.size)
@@ -659,7 +660,7 @@ class TripsModelTest {
     @Test
     fun `a trip of the device is read from its own points, and the server is not asked`() =
         runTest {
-            deps.device = listOf(DeviceTrip("mine", null, 4000, 0, false, 1000.0, true))
+            deps.device = listOf(DeviceTrip("mine", null, 4000, 0, false, 1000.0, true, runMs = 1000, endedAtMs = 9000))
             deps.points = mapOf("mine" to (0 until 5).map { DevicePoint(10.0 + it * 0.001, 60.0, 100.0 + it, false) })
             val model = model()
             model.openReview("mine")
@@ -668,6 +669,8 @@ class TripsModelTest {
                 model.state.value.review!!
                     .trip!!
             assertTrue(trip.onDevice)
+            assertEquals(9000L, trip.endedAtMs)
+            assertEquals(1.0, trip.durationS!!, 0.0)
             assertEquals(0, api.tripsAsked.size)
             assertEquals(5, trip.segments.single().size)
         }

@@ -31,7 +31,7 @@ internal fun FinderCoverage(
 ) {
     val height =
         with(LocalDensity.current) {
-            if (visible && ui.finder && !ui.coversMap()) (rooms.sheetHeight(ui) + FootMargin + bars.bare).roundToPx() else null
+            if (visible && ui.finder && !ui.coversMap()) (rooms.sheetHeight(ui, fontScale) + FootMargin + bars.bare).roundToPx() else null
         }
     LaunchedEffect(height) { height?.let(report) }
 }

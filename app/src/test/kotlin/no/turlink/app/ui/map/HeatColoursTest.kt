@@ -1,5 +1,6 @@
 package no.turlink.app.ui.map
 
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.ColorUtils
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -22,8 +23,12 @@ class HeatColoursTest {
         val land = listOf(0xd3e4c0, 0xe3edd3, 0xf0ebd2, 0xd6e9e0, 0xdedbd3, 0xf1e6c1, 0xf6fbfd, 0xf3f1ea)
         val roads = listOf(0xffffff, 0xfbe39a, 0xf5b88a)
         val heat = HEAT_STOPS.map { lab(it.colour) }
+        assertEquals(0xff8a2f6b.toInt(), MapColours.Found.toArgb())
+        assertEquals(0xff552044.toInt(), HEAT_ROUTE)
+        assertEquals(0.9f, NAMED_STRENGTH)
+        assertEquals(0.78f, PLAIN_STRENGTH)
 
-        val routes = land.flatMap { ground -> listOf(HEAT_NAMED, HEAT_PLAIN).map { over(HEAT_ROUTE, ground, it) } }
+        val routes = land.flatMap { ground -> listOf(NAMED_STRENGTH, PLAIN_STRENGTH).map { over(HEAT_ROUTE, ground, it) } }
 
         fun closest(paints: List<Int>) = paints.minOf { rgb -> heat.minOf { delta(lab(rgb), it) } }
         val route = closest(routes)

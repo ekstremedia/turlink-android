@@ -145,35 +145,37 @@ internal fun TripsPane(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Pane(modifier = modifier.fillMaxWidth().testTag(tag), shape = SheetShape, around = around) {
-        BoxWithConstraints {
-            // Too low for the name over the field (a phone on its side with the keyboard up): the cross stands beside the field, which
-            // keeps its place in the composition, and so its focus and its keyboard.
-            val low = constraints.hasBoundedHeight && maxHeight < LOW_PANE
-            val cross = @Composable { CloseCross(stringResource(R.string.nav_close), "$tag-close", onClose, CrossAtEdge) }
-            Column(Modifier.padding(horizontal = SheetInset, vertical = if (low) 4.dp else 12.dp), Arrangement.spacedBy(8.dp)) {
-                if (!low) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(title, style = MaterialTheme.typography.titleMedium.words())
-                        cross()
+        FoldingRouteSheet(title, close = onClose, closeTag = "$tag-close") {
+            BoxWithConstraints {
+                // Too low for the name over the field (a phone on its side with the keyboard up): the cross stands beside the field, which
+                // keeps its place in the composition, and so its focus and its keyboard.
+                val low = constraints.hasBoundedHeight && maxHeight < LOW_PANE
+                val cross = @Composable { CloseCross(stringResource(R.string.nav_close), "$tag-close", onClose, CrossAtEdge) }
+                Column(Modifier.padding(horizontal = SheetInset, vertical = if (low) 4.dp else 12.dp), Arrangement.spacedBy(8.dp)) {
+                    if (!low) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(title, style = MaterialTheme.typography.titleMedium.words())
+                            cross()
+                        }
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = onQuery,
+                            placeholder = { Text(search) },
+                            singleLine = true,
+                            shape = ButtonShape,
+                            colors = fieldColors(),
+                            modifier = Modifier.weight(1f).testTag("$tag-search").fieldAutofill(),
+                        )
+                        if (low) cross()
+                    }
+                    content()
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = onQuery,
-                        placeholder = { Text(search) },
-                        singleLine = true,
-                        shape = ButtonShape,
-                        colors = fieldColors(),
-                        modifier = Modifier.weight(1f).testTag("$tag-search").fieldAutofill(),
-                    )
-                    if (low) cross()
-                }
-                content()
             }
         }
     }
@@ -432,7 +434,7 @@ internal fun TripRowView(
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .alpha(if (row.openable) 1f else 0.55f)
-            .opensRouteRow(tag, enabled = row.openable) { onOpen(row) }
+            .opensRouteRow(tag, enabled = row.openable, trail = Trail.Walk(row, 0.0)) { onOpen(row) }
             .semantics { stateDescription = spoken }
             .padding(vertical = 4.dp)
             .testTag(tag),
@@ -448,18 +450,15 @@ internal fun TripRowView(
                     val at = Offset(p.x.toFloat() * scale, p.y.toFloat() * scale)
                     if (i == 0) path.moveTo(at.x, at.y) else path.lineTo(at.x, at.y)
                 }
-                val dash = 2.dp.toPx()
+                val width = 2.dp.toPx()
                 drawPath(
                     path,
                     line,
                     style =
                         Stroke(
-                            width = dash,
+                            width = width,
                             cap = StrokeCap.Round,
                             join = StrokeJoin.Round,
-                            pathEffect =
-                                androidx.compose.ui.graphics.PathEffect
-                                    .dashPathEffect(floatArrayOf(dash * 2.6f, dash * 2.2f)),
                         ),
                 )
             }

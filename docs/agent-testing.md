@@ -66,8 +66,22 @@ emulator’s display settings and fails on a missed screen.
 Run `--part card` with a route centred and location tracking off. For `--part heat`, sign in with
 a made-up account with an overlapping walk and enable Heat first. Run `--part satellite` only on
 a test installation with that style enabled. Check the imagery credit at first use and on reopening.
-The card, crossing and part Maestro flows also need the relevant line or crossing centred on screen.
-For the crossing use one synthetic walk on two marked trails. For the part flow use an ordered trail.
+Centre the relevant line for each Maestro flow. Use a single public route for `route-card` and an
+ordered section with guidance for `route-part`. Check that Follow is next to the section distance.
+Hold another segment of the strip, cancel, then tap it. Check the section, length and map fit before
+choosing the whole route.
+Use a synthetic walk over two public routes for `route-personal`, then enable Heat and use
+`route-card-crossing`. Use a completed, same-day walk. Check the info circle, date and clock times.
+Pan away, then turn the page. The whole selected section should fit above or beside the card.
+If it already fits, the camera should stay still. With eight choices, tap a personal heatmap walk.
+Check that review opens directly and the count returns to the same list with that row marked.
+Hold a row in each tab and the chooser. Start scrolling to cancel the preview.
+The other lines should return at the same zoom without opening a new route.
+
+Drag the handle on the selected route down to the title. Tap to restore the summary and drag up to
+expand. Check that the background stays still under the finger. Repeat while following, recording and
+reviewing. Open About the trip during guidance and check that the followed section appears on its own.
+Close the details and confirm guidance continues.
 
 While the app is idle, pan and zoom. Check the local server's request counts without retaining location
 data. Public tiles can load. A route-area search may start only after the Routes tab opens. Try a list

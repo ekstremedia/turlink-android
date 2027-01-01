@@ -137,7 +137,7 @@ internal fun RoutePreviewPane(
     val scope = rememberCoroutineScope()
     val more: () -> Unit = {
         actions.onShowMore()
-        scope.launch { scroll.animateScrollToItem((scroll.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) }
+        if (!actions.compact) scope.launch { scroll.animateScrollToItem((scroll.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) }
     }
     Box(Modifier.fillMaxSize().semantics { isTraversalGroup = true }.testTag("route-preview")) {
         LazyColumn(Modifier.fillMaxSize().fingerDown { touched = it }, state = scroll, contentPadding = PaddingValues(bottom = 8.dp)) {
@@ -177,11 +177,28 @@ internal fun RoutePreviewPane(
                 item(key = "state") { Coming(open.problem, waitS, words, actions, eased()) }
                 return@LazyColumn
             }
-            if (part != null) {
-                item(key = "position") { PartOverview(preview, open.part, words) { actions.onPart(null) } }
+            // Keep the selected distance and Follow above even a long route's strip and the elevation profile.
+            val length = figures.firstOrNull { it.tag == "route-details-length" }
+            val quick = actions.phoneSheet && open.looked?.summary?.follow == true
+            val remaining = if (quick && length != null) figures.drop(1) else figures
+            val combined = (part?.shape ?: preview.summary.shape).combined && length != null
+            item(key = "warned") {
+                Eased(
+                    said?.first?.let { said to it },
+                    eased(),
+                ) { (along, first) -> RouteWarned(along, first, Modifier.padding(top = GAP), onWarning) }
             }
-            item(key = "figures") {
-                if (figures.isNotEmpty()) RouteDetails(figures, (part?.shape ?: preview.summary.shape).combined, eased().padding(top = GAP))
+            if (quick) {
+                item(key = "quick-follow") {
+                    Eased(dry) { Text(it, Modifier.padding(top = GAP).testTag("route-preview-wait"), style = plain()) }
+                    RouteActionRow(length, eased()) { Following(open, waitS, words, actions, followed, null, more) }
+                }
+            }
+            if (part != null) {
+                item(key = "position") { PartOverview(preview, open.part, words, actions.onPart) }
+            }
+            if (remaining.isNotEmpty()) {
+                item(key = "figures") { RouteDetails(remaining, combined && !quick, eased().padding(top = GAP)) }
             }
             if (details != null) {
                 item(key = "profile") {
@@ -191,16 +208,17 @@ internal fun RoutePreviewPane(
                     }
                 }
             }
-            item(key = "about") { About(preview, part, words, eased()) }
-            item(key = "warned") {
-                Eased(
-                    said?.first?.let { said to it },
-                    eased(),
-                ) { (along, first) -> RouteWarned(along, first, Modifier.padding(top = GAP), onWarning) }
+            if (combined && quick) {
+                item(key = "total") { MappedTotal(eased().padding(top = GAP)) }
             }
+            item(key = "about") { About(preview, part, words, eased()) }
             item(key = "follow") {
                 Column(eased()) {
-                    if (open.looked?.summary?.follow == true) Following(open, waitS, words, actions, followed, dry, more)
+                    if (!actions.phoneSheet &&
+                        open.looked?.summary?.follow == true
+                    ) {
+                        Following(open, waitS, words, actions, followed, dry, more)
+                    }
                     words.whyNot(preview, part)?.let { Muted(it, "route-preview-reason", Modifier.padding(top = GAP)) }
                     Eased(words.going(open.looked ?: preview, position)) { Muted(it, "route-preview-going", Modifier.padding(top = 8.dp)) }
                     words.start(preview)?.takeIf { part == null }?.let {
@@ -365,14 +383,18 @@ private fun RouteDetails(
 ) {
     Column(modifier.fillMaxWidth().testTag("route-details"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         RouteFigures(figures)
-        if (combined && figures.first().tag == "route-details-length") {
-            Text(
-                stringResource(R.string.routes_details_all),
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 17.sp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        if (combined) MappedTotal()
     }
+}
+
+@Composable
+private fun MappedTotal(modifier: Modifier = Modifier) {
+    Text(
+        stringResource(R.string.routes_details_all),
+        modifier = modifier,
+        style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 17.sp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 /** What the shape means where one length cannot say it, and what one must know of the way. */
@@ -532,7 +554,7 @@ private fun Following(
         )
     Eased(asks.takeUnless { refused }) { now ->
         Row(
-            Modifier.fillMaxWidth().padding(top = GAP),
+            Modifier.fillMaxWidth().padding(top = if (actions.phoneSheet) 0.dp else GAP),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

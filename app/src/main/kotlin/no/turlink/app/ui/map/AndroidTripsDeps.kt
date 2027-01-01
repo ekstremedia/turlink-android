@@ -146,5 +146,6 @@ internal object DeviceTools {
             onServer = walk.created || walk.putSent,
             runMs = walk.cut?.durationS?.let { (it * MS_PER_S).toLong() } ?: walk.runMs,
             ascentM = walk.cut?.ascentM,
+            endedAtMs = walk.cut?.endedAtMs ?: walk.endedAtMs,
         )
 }

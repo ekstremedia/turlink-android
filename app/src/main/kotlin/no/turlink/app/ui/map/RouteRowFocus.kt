@@ -1,5 +1,6 @@
 package no.turlink.app.ui.map
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -52,11 +53,13 @@ internal fun rememberRouteRowFocus(step: RouteView.Step): RouteRowFocus {
 internal fun Modifier.opensRouteRow(
     tag: String,
     enabled: Boolean = true,
+    trail: Trail? = null,
     onOpen: () -> Unit,
 ): Modifier {
-    val rows = LocalRouteRowFocus.current ?: return clickable(enabled = enabled, role = Role.Button, onClick = onOpen)
+    val rows = LocalRouteRowFocus.current
+    val interactions = rememberTrailSource(trail.takeIf { enabled })
     val target = remember(tag) { FocusRequester() }
-    if (enabled && rows.returning == tag) {
+    if (enabled && rows?.returning == tag) {
         LaunchedEffect(rows, tag) {
             withFrameNanos { }
             if (rows.returning == tag) {
@@ -65,8 +68,10 @@ internal fun Modifier.opensRouteRow(
             }
         }
     }
-    return focusRequester(target).clickable(enabled = enabled, role = Role.Button) {
-        rows.open(tag)
+    return focusRequester(
+        target,
+    ).clickable(interactionSource = interactions, indication = LocalIndication.current, enabled = enabled, role = Role.Button) {
+        rows?.open(tag)
         onOpen()
     }
 }

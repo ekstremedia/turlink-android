@@ -2,6 +2,7 @@ package no.turlink.app.ui.map
 
 import android.annotation.SuppressLint
 import android.graphics.PointF
+import android.graphics.RectF
 import android.os.SystemClock
 import android.view.MotionEvent
 import androidx.compose.animation.core.Animatable
@@ -173,7 +174,7 @@ data class Overlay(
     val walked: List<List<LonLatPoint>> = emptyList(),
     /** Moves when whose all of this was is gone (a log out, "Remove everything"): it leaves the map at once, and does not fade (R43). */
     val emptied: Int = 0,
-    /** The map softens as soon as the switch comes on, also while the lines are on their way. */
+    /** Match the switch even between requests for visible walks. */
     val heatOn: Boolean = heat.isNotEmpty(),
 )
 
@@ -234,9 +235,11 @@ internal fun MapCanvas(
     onSettled: (SettledView) -> Unit,
     trailPress: TrailPress?,
     paths: RoutePaths?,
+    rowPreview: Trail? = null,
     course: CourseShown?,
     trim: TrimShown?,
     covered: Int,
+    creditsPx: Int,
     column: MapColumn?,
     finderOpen: Boolean,
     onGround: (Box) -> Unit,
@@ -262,6 +265,7 @@ internal fun MapCanvas(
     radar: MapRadar? = null,
     /** A tap on the map, before anything under it has it: true where it closed a panel (R46, R35). */
     onTap: () -> Boolean = { false },
+    onReviewGround: (() -> Unit)? = null,
     /** Next, before all of that: true where the press marked a place that was asked for, and is then nothing else to what lies there. */
     onPlace: (LatLon) -> Boolean = { false },
     /** Null while a press on the followed route chooses nothing: a goal is not set by a finger that moves the map. */
@@ -286,6 +290,7 @@ internal fun MapCanvas(
     val ground by rememberUpdatedState(onGround)
     val partPressed by rememberUpdatedState(onPart)
     val hidden by rememberUpdatedState(covered)
+    val credits by rememberUpdatedState(creditsPx)
     val side by rememberUpdatedState(column)
     val routesShown by rememberUpdatedState(paths)
     var routes by remember { mutableStateOf<RouteLayers?>(null) }
@@ -305,6 +310,7 @@ internal fun MapCanvas(
     var rain by remember { mutableStateOf<RadarLayer?>(null) }
     val radarNow by rememberUpdatedState(radar)
     val told by rememberUpdatedState(onTap)
+    val reviewGround by rememberUpdatedState(onReviewGround)
     val placed by rememberUpdatedState(onPlace)
     val highlighted by rememberUpdatedState(showcase)
     val aiming by rememberUpdatedState(aim)
@@ -470,6 +476,11 @@ internal fun MapCanvas(
                     return@addOnMapClickListener true
                 }
                 pointer.value = null
+                reviewGround?.let { close ->
+                    val around = RectF(screen.x - r, screen.y - r, screen.x + r, screen.y + r)
+                    if (!closed && loaded.queryRenderedFeatures(around, "$SRC_REVIEW-line", "tl-review-dot").isEmpty()) close()
+                    return@addOnMapClickListener true
+                }
                 val finger = trails
                 val visible = routes.takeIf { routesShown != null }
                 val scale = mapView.resources.displayMetrics.density
@@ -606,11 +617,21 @@ internal fun MapCanvas(
     if (over != null && hovered == null) {
         SideEffect { if (pointer.value === over) pointer.value = null }
     }
-    val pointedAt = trailPress?.walk ?: (hovered as? Trail.Walk)?.row
+    val pointedAt = if (rowPreview != null) (rowPreview as? Trail.Walk)?.row else trailPress?.walk ?: (hovered as? Trail.Walk)?.row
     val dimmed = trailPress?.view?.selection == true
     val strength =
         androidx.compose.animation.core
-            .animateFloatAsState(if (dimmed) 0.32f else 1f, Motion.small(), label = "other trails")
+            .animateFloatAsState(
+                if (rowPreview != null) {
+                    0f
+                } else if (dimmed) {
+                    0.32f
+                } else {
+                    1f
+                },
+                Motion.small(),
+                label = "other trails",
+            )
     LaunchedEffect(ready, strength.value) {
         val style = map?.style?.takeIf { it.isFullyLoaded } ?: return@LaunchedEffect
         if (overlay.heat.isNotEmpty()) style.drawAt(strength.value, HEAT_STRENGTHS)
@@ -713,11 +734,11 @@ internal fun MapCanvas(
 
     // The marked routes, and once they have faded what is to be taken off.
     val pointed = (hovered as? Trail.Public)?.hit
-    LaunchedEffect(routes, paths, pointed, overlay.heatOn) {
+    LaunchedEffect(routes, paths, pointed, rowPreview, overlay.heatOn) {
         val layers = routes ?: return@LaunchedEffect
         if (map?.style?.isFullyLoaded != true) return@LaunchedEffect
         val ms = fadeOf(RouteLayers.FADE_MS)
-        val hover = pointed?.let { paths?.copy(selectedId = it.id, part = it.part) }
+        val hover = pointed?.takeIf { rowPreview == null }?.let { paths?.copy(selectedId = it.id, part = it.part) }
         layers.show(hover ?: paths, ms, overlay.heatOn)
         delay(ms)
         layers.rest()
@@ -804,7 +825,9 @@ internal fun MapCanvas(
                         side,
                         top,
                         mapView.height,
-                        routesShown?.open == true,
+                        routesShown?.open == true || trails?.view?.card == true,
+                        credits,
+                        if (command.onlyIfOutside) mapView.width else null,
                     )
                 }
                 MapCommand.North -> glide.north(glides, command.by)
@@ -827,8 +850,8 @@ internal fun MapCanvas(
         if (showcase != null && map != null && ready > 0) {
             RoutePhotoMarkers(showcase, moves, map!!, column?.beside ?: 0, headPx, covered)
         }
-        if (map != null && ready > 0) PressMark(trailPress?.view, map!!, moves, colours)
-        HeatPoint(hovered)
+        if (rowPreview == null && map != null && ready > 0) PressMark(trailPress?.view, map!!, moves, colours)
+        HeatPoint(hovered.takeIf { rowPreview == null })
         friends?.let { shown ->
             FriendCardPane(shown, moves) { at ->
                 map?.projection?.toScreenLocation(LatLng(at.lat, at.lon))?.let { Offset(it.x, it.y) }
@@ -1004,6 +1027,8 @@ private fun fit(
     topDp: Double,
     height: Int,
     publicRoute: Boolean,
+    credits: Int,
+    checkWidth: Int?,
 ) {
     val margins =
         Fit.margins(
@@ -1014,6 +1039,7 @@ private fun fit(
             leastTopDp = TOP_DP,
             heightDp = (height / density).toDouble(),
             publicRoute = publicRoute,
+            creditsDp = (credits / density).toDouble(),
             playbackDp = ((column?.playback ?: 0) / density).toDouble(),
         )
 
@@ -1030,6 +1056,14 @@ private fun fit(
     val side = (SIDE_DP * density).toInt()
     // Framed as a map on paper, north up and flat, whichever way the camera was: "above" and "below" the panes are north and south.
     val padding = intArrayOf(px(margins.left), px(margins.top), px(margins.right), px(margins.bottom))
+    // Project all four corners since the person may have rotated the map after opening the card.
+    if (checkWidth != null) {
+        val projection = map.projection
+        val visible =
+            RectF(padding[0].toFloat(), padding[1].toFloat(), (checkWidth - padding[2]).toFloat(), (height - padding[3]).toFloat())
+        val corners = listOf(bounds.northEast, bounds.northWest, bounds.southWest, bounds.southEast)
+        if (corners.all { projection.toScreenLocation(it).let { point -> visible.contains(point.x, point.y) } }) return
+    }
     val camera = map.getCameraForLatLngBounds(bounds, padding, 0.0, 0.0)
     if (camera == null) {
         glide.handOver(by, LatLon(bounds.center.latitude, bounds.center.longitude))
@@ -1180,14 +1214,13 @@ private fun addOverlayLayers(
             PropertyFactory.lineColor(colours.track),
             PropertyFactory.lineWidth(tracks.width),
             PropertyFactory.lineOpacity(tracks.opacity),
-            PropertyFactory.lineDasharray(arrayOf(2.6f, 2.2f)),
+            PropertyFactory.lineJoin("round"),
             PropertyFactory.lineCap("round"),
         ),
     )
     // A single track can otherwise cover the entire colour scale.
     style.addHeatLayers()
     line(SRC_HEAT_FOCUS, colours.track, Expression.literal(5.6f), Expression.literal(10f))
-    style.getLayerAs<LineLayer>("$SRC_HEAT_FOCUS-line")?.setProperties(PropertyFactory.lineDasharray(arrayOf(1.8f, 1.5f)))
     style.addTrail(
         CircleLayer("tl-heat-focus-dot", SRC_HEAT_FOCUS).withFilter(Expression.raw("""["==",["geometry-type"],"Point"]""")).withProperties(
             PropertyFactory.circleColor(colours.track),

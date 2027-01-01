@@ -28,6 +28,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -119,7 +120,10 @@ class RoutePaneTest {
 
     private fun node(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true)
 
-    private fun pane(first: RouteFinderState) {
+    private fun pane(
+        first: RouteFinderState,
+        phone: Boolean = false,
+    ) {
         state = first
         compose.setContent {
             val resources = LocalResources.current
@@ -135,6 +139,9 @@ class RoutePaneTest {
                     report = ReportSlot(reporting, signedIn) { done += "sign in" },
                     actions =
                         RouteActions(
+                            phoneSheet = phone,
+                            headingShown = phone,
+                            compact = phone,
                             onType = { done += "type $it" },
                             onToggle = { done += "toggle ${it.code}" },
                             onEvery = { done += "every" },
@@ -383,6 +390,25 @@ class RoutePaneTest {
     }
 
     @Test
+    fun selectedSectionHasFollowBesideItsOwnDistanceAboveTheStrip() {
+        val ordered = org.json.JSONArray(parts(2))
+        ordered.getJSONObject(0).put("position", 2)
+        ordered.getJSONObject(1).put("position", 1)
+        val route = routeBody("a") { put("shape", "sections").put("sections", 2).put("axis", "ns") }
+        val preview = RoutesJson.preview(previewBody(route, sections = ordered.toString()))!!
+        val open = OpenRoute(RoutePick.Listed(answer.rows[0]), preview, part = 0)
+        high = 252.dp
+        pane(answered().copy(open = open), phone = true)
+        val distance = node("route-details-length").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val follow = node("route-follow").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(distance.right < follow.left)
+        assertTrue(distance.top < follow.bottom && distance.bottom > follow.top)
+        assertTrue(follow.bottom <= node("route-part-strip").getUnclippedBoundsInRoot().top)
+        node("route-follow").performClick()
+        assertEquals(listOf("follow"), done)
+    }
+
+    @Test
     fun `the strip follows the geographic order and the entire trail is one press away`() {
         val ordered = org.json.JSONArray(parts(2))
         ordered.getJSONObject(0).put("position", 2)
@@ -392,6 +418,8 @@ class RoutePaneTest {
         val open = OpenRoute(RoutePick.Listed(answer.rows[0]), preview, part = 0)
         pane(answered().copy(open = open))
         node("route-part-strip").assertContentDescriptionEquals("Del 2 av 2")
+        node("route-part-strip").performTouchInput { click(percentOffset(0.1f, 0.5f)) }
+        assertEquals("part 1", done.last())
         node("route-whole").assertHeightIsAtLeast(48.dp).performClick()
         assertEquals("part null", done.last())
         state = state.copy(open = open.copy(preview = preview.copy(axis = null)))

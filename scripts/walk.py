@@ -453,6 +453,24 @@ class Walk:
                 self.tap('route-choice-0')
 
         press_line()
+        if find('map-review-title'):
+            self.look('direct-review', ready='map-review-title')
+            self.tap('map-review-close')
+            return
+        if find('route-preview'):
+            self.look('direct-open', ready='route-preview')
+            shell('input', 'keyevent', 'KEYCODE_ESCAPE')
+            if not self.look('direct-map', ready='map-find'):
+                return
+            if find('route-card') or find('route-preview'):
+                self.miss('direct-map', 'Escape left a selection open')
+                return
+            press_line()
+            try:
+                self.details('direct-open')
+            finally:
+                self.tap('map-finder-close')
+            return
         if not self.look('route-card', ready='route-card'):
             return
         pages = find('route-pages')
@@ -460,7 +478,8 @@ class Walk:
             self.look('route-card-next', 'route-next', ready='route-card')
             self.look('route-choices', 'route-pages', ready='route-pick')
             self.tap('route-choice-1')
-        self.tap('route-preview-title')
+        if not find('map-review-title'):
+            self.tap('route-preview-title')
         if find('map-review-title'):
             self.look('card-review', ready='map-review-title')
             self.tap('map-review-close')

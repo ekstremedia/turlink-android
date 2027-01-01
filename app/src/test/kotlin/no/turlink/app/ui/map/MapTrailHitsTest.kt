@@ -44,6 +44,45 @@ class MapTrailHitsTest {
     }
 
     @Test
+    fun aRowOnlyRaisesItsOwnPartAndLeavesTheSearchUntouched() {
+        val paths = RoutePaths(RouteTiles("local", 5, 14), emptyList(), near = true, front = setOf("a", "b"), filtering = true)
+        val item = Trail.Public(tile)
+        assertEquals(item, item.forMap(paths, noTracks, null))
+        val raised = paths.isolate(item)
+        assertEquals("path", raised.selectedId)
+        assertEquals(3, raised.part)
+        assertEquals(emptySet<String>(), raised.front)
+        assertEquals(true, raised.filtering)
+        assertEquals(setOf("a", "b"), paths.front)
+        assertNull(item.copy(walker = true).forMap(paths, noTracks, null))
+        assertNull(item.forMap(null, noTracks, null))
+    }
+
+    @Test
+    fun holdingASectionHidesThePreviousCourseAndPreservesGaps() {
+        val preview = RoutesJson.preview(previewBody(routeBody("path")))!!
+        val route = OpenRoute(RoutePick.Unlisted("path"), preview)
+        val paths = RoutePaths(null, emptyList(), near = true, course = checkNotNull(route.course), open = true)
+        val lines = preview.lines + preview.lines.map { it.reversed() }
+        val raised = paths.isolate(Trail.Public(tile, partLines = lines))
+        assertNull(raised.course)
+        assertEquals(lines, raised.chosen.map { it.second })
+        assertEquals(route.course, paths.course)
+    }
+
+    @Test
+    fun aSavedWalkUsesOnlyTheGeometryOfThatWalk() {
+        val saved = walk.copy(row = walk.row.copy(lines = null), fromHeat = false)
+        val lines = listOf(listOf(place, place.copy(lat = place.lat + 0.01)))
+        val tracks = TracksView(lines + lines, listOf("other", saved.row.uuid), emptyList())
+        assertNull(saved.forMap(null, noTracks, null))
+        assertEquals(lines, (saved.forMap(null, tracks, null) as Trail.Walk).row.lines)
+        val found = trailsHere(listOf(saved, walk.copy(dp = 2.0), Trail.Public(tile)))
+        assertEquals(2, found.size)
+        assertEquals(RouteView.Step.CARD, RouteView.Map.press(found, place).step)
+    }
+
+    @Test
     fun unrelatedAnswersKeepHoverWhileHiddenAndReplacedLinesLoseIt() {
         val paths = RoutePaths(RouteTiles("test", 6, 12), emptyList(), near = true)
         val route = Trail.Public(tile)
@@ -77,7 +116,7 @@ class MapTrailHitsTest {
         val hits = layer.paths(listOf(layer.hit(0, 2.0)!!, layer.hit(1, 1.0)!!), reach = 18.0)
         val card = RouteView.Map.press(listOf(Trail.Public(tile)), place)
         val next = card.press(trailsHere(hits.map { Trail.Public(it) }), place)
-        assertEquals(RouteView.Step.CARD, next.step)
+        assertEquals(RouteView.Step.OPEN, next.step)
         val part = (next.current as Trail.Public).hit
         assertEquals(4, part.part)
         assertEquals(1, part.position)
@@ -117,7 +156,7 @@ class MapTrailHitsTest {
 
     @Test
     fun panningAcrossHeatBoxesAndRetryingKeepsTheCardButAnAuthoritativeRemovalDoesNot() {
-        val card = RouteView.Map.press(listOf(walk), place)
+        val card = RouteView.Map.press(listOf(walk.copy(row = walk.row.copy(owner = "Ada"))), place)
         val away = HeatState(HeatStatus.READY, emptyList(), confirmed = Box(12.0, 62.0, 12.2, 62.1))
         val here = away.copy(confirmed = Box(10.0, 60.0, 10.2, 60.2))
         assertEquals(card, card.onLayers(noTracks, away, true))

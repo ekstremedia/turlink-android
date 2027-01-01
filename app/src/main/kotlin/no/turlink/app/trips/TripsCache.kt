@@ -20,6 +20,8 @@ data class CachedRoute(
     val marked: MarkedRoute? = null,
     /** What the person has asked of it while it is followed. */
     val aim: FollowAim = FollowAim.NONE,
+    /** Optional for an owner review. Earlier copies have only a start time. */
+    val endedAtMs: Long? = null,
 )
 
 /** A ghost has a place inside [box]: the server's answer for the box would have held it, had it been readable and uncut there. */

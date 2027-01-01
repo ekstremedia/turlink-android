@@ -16,8 +16,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -25,7 +27,9 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import no.turlink.app.R
@@ -34,6 +38,7 @@ import no.turlink.app.routes.PathHit
 import no.turlink.app.routes.RouteWords
 import no.turlink.app.trips.LonLatPoint
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -176,10 +181,40 @@ class RouteFocusTest {
     }
 
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun theSelectedTitleFitsOnOneLineAndKeepsItsFullSpokenName() {
+        val title = "Rondanestien gjennom skogen og langs vannet ".repeat(3).trim()
+        compose.setContent {
+            FinderPane(
+                tab = FinderTab.PUBLIC,
+                sharedTrips = 0,
+                height = 252.dp,
+                onTab = {},
+                onClose = {},
+                star = PaneStar(false) {},
+                detail = DetailHead(title, FinderLevel.HALF, {}),
+                public = {},
+                mine = {},
+            )
+        }
+        val layout = mutableListOf<TextLayoutResult>()
+        compose
+            .onNodeWithTag("route-preview-title", useUnmergedTree = true)
+            .assertTextEquals(title)
+            .assertHeightIsEqualTo(48.dp)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layout) }
+        assertEquals(1, layout.single().lineCount)
+        assertTrue(layout.single().isLineEllipsized(0))
+        for (tag in listOf("route-favourite", "map-finder-close")) {
+            compose.onNodeWithTag(tag).assertHeightIsAtLeast(48.dp)
+        }
+    }
+
+    @Test
     fun theSheetHandleNamesTheActionAndHasATouchTargetAtDoubleTypeSize() {
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
-                DetailHead("Sør", false, {}, {}).Handle()
+                DetailHead("Sør", FinderLevel.HALF, {}).Handle()
             }
         }
         compose

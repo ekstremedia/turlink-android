@@ -75,6 +75,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import no.turlink.app.R
 import no.turlink.app.favourites.FavouritesState
 import no.turlink.app.routes.OpenRoute
+import no.turlink.app.routes.PathHit
 import no.turlink.app.routes.RouteActivity
 import no.turlink.app.routes.RouteFact
 import no.turlink.app.routes.RouteFinderState
@@ -117,6 +118,8 @@ internal class RouteActions(
     val onFollow: () -> Unit = {},
     val showcase: RouteShowcase? = null,
     val headingShown: Boolean = false,
+    val compact: Boolean = false,
+    val phoneSheet: Boolean = false,
     val onShowMore: () -> Unit = {},
     val pages: (@Composable () -> Unit)? = null,
 )
@@ -448,6 +451,7 @@ private fun Rows(
                     "route-row-${row.id}",
                     starred = favourites.has(row.summary),
                     walkers = row.id.takeIf { row.summary.byWalker },
+                    trail = row.summary.trail(),
                 ) { actions.onSelect(RoutePick.Listed(row)) }
                 HorizontalDivider()
             }
@@ -507,13 +511,14 @@ internal fun RouteRowView(
     starred: Boolean = false,
     /** The id of a walker's route; null of the catalogue's. */
     walkers: String? = null,
+    trail: Trail? = null,
     onPress: () -> Unit,
 ) {
     Row(
         modifier
             .fillMaxWidth()
             .heightIn(min = 62.dp)
-            .opensRouteRow(tag, onOpen = onPress)
+            .opensRouteRow(tag, trail = trail, onOpen = onPress)
             .padding(vertical = 6.dp)
             .testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
@@ -692,6 +697,7 @@ private fun Choices(
                     "route-choice-${pick.id}",
                     starred = row?.let { favourites.has(it.summary) } ?: favourites.has(pick.id),
                     walkers = row?.id?.takeIf { row.summary.byWalker },
+                    trail = row?.summary?.trail() ?: Trail.Public(PathHit(pick.id, 0.0)),
                 ) { actions.onSelect(pick) }
                 HorizontalDivider()
             }

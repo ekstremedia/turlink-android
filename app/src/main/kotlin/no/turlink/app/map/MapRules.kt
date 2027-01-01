@@ -60,6 +60,7 @@ object Fit {
         heightDp: Double,
         publicRoute: Boolean = false,
         playbackDp: Double = 0.0,
+        creditsDp: Double = 0.0,
     ): FrameMargins {
         val top = maxOf(leastTopDp, headDp + UNDER_HEADER_DP)
         if (besideDp > 0 && playbackDp == 0.0) return FrameMargins(besideDp + SIDE_DP, top, TOOLS_DP, footDp + SIDE_DP)
@@ -69,11 +70,13 @@ object Fit {
         // the reserve shrinks too. A side column already leaves the corner of the map clear.
         val above =
             if (publicRoute) minOf(ROUTE_TOP_DP, seen * OVER_PANEL_SHARE) else minOf(UNDER_HEADER_DP, seen * UNDER_HEADER_SHARE)
+        // Wrapped credits can be taller than the usual clearance for the lower endpoint and its label.
+        val below = if (publicRoute) maxOf(OVER_PANEL_DP, creditsDp + ROUTE_END_DP) else OVER_PANEL_DP
         return FrameMargins(
             left = besideDp + SIDE_DP,
             top = headDp + above,
             right = if (playbackDp > 0) playbackDp + SIDE_DP else TOOLS_DP,
-            bottom = coveredDp + minOf(OVER_PANEL_DP, seen * OVER_PANEL_SHARE),
+            bottom = coveredDp + minOf(below, seen * OVER_PANEL_SHARE),
         )
     }
 
@@ -105,6 +108,7 @@ object Fit {
 
     /** Over a panel stand the scale and the credits, and a name under the end of a route is to be clear of them. */
     private const val OVER_PANEL_DP = 64.0
+    private const val ROUTE_END_DP = 40.0
     private const val OVER_PANEL_SHARE = 0.25
 
     /** The review's card while its trip is trimmed: 12 dp under the header, and 64 dp high. */
@@ -154,7 +158,7 @@ data class FrameMargins(
 /**
  * How the saved tracks are drawn (My tracks, R41). Over a photograph a thin dark green line is lost in trees and shadows, so there it is
  * stronger and has a light outline, still thinner than a chosen route or the walk (5, outlined with 8), which stay
- * the ones that stand out. The outdoor map keeps a slimmer light edge under the green dashes.
+ * the ones that stand out. The outdoor map keeps a slimmer light edge under the solid green track.
  */
 data class TrackPaint(
     val width: Float,

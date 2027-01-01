@@ -1,5 +1,4 @@
-# Open a synthetic map view on the local test site, centred on a single marked line.
-# The phone is upright, the list is closed and the map is at rest, with no position follow.
+# Portrait local fixture centred on a single public route, position follow off.
 appId: no.turlink.app
 ---
 - assertVisible:
@@ -10,23 +9,34 @@ appId: no.turlink.app
     point: "50%,50%"
 - extendedWaitUntil:
     visible:
-      id: "route-card"
-    timeout: 10000
-- assertNotVisible:
-    id: "route-preview"
-- assertNotVisible:
-    id: "route-pages"
-- waitForAnimationToEnd
-- takeScreenshot: route-card
-# A second press at that point works because the first press left the camera alone.
-- tapOn:
-    point: "50%,50%"
-- extendedWaitUntil:
-    visible:
       id: "route-preview"
     timeout: 10000
 - assertNotVisible:
     id: "route-card"
+- assertNotVisible:
+    id: "route-pages"
+- waitForAnimationToEnd
+- takeScreenshot: route-direct
+# Lower the sheet without leaving the route, then restore the summary with a tap.
+- swipe:
+    from:
+      id: "route-handle"
+    direction: DOWN
+    duration: 650
+- waitForAnimationToEnd
+- assertVisible:
+    id: "route-preview-title"
+- assertVisible:
+    id: "map-finder-close"
+- assertNotVisible:
+    id: "route-preview"
+- takeScreenshot: route-title-only
+- tapOn:
+    id: "route-handle"
+- extendedWaitUntil:
+    visible:
+      id: "route-preview"
+    timeout: 5000
 - tapOn:
     id: "route-handle"
 - waitForAnimationToEnd
@@ -35,11 +45,10 @@ appId: no.turlink.app
     id: "route-preview"
 - back
 - extendedWaitUntil:
-    visible:
-      id: "route-card"
+    notVisible:
+      id: "route-preview"
     timeout: 10000
 - waitForAnimationToEnd
-- back
 - assertNotVisible:
     id: "route-card"
 - assertVisible:
@@ -48,16 +57,11 @@ appId: no.turlink.app
     point: "50%,50%"
 - extendedWaitUntil:
     visible:
-      id: "route-card"
-    timeout: 5000
-- tapOn:
-    id: "route-card"
-- extendedWaitUntil:
-    visible:
       id: "route-preview"
     timeout: 10000
+- waitForAnimationToEnd
 - tapOn:
-    id: "map-finder-close"
+    point: "18%,30%"
 - assertNotVisible:
     id: "map-finder"
 - assertNotVisible:

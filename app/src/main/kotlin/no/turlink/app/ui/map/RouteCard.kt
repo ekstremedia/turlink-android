@@ -1,6 +1,7 @@
 package no.turlink.app.ui.map
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -20,6 +21,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -32,6 +34,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -67,6 +70,8 @@ internal fun RouteCardHead(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     star: @Composable (() -> Unit)? = null,
+    singleLine: Boolean = false,
+    walkInfo: Boolean = false,
     titleTag: String = "route-preview-title",
     closeTag: String = "map-finder-close",
     closeLabel: String = stringResource(R.string.nav_close),
@@ -78,29 +83,39 @@ internal fun RouteCardHead(
         // Keep both touch targets full size without breaking the name across the last few letters.
         val stack =
             with(LocalDensity.current) {
-                star != null &&
+                !singleLine &&
+                    star != null &&
                     fontScale >= 1.5f &&
                     measure.measure(name, style, softWrap = false).size.width > constraints.maxWidth - 96.dp.roundToPx()
             }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                name,
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .focusRequester(title)
-                        .then(if (onOpen != null) Modifier.clickable(role = Role.Button, onClick = onOpen) else Modifier.focusable())
-                        .wrapContentHeight()
-                        .semantics {
-                            heading()
-                            liveRegion = LiveRegionMode.Polite
-                        }.testTag(titleTag),
-                // Leave room for the facts and both page buttons even at 200%. Semantics keep the whole name.
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                style = style,
-            )
+            val heading =
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .focusRequester(title)
+                    .then(if (onOpen != null) Modifier.clickable(role = Role.Button, onClick = onOpen) else Modifier.focusable())
+                    .wrapContentHeight()
+                    .semantics {
+                        heading()
+                        liveRegion = LiveRegionMode.Polite
+                    }.testTag(titleTag)
+            if (walkInfo) {
+                // The circle belongs to the same 48 dp action, even when the name is truncated.
+                Row(heading, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis, style = style)
+                    WebIcon(R.drawable.ic_web_info, tint = MaterialTheme.colorScheme.secondary)
+                }
+            } else {
+                Text(
+                    name,
+                    modifier = heading,
+                    maxLines = if (singleLine) 1 else 2,
+                    softWrap = !singleLine,
+                    overflow = TextOverflow.Ellipsis,
+                    style = style,
+                )
+            }
             if (stack) {
                 Column {
                     star?.invoke()
@@ -263,6 +278,8 @@ internal fun RouteCard(
     onPage: (Int) -> Unit,
     onPick: () -> Unit,
     modifier: Modifier = Modifier,
+    onPart: (Int) -> Unit = { onOpen() },
+    onBodyHeight: (Int) -> Unit = {},
 ) {
     val item = view.current ?: return
     val trips = tripTexts(AppLocale.of(LocalConfiguration.current).tag)
@@ -282,28 +299,43 @@ internal fun RouteCard(
             }
         }
     Pane(modifier.fillMaxWidth().onGloballyPositioned { showcase?.cardBounds = it.boundsInRoot() }) {
-        Column(
-            Modifier
-                .animateContentSize(Motion.pane())
-                .then(swipes)
-                .testTag("route-card")
-                .clickable(role = Role.Button, onClick = onOpen)
-                .padding(start = 16.dp, end = 4.dp),
-        ) {
-            val name = open?.preview?.summary?.let(words::title) ?: open?.pick?.let(words::title) ?: item.name(words, trips)
-            RouteCardHead(name, onOpen, onClose, star = star?.let { { Star(it) } })
-            val preview = open?.preview
-            val minutes =
-                showcase
-                    ?.takeIf { preview != null && it.story.summary.id == preview.summary.id && it.story.revision == preview.revision }
-                    ?.terrain
-                    ?.get(open?.part)
-                    ?.minutes
-            val facts = item.facts(words, trips, open, pages, minutes)
-            val pager: (@Composable () -> Unit)? = if (pages) ({ RoutePages(view, words, onPage, onPick) }) else null
-            CardLine(facts, pager)
-            if (preview != null && open.part != null) {
-                PartStrip(preview, open.part, opened = false, modifier = Modifier.padding(end = 12.dp, bottom = 12.dp))
+        val name = open?.preview?.summary?.let(words::title) ?: open?.pick?.let(words::title) ?: item.name(words, trips)
+        val inset = Modifier.padding(start = 16.dp, end = 4.dp)
+        val heading: @Composable () -> Unit = {
+            RouteCardHead(
+                name,
+                onOpen,
+                onClose,
+                star = star?.let { { Star(it) } },
+                singleLine = true,
+                walkInfo = item is Trail.Walk && item.row.owner == null,
+            )
+        }
+        FoldingRouteSheet(name, openDetails = onOpen, foldedTitle = { Box(inset) { heading() } }) {
+            Column(
+                Modifier
+                    .animateContentSize(Motion.pane())
+                    // Report the destination size, including a newly loaded section strip, before the animation finishes.
+                    .onSizeChanged { onBodyHeight(it.height) }
+                    .then(swipes)
+                    .testTag("route-card")
+                    .clickable(role = Role.Button, onClick = onOpen)
+                    .then(inset),
+            ) {
+                heading()
+                val preview = open?.preview
+                val minutes =
+                    showcase
+                        ?.takeIf { preview != null && it.story.summary.id == preview.summary.id && it.story.revision == preview.revision }
+                        ?.terrain
+                        ?.get(open?.part)
+                        ?.minutes
+                val facts = item.facts(words, trips, open, pages, minutes)
+                val pager: (@Composable () -> Unit)? = if (pages) ({ RoutePages(view, words, onPage, onPick) }) else null
+                CardLine(facts, pager)
+                if (preview != null && open.part != null) {
+                    PartStrip(preview, open.part, opened = false, modifier = Modifier.padding(end = 12.dp), onPart = onPart)
+                }
             }
         }
     }
@@ -327,6 +359,22 @@ internal fun CardLine(
     }
 }
 
+/** A direct review can still offer every route at the original crossing. */
+internal fun reviewChoices(
+    view: RouteView,
+    words: RouteWords,
+    show: () -> Unit,
+): (@Composable () -> Unit)? =
+    if (!view.hasAlternatives) {
+        null
+    } else {
+        {
+            TextButton(onClick = show, modifier = Modifier.heightIn(min = 48.dp).testTag("map-review-choices")) {
+                Text(stringResource(R.string.routes_here, words.count(view.pages.size)))
+            }
+        }
+    }
+
 /** More than five hits start here. The chooser reads no previews of its own. */
 @Composable
 internal fun RoutePicker(
@@ -338,38 +386,50 @@ internal fun RoutePicker(
 ) {
     val trips = tripTexts(AppLocale.of(LocalConfiguration.current).tag)
     Pane(modifier.fillMaxWidth().heightIn(max = LocalConfiguration.current.screenHeightDp.dp * 0.54f).testTag("route-pick")) {
-        Column {
-            RouteCardHead(
-                stringResource(R.string.routes_here, words.count(view.pages.size)),
-                null,
-                onClose,
-                Modifier.padding(start = 16.dp, end = 4.dp),
-                titleTag = "route-pick-title",
-            )
-            LazyColumn {
-                itemsIndexed(view.pages) { index, item ->
-                    val current = view.pickedFromCard && view.index == index
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .selectable(selected = current, onClick = { onPage(index) })
-                            .testTag("route-choice-$index")
-                            .heightIn(min = 48.dp)
-                            .padding(horizontal = 16.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(Modifier.weight(1f)) {
-                            Text(item.name(words, trips), style = MaterialTheme.typography.titleSmall)
-                            CardFacts(item.facts(words, trips, null))
-                        }
-                        if (current) {
-                            // Selectable already announces the current row.
-                            Text(
-                                "✓",
-                                modifier = Modifier.clearAndSetSemantics { },
-                                color = MaterialTheme.colorScheme.primary,
-                                style = MaterialTheme.typography.titleLarge,
-                            )
+        val heading = stringResource(R.string.routes_here, words.count(view.pages.size))
+        FoldingRouteSheet(heading, close = onClose) {
+            Column {
+                RouteCardHead(
+                    heading,
+                    null,
+                    onClose,
+                    Modifier.padding(start = 16.dp, end = 4.dp),
+                    titleTag = "route-pick-title",
+                )
+                LazyColumn {
+                    itemsIndexed(view.pages) { index, item ->
+                        val current = view.marksChoice && view.index == index
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .selectable(
+                                    selected = current,
+                                    interactionSource =
+                                        rememberTrailSource(
+                                            item,
+                                        ),
+                                    indication = LocalIndication.current,
+                                    onClick = {
+                                        onPage(index)
+                                    },
+                                ).testTag("route-choice-$index")
+                                .heightIn(min = 48.dp)
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(item.name(words, trips), style = MaterialTheme.typography.titleSmall)
+                                CardFacts(item.facts(words, trips, null))
+                            }
+                            if (current) {
+                                // Selectable already announces the current row.
+                                Text(
+                                    "✓",
+                                    modifier = Modifier.clearAndSetSemantics { },
+                                    color = MaterialTheme.colorScheme.primary,
+                                    style = MaterialTheme.typography.titleLarge,
+                                )
+                            }
                         }
                     }
                 }

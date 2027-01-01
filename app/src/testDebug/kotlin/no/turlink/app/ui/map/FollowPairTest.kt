@@ -1,5 +1,6 @@
 package no.turlink.app.ui.map
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -11,7 +12,9 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -151,6 +154,31 @@ class FollowPairTest : MapPaneHarness() {
         back()
         gone("map-route-sheet")
         here("map-pair")
+    }
+
+    @Test
+    fun bothGuidanceMenusCanBeLoweredAndRestoredWithoutStopping() {
+        state = recording()
+        following = walking()
+        screen()
+        for (half in listOf("route", "walk")) {
+            press("map-pair-$half")
+            val sheet = "map-$half-sheet"
+            val high = bounds(sheet)
+            here("route-handle")
+            drawn("route-handle").performTouchInput {
+                down(center)
+                moveBy(Offset(0f, 140f))
+                up()
+            }
+            compose.waitForIdle()
+            assertTrue(bounds(sheet).height < high.height)
+            assertEquals(TitleHeight.value, bounds(sheet).height.value, 1f)
+            press("route-handle")
+            assertEquals(high.height.value, bounds(sheet).height.value, 1f)
+            here("map-pair", sheet)
+        }
+        assertTrue(asked.isEmpty())
     }
 
     @Test

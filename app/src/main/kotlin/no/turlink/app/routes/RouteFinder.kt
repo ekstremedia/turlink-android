@@ -37,6 +37,8 @@ sealed interface RoutePick {
         val favourite: Boolean = false,
         /** The tile selection is not the search API's detail-piece number. */
         val hit: PathHit? = null,
+        /** About the trip can return to a followed part only within the original publication. */
+        val followed: MarkedRoute? = null,
     ) : RoutePick
 }
 
@@ -979,8 +981,11 @@ class RouteFinder(
                 val preview = outcome.value
                 if (pick is RoutePick.Unlisted && !pick.itself && preview.outings.isNotEmpty()) return leadTo(pick, preview.outings)
                 deps.previewed(pick, preview)?.let { return instead(pick, it) }
-                val section = (pick as? RoutePick.Unlisted)?.hit?.part?.takeUnless { latest }
-                val index = preview.pressedPart(section)
+                val unlisted = pick as? RoutePick.Unlisted
+                val section = unlisted?.hit?.part?.takeUnless { latest }
+                // A saved part is an index in one preview. Tile sections are looked up by their own ids.
+                val saved = unlisted?.followed?.takeIf { it.id == pick.id && it.story?.revision == preview.revision }
+                val index = saved?.part?.takeIf { it in preview.parts.indices } ?: preview.pressedPart(section)
                 changeOpen(pick) { it.copy(preview = preview, part = index) }
                 if (now.open?.pick == pick) details(pick, preview)
             }

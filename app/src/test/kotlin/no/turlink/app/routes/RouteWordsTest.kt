@@ -4,9 +4,11 @@ import android.app.Application
 import android.content.Context
 import android.content.res.Configuration
 import androidx.test.core.app.ApplicationProvider
+import no.turlink.app.favourites.Favourite
 import no.turlink.app.recording.NumbersFormat
 import no.turlink.app.trips.Box
 import no.turlink.app.trips.LonLatPoint
+import no.turlink.app.ui.map.favouriteRows
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -26,6 +28,16 @@ class RouteWordsTest {
                 Configuration(app.resources.configuration).apply { setLocale(Locale.forLanguageTag(tag)) },
             )
         return RouteWords(NumbersFormat.style(tag)) { id, args -> context.getString(id, *args) }
+    }
+
+    @Test
+    fun favouritesUseNamesAcrossSourcesAndKeepNewestFirst() {
+        val numbered = line.copy(label = RouteLabel.NUMBERED, name = "Lange_stien", number = "12a")
+        val shared = line.copy(id = "b", name = "Til sjøen", communityRevision = "1")
+        val saved = listOf(Favourite("a", 1L, numbered), Favourite("b", 2L, shared))
+        val kept = favouriteRows(saved, words(), null, "Borte")
+        assertEquals(listOf("Til sjøen", "Lange stien"), kept.map { it.title })
+        assertEquals(listOf(true, false), kept.map { it.favourite.byWalker })
     }
 
     private val line =

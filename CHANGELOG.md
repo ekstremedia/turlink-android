@@ -5,6 +5,11 @@ Record Google Play dates and versions only after public availability is confirme
 
 ## Unreleased
 
+- 2027-01-01 · [turlink#89](https://github.com/ekstremedia/turlink/issues/89) · Choose a walk from the overlap list to open its review directly. The arrows bring each route back into view after a pan. Hold a section in the strip to see its line and tap to choose it. The info circle beside a walk’s name opens the review, with the date and recorded start and finish times.
+
+- 2027-01-01 · [turlink#89](https://github.com/ekstremedia/turlink/issues/89) · Tap a route to see it on the map with Follow beside the distance. Drag the handle down to the title for more map space, or up for details. The same handle works while following or recording.
+- 2027-01-01 · [turlink#89](https://github.com/ekstremedia/turlink/issues/89) · Tap a solid green track to review your walk, even over a public route. Hold a row to see where it goes. Favourites shows saved routes together by name. Walking routes turn a deeper purple under the heatmap so they stand out from the coloured walks.
+
 - 2027-01-01 · [turlink#89](https://github.com/ekstremedia/turlink/issues/89) · The heatmap now uses thin blue-to-red lines so you can tell nearby walks apart and see the terrain underneath.
 
 - 2027-01-01 · [turlink#89](https://github.com/ekstremedia/turlink/issues/89) · See walking routes as the map opens. Tap a line to compare walks and routes, then open the section you want to follow. Its distance, climb, time and profile help you choose. Find routes now separates public routes, your walks and favourites. The map follows a name search, and the heatmap has a scale in Layers. Close clears the choice and Back returns one step. Fit and rotation keep the open walk or route in view.
