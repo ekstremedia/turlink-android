@@ -19,7 +19,7 @@ credentials = "1.6.0"
 # The version MapLibre Native 13.8.0 already brings, so that the app and the map share one HTTP stack.
 okhttp = "4.12.0"
 # The last ALTCHA v2 client before java.util.HexFormat became mandatory (Android 14+).
-altcha = "2.0.1"
+altcha = "2.1.1"
 avif = "1.3.0.841110fd"
 exif = "1.4.2"
 junit = "4.13.2"
