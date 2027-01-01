@@ -17,6 +17,29 @@ class MapRulesTest {
     // ----- Fit (R38)
 
     @Test
+    fun `a route clears wrapped credits while reserving at least half a short map for its line`() {
+        fun bottom(
+            height: Double,
+            credits: Double,
+        ) = Fit.margins(400.0, 0.0, 100.0, 0.0, 0.0, height, publicRoute = true, creditsDp = credits).bottom
+        assertEquals(464.0, bottom(900.0, 24.0), 0.0)
+        assertEquals(496.0, bottom(900.0, 56.0), 0.0)
+        assertEquals(425.0, bottom(600.0, 56.0), 0.0)
+    }
+
+    @Test
+    fun `the label above the high end of a route clears the weather chip even at the left edge`() {
+        fun margins(
+            height: Double,
+            side: Double = 0.0,
+        ) = Fit.margins(420.0, side, 88.0, 0.0, 0.0, height, publicRoute = true)
+        assertEquals(88.0 + 84.0, margins(900.0).top, 0.0)
+        val short = margins(588.0)
+        assertEquals(40.0, 588.0 - short.top - short.bottom, 0.0)
+        assertEquals(88.0 + 36.0, margins(900.0, side = 392.0).top, 0.0)
+    }
+
+    @Test
     fun `fit frames the walk being recorded before anything else`() {
         val target = Fit.target(walk = listOf(listOf(a, b)), tracks = listOf(listOf(c)), position = here)!!
         assertEquals(listOf(a, b), target.points)
@@ -174,7 +197,7 @@ class MapRulesTest {
         val outdoor = TrackPaint.over(satellite = false)
         val satellite = TrackPaint.over(satellite = true)
 
-        assertEquals("the outdoor map is as it was", TrackPaint(3f, 0.85f, 0f, 0f), outdoor)
+        assertTrue("the outdoor dashes have a light edge", outdoor.outlineWidth > outdoor.width && outdoor.outlineOpacity > 0f)
         assertTrue(satellite.width > outdoor.width && satellite.outlineWidth > satellite.width)
         assertTrue("a chosen route is 5 wide, outlined with 8", satellite.width < 5f && satellite.outlineWidth < 8f)
     }

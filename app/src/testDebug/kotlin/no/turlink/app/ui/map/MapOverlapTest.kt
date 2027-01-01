@@ -116,6 +116,9 @@ class MapOverlapTest : RadarPaneHarness() {
                 it.out(this)
                 settle()
             }
+        // This harness omits MapLibre. Signal its first drawing explicitly, just as RouteDiscovery does.
+        change { model.routes.finder.showTiles(true) }
+        until { model.routes.state.value.hasPaths }
         all("as it opens")
         change { model.cameraMoved(CameraInfo(LatLon(61.62, 8.28), 14.0, 5.0, bearing = 90.0)) }
         all("the map turned")

@@ -6,7 +6,6 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import no.turlink.app.routes.RouteFinder.Shown
 import no.turlink.app.routes.RouteFinderState.Rest
 import no.turlink.app.routes.RouteFinderState.Status
 import no.turlink.app.sync.Reply
@@ -76,16 +75,70 @@ class RouteFinderTest {
     private fun rows(vararg ids: String) = ids.map { routeBody(it) }
 
     @Test
+    fun `the ready map needs no area and closing the public list keeps its tiles`() =
+        test { finder ->
+            finder.showTiles(true)
+            finder.showTiles(true)
+            view = THERE
+            finder.viewChanged()
+            advanceTimeBy(1_000)
+            assertEquals(1, api.maps)
+            val first = finder.state.value.tiles
+            assertNotNull(first)
+            assertTrue(api.searches.isEmpty())
+            finder.show(listing = true)
+            runCurrent()
+            finder.show(listing = false)
+            assertEquals(first, finder.state.value.tiles)
+            finder.tilesGone(first!!.url.substringBefore("{z}"))
+            runCurrent()
+            assertEquals(2, api.maps)
+            assertEquals(1, api.searches.size)
+            finder.showTiles(false)
+            finder.online()
+            advanceTimeBy(1_000)
+            assertNull(finder.state.value.tiles)
+            assertEquals(2, api.maps)
+        }
+
+    @Test
+    fun `a running or unread recording holds back even the tile address`() =
+        test { finder ->
+            for (running in listOf(true, null)) {
+                walk = running
+                finder.showTiles(true)
+                runCurrent()
+                assertNull(finder.state.value.tiles)
+                finder.showTiles(false)
+            }
+            assertEquals(0, api.maps)
+        }
+
+    @Test
+    fun `switching away from the public list cancels a delayed search before it can ask for page two`() =
+        test { finder ->
+            api.hold = CompletableDeferred()
+            api.searchReply = { Reply(200, searchBody(rows("a"), cursor = "next".takeIf { _ -> it.cursor == null })) }
+            finder.show(listing = true)
+            runCurrent()
+            finder.show(listing = false, retained = true)
+            api.hold?.complete(Unit)
+            advanceTimeBy(5_000)
+            assertEquals(1, api.searches.size)
+            assertNull(finder.state.value.rows)
+        }
+
+    @Test
     fun `opening asks once, for walks in what the map shows`() =
         test { finder ->
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             runCurrent()
             val asked = api.searches.single()
             assertEquals(HERE, asked.box)
             assertNull(asked.text)
             assertEquals(listOf(RouteActivity.WALKING), asked.activities)
             assertEquals(listOf("a"), ids(finder))
-            assertEquals(1, api.maps)
+            assertEquals("the public list does not own the tile source", 0, api.maps)
             advanceTimeBy(60_000)
             assertEquals(1, api.searches.size)
         }
@@ -95,10 +148,10 @@ class RouteFinderTest {
         test { finder ->
             for (state in listOf(true, null)) {
                 walk = state
-                finder.show(Shown.SHOWN)
+                finder.show(listing = true)
                 advanceTimeBy(5_000)
                 assertEquals(Status.FAILED, finder.state.value.status)
-                finder.show(Shown.CLOSED)
+                finder.show(listing = false)
             }
             assertEquals(0, api.searches.size + api.maps + api.previews.size)
         }
@@ -107,7 +160,7 @@ class RouteFinderTest {
     fun `an answer that comes after a walk began is not used`() =
         test { finder ->
             api.hold = CompletableDeferred()
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             runCurrent()
             walk = true
             api.hold?.complete(Unit)
@@ -120,7 +173,7 @@ class RouteFinderTest {
     @Test
     fun `the list follows the map to another area, and not to nearly the same`() =
         test { finder ->
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             runCurrent()
             view = Box(HERE.west + 0.005, HERE.south, HERE.east + 0.005, HERE.north)
             finder.viewChanged()
@@ -139,7 +192,7 @@ class RouteFinderTest {
     fun `a walk with my position on is not sent as a row of small steps`() =
         test { finder ->
             followed = true
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             runCurrent()
             for (step in 1..5) {
                 view = Box(HERE.west + 0.02 * step, HERE.south, HERE.east + 0.02 * step, HERE.north)
@@ -156,7 +209,7 @@ class RouteFinderTest {
     @Test
     fun `the rows stay until the answer is there, and after a failure`() =
         test { finder ->
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             runCurrent()
             api.searchReply = { Reply(0) }
             view = THERE
@@ -177,7 +230,7 @@ class RouteFinderTest {
     @Test
     fun `a name is one search after a pause, and another name starts a new list`() =
         test { finder ->
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             runCurrent()
             for (typed in listOf("v", "va", "van", "vann")) {
                 finder.type(typed)
@@ -195,7 +248,7 @@ class RouteFinderTest {
         test { finder ->
             val far = routeBody("b") { put("marker", org.json.JSONArray(listOf(10.15, 61.1))) }
             api.searchReply = { Reply(200, searchBody(listOf(routeBody("a"), far), inArea = 1)) }
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             runCurrent()
             val (here, elsewhere) = finder.state.value.rows!!
             assertNull(here.awayM)
@@ -211,7 +264,7 @@ class RouteFinderTest {
                 val rows = listOf(walkerBody("w1"), walkerBody("w2", elsewhere = true), routeBody("a"), routeBody("b"))
                 Reply(200, searchBody(rows, inArea = 2))
             }
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             runCurrent()
             assertEquals(listOf("w2", "b"), elsewhere(finder))
         }
@@ -229,7 +282,7 @@ class RouteFinderTest {
                     }
                 }
                 finder.restart()
-                finder.show(Shown.SHOWN)
+                finder.show(listing = true)
                 advanceTimeBy(5_000)
                 assertEquals("cut after $first", listOf("w1", "w2", "a", "b", "c"), ids(finder))
                 assertEquals("cut after $first", listOf("w2", "c"), elsewhere(finder))
@@ -251,7 +304,7 @@ class RouteFinderTest {
                     Reply(200, searchBody(rows("b", "c", "d"), total = 4))
                 }
             }
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             runCurrent()
             assertEquals(listOf("a", "b", "c", "d"), ids(finder))
             assertEquals(Rest.DONE, finder.state.value.rest)
@@ -269,7 +322,7 @@ class RouteFinderTest {
                     else -> Reply(200, searchBody(rows("b"), total = 2))
                 }
             }
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             advanceTimeBy(30_000)
             assertEquals(Rest.STOPPED, finder.state.value.rest)
             assertEquals(2, api.searches.size)
@@ -289,7 +342,7 @@ class RouteFinderTest {
                     Reply(200, searchBody(rows("c"), total = 3))
                 }
             }
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             runCurrent()
             view = THERE
             finder.viewChanged()
@@ -309,7 +362,7 @@ class RouteFinderTest {
                     Reply(200, searchBody(listOf(walkerBody("w")), total = 2))
                 }
             }
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             runCurrent()
             view = THERE
             finder.viewChanged()
@@ -323,7 +376,7 @@ class RouteFinderTest {
         test { finder ->
             var outside = false
             api.searchReply = { Reply(200, searchBody(listOf(walkerBody("w", elsewhere = outside), routeBody("a")), inArea = 1)) }
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             runCurrent()
             assertEquals(listOf("a"), elsewhere(finder))
             outside = true
@@ -337,7 +390,7 @@ class RouteFinderTest {
     fun `after a wait the search is made once more`() =
         test { finder ->
             api.searchReply = { refusal(429, "account.error.throttled", 5) }
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             runCurrent()
             assertEquals(5L, finder.state.value.waitS)
             api.searchReply = { Reply(200, searchBody(rows("a"))) }
@@ -352,7 +405,7 @@ class RouteFinderTest {
     fun `after too many any zoom inwards asks`() =
         test { finder ->
             api.searchReply = { refusal(409, "api.error.search_too_broad") }
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             advanceTimeBy(3_000)
             assertEquals(1, api.searches.size)
             view = Box(HERE.west + 0.002, HERE.south + 0.002, HERE.east - 0.002, HERE.north - 0.002)
@@ -365,7 +418,7 @@ class RouteFinderTest {
     fun `a view too large asks nothing until it can be searched`() =
         test { finder ->
             view = Box(4.0, 57.0, 31.0, 71.0)
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             advanceTimeBy(3_000)
             assertEquals(0, api.searches.size)
             assertEquals(RouteProblem.TOO_WIDE, finder.state.value.problem)
@@ -378,7 +431,7 @@ class RouteFinderTest {
     @Test
     fun `a row is looked at in its search's revision, and nothing is asked for the map meanwhile`() =
         test { finder ->
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             runCurrent()
             finder.select(
                 RoutePick.Listed(
@@ -406,7 +459,7 @@ class RouteFinderTest {
     @Test
     fun `R52 a whole line that did not come is lost, not on its way`() =
         test { finder ->
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             runCurrent()
             // The fake server has no whole line unless a test gives it one.
             finder.select(RoutePick.Unlisted("a", "Rute a", itself = true))
@@ -435,7 +488,7 @@ class RouteFinderTest {
     @Test
     fun `what walkers have written comes after the preview, in its revision`() =
         test { finder ->
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             runCurrent()
             assertEquals("not before a route is looked at", 0, api.reports.size)
             api.reportsReply = { Reply(200, reportsBody(reportBody("danger"), reportBody())) }
@@ -450,7 +503,7 @@ class RouteFinderTest {
     @Test
     fun `messages that do not come are lost and not none, and take neither the preview nor its line with them`() =
         test { finder ->
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             runCurrent()
             api.wholeReply = { Reply(200, JSONObject("""{"revision":"7","id":"a","lines":[[[10.1,60.1],[10.15,60.15],[10.2,60.2]]]}""")) }
             for (reply in listOf(Reply(0), Reply(429), refusal(409, "api.error.search_stale"), Reply(200, JSONObject()))) {
@@ -469,7 +522,7 @@ class RouteFinderTest {
     @Test
     fun `after another publication the preview is asked for once more, of what the id is now`() =
         test { finder ->
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             runCurrent()
             var first = true
             api.previewReply = {
@@ -503,7 +556,7 @@ class RouteFinderTest {
         test { finder ->
             api.searchReply = { Reply(200, searchBody(listOf(walkerBody("w", version = "41")))) }
             api.previewReply = { Reply(200, walkerPreviewBody(it, version = "41")) }
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             runCurrent()
             select(finder)
             runCurrent()
@@ -518,7 +571,7 @@ class RouteFinderTest {
             api.previewReply = {
                 if (api.previews.size == 1) refusal(409, "api.error.search_stale") else Reply(200, walkerPreviewBody(it, version = "42"))
             }
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             runCurrent()
             select(finder)
             runCurrent()
@@ -536,7 +589,7 @@ class RouteFinderTest {
         test { finder ->
             api.searchReply = { Reply(200, searchBody(listOf(walkerBody("w", version = "41")))) }
             api.previewReply = { if (api.previews.size == 1) Reply(0) else Reply(200, walkerPreviewBody(it, version = "41")) }
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             runCurrent()
             select(finder)
             runCurrent()
@@ -566,7 +619,7 @@ class RouteFinderTest {
     fun `a route that is gone leaves the list`() =
         test { finder ->
             api.searchReply = { Reply(200, searchBody(rows("a", "b"))) }
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             runCurrent()
             api.previewReply = { Reply(404) }
             finder.select(
@@ -589,7 +642,7 @@ class RouteFinderTest {
     @Test
     fun `a path that is no row leads to the outing that is all of it`() =
         test { finder ->
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             runCurrent()
             api.previewReply = { id ->
                 val outings = org.json.JSONArray("""[{"id":"tour","covers_route":true,"finish":"loop","total_m":900}]""")
@@ -609,7 +662,7 @@ class RouteFinderTest {
     @Test
     fun `several routes on one spot are chosen among, those of the list first`() =
         test { finder ->
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             runCurrent()
             finder.press(listOf(RoutePick.Unlisted("x", "Ukjent"), RoutePick.Unlisted("a", "Rute a")))
             assertEquals(
@@ -630,9 +683,44 @@ class RouteFinderTest {
         }
 
     @Test
+    fun `a tile without a section explicitly shows the entire route when the tile knows the part count`() =
+        test { finder ->
+            val sections =
+                """[{"section":0,"shape":"line","length_m":400,"follow":true,"lines":[[[10.11,60.11],[10.12,60.12]]]},
+                {"section":1,"shape":"line","length_m":300,"follow":true,"lines":[[[10.15,60.15],[10.16,60.16]]]}]"""
+            api.previewReply =
+                { Reply(200, previewBody(routeBody(it) { put("shape", "sections").put("sections", 2) }, sections = sections)) }
+            finder.show(listing = false, retained = true)
+            val whole = PathHit("a", 0.0, parts = 2)
+            finder.card(RoutePick.Unlisted("a", itself = true, hit = whole))
+            runCurrent()
+            assertNotNull(
+                finder.state.value.card
+                    ?.preview,
+            )
+            assertNull(
+                finder.state.value.card
+                    ?.part,
+            )
+            finder.card(RoutePick.Unlisted("a", itself = true, hit = whole.copy(part = 1)))
+            runCurrent()
+            assertEquals(
+                1,
+                finder.state.value.card
+                    ?.part,
+            )
+            finder.expandCard()
+            assertEquals(
+                1,
+                finder.state.value.open
+                    ?.part,
+            )
+        }
+
+    @Test
     fun `a part is stepped out of before its route`() =
         test { finder ->
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             runCurrent()
             val sections =
                 """[{"section":0,"shape":"line","length_m":400,"follow":true,"lines":[[[10.11,60.11],[10.12,60.12]]]},
@@ -674,11 +762,11 @@ class RouteFinderTest {
     fun `closing stops what is on its way and forgets what was found`() =
         test { finder ->
             api.hold = CompletableDeferred()
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             runCurrent()
             finder.toggle(RouteActivity.SKIING)
             finder.type("fjell")
-            finder.show(Shown.CLOSED)
+            finder.show(listing = false)
             api.hold?.complete(Unit)
             advanceTimeBy(10_000)
             val state = finder.state.value
@@ -703,7 +791,7 @@ class RouteFinderTest {
         test { finder ->
             api.searchReply = { refusal(503, "api.error.catalogue_unavailable") }
             api.mapReply = { Reply(404) }
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             runCurrent()
             assertEquals(RouteProblem.UNAVAILABLE, finder.state.value.problem)
             assertNull(finder.state.value.tiles)
@@ -720,7 +808,7 @@ class RouteFinderTest {
     ) {
         api.previewReply = { Reply(200, previewBody(routeBody(it) { put("length_m", long).change() })) }
         api.geometryReply = { Reply(200, lineBody(it, ends, long)) }
-        finder.show(Shown.SHOWN)
+        finder.show(listing = true)
         runCurrent()
         finder.select(
             RoutePick.Listed(
@@ -741,13 +829,13 @@ class RouteFinderTest {
                 finder.state.value.open
                     ?.preview
             finder.follow()
-            finder.show(Shown.SELECTED)
+            finder.show(listing = false, retained = true)
             view = THERE
             finder.viewChanged()
             advanceTimeBy(5_000)
             assertTrue(starts.isEmpty())
             assertNull(finder.press)
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             advanceTimeBy(5_000)
             assertEquals(
                 looked,
@@ -806,7 +894,7 @@ class RouteFinderTest {
             api.searchReply = { Reply(200, searchBody(listOf(walkerBody("w", version = "41")))) }
             api.previewReply = { Reply(200, walkerPreviewBody(it, version = "41")) }
             api.geometryReply = { Reply(200, walkerLineBody(it, version = "41")) }
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             runCurrent()
             select(finder)
             runCurrent()
@@ -880,11 +968,11 @@ class RouteFinderTest {
     @Test
     fun `a favourite is looked at by its id alone, over its own view, and closing it asks nothing`() =
         test { finder ->
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             runCurrent()
             // Typed in the public view just before the other view's favourite was pressed.
             finder.type("skog")
-            finder.show(Shown.HELD)
+            finder.show(listing = false, retained = true)
             finder.openFavourite("fav", "Toppturen")
             runCurrent()
             // No revision and no part: of what the id is now.
@@ -898,18 +986,18 @@ class RouteFinderTest {
             advanceTimeBy(5_000)
             assertEquals(1, api.searches.size)
             // It is asked for where it was typed, once that view is back.
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             advanceTimeBy(5_000)
             assertEquals("skog", api.searches.last().text)
             assertEquals(2, api.searches.size)
-            finder.show(Shown.HELD)
+            finder.show(listing = false, retained = true)
 
             finder.openFavourite("fav", null)
             runCurrent()
             finder.closeFavourite()
             assertNull(finder.state.value.open)
             // Another route that is looked at stays.
-            finder.show(Shown.SHOWN)
+            finder.show(listing = true)
             finder.select(RoutePick.Unlisted("b", itself = true))
             runCurrent()
             finder.closeFavourite()
@@ -924,7 +1012,7 @@ class RouteFinderTest {
     @Test
     fun `what is looked at can give way to another, when it is gone or has lapsed`() =
         test { finder ->
-            finder.show(Shown.HELD)
+            finder.show(listing = false, retained = true)
             api.previewReply = { if (it == "outing") Reply(404) else Reply(200, previewBody(routeBody(it))) }
             lostFor = { pick -> "route".takeIf { pick.id == "outing" } }
             finder.openFavourite("outing", "Toppturen")
@@ -953,5 +1041,64 @@ class RouteFinderTest {
                 finder.state.value.open
                     ?.problem,
             )
+        }
+
+    @Test
+    fun `opening the pending card promotes its request without a second preview or area search`() =
+        test { finder ->
+            val request = CompletableDeferred<Unit>()
+            api.previewHold = request
+            val pick = RoutePick.Unlisted("a", "A", itself = true)
+            finder.show(listing = false, retained = true)
+            finder.card(pick)
+            runCurrent()
+            assertNull(finder.state.value.open)
+            assertTrue(
+                finder.state.value.card!!
+                    .loading,
+            )
+            assertTrue(api.wholes.isEmpty())
+            assertTrue(api.reports.isEmpty())
+            finder.expandCard()
+            request.complete(Unit)
+            runCurrent()
+            assertNull(finder.state.value.card)
+            assertEquals(
+                "a",
+                finder.state.value.open
+                    ?.preview
+                    ?.summary
+                    ?.id,
+            )
+            assertEquals(1, api.previews.size)
+            assertTrue(api.searches.isEmpty())
+            finder.card(pick)
+            runCurrent()
+            assertNull(finder.state.value.open)
+            assertEquals(
+                "a",
+                finder.state.value.card
+                    ?.preview
+                    ?.summary
+                    ?.id,
+            )
+            assertEquals(1, api.previews.size)
+        }
+
+    @Test
+    fun `closing a card cancels even a late answer`() =
+        test { finder ->
+            val request = CompletableDeferred<Unit>()
+            api.previewHold = request
+            finder.show(listing = false, retained = true)
+            finder.card(RoutePick.Unlisted("a", "A", itself = true))
+            runCurrent()
+            finder.clearSpot()
+            request.complete(Unit)
+            runCurrent()
+            assertNull(finder.state.value.card)
+            assertNull(finder.state.value.open)
+            assertTrue(api.wholes.isEmpty())
+            assertTrue(api.reports.isEmpty())
         }
 }

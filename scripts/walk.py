@@ -4,6 +4,8 @@
     /usr/bin/python3 -I scripts/walk.py                        # map, route, signed in and changelog, in every size
     /usr/bin/python3 -I scripts/walk.py --part stats           # with a synthetic calendar from e2e-stats.sh
     /usr/bin/python3 -I scripts/walk.py --size phone,letters --part map,route
+    /usr/bin/python3 -I scripts/walk.py --size phone,dark,side,tablet,wide --part finder
+    /usr/bin/python3 -I scripts/walk.py --size phone --part card  # local fixture with a route under the centre
     /usr/bin/python3 -I scripts/walk.py --measure .emu/walk    # only read what an earlier walk took
 
 It is step 1, 3 and 4 of "The way of working" in the web project’s docs/design.md. The pictures and a list of where everything stood
@@ -21,7 +23,9 @@ not reached is a MISS, with a picture of where the walk stood instead.
 Not on the way, and to be looked at by hand when they are changed: the sign-in and account forms, the share sheet, a trip somebody shared,
 the trimmer, the hidden zones, a warning, and the questions about a trip.
 
-The walk puts the emulator's letters, theme and turning back when it is done, and the density of the device itself.
+Use only a disposable emulator, a local test site and synthetic walks. The finder pass does not start recording.
+The heat pass needs the signed-in fixture with Heat on. The satellite pass needs imagery enabled on the site and proxy.
+These passes are opt-in. The walk restores display size, density, text, theme and rotation on exit.
 """
 import argparse
 import json
@@ -34,16 +38,17 @@ import xml.etree.ElementTree as ET
 
 APP = 'no.turlink.app'
 HERE = os.path.dirname(os.path.abspath(__file__))
-SERIAL = os.environ.get('EMU_SERIAL', 'emulator-5554')
-# What the emulator is set to for each size: density (dots an inch), letters, dark, turned on its side.
+SERIAL = os.environ.get('EMU_SERIAL') or os.environ.get('ANDROID_SERIAL')
+# The WM size is in the device's natural orientation. Use 320 dp for the small phone and 768 dp for a tablet.
 SIZES = {
     'phone': {},
-    'small': {'density': 480},
-    'dark': {'dark': True},
-    'letters': {'letters': 1.5},
+    'small': {'size': '960x1920', 'density': 480},
+    'letters': {'letters': 2.0},
     'side': {'side': True},
+    'tablet': {'size': '1536x2048', 'density': 320},
+    'wide': {'size': '1536x2304', 'density': 320, 'side': True},
 }
-DENSITY = 420
+SIZES.update({'dark' if name == 'phone' else name + '-dark': dict(size, dark=True) for name, size in SIZES.items()})
 
 
 # --- What the eye may miss -----------------------------------------------------------------------------------------------------
@@ -117,7 +122,7 @@ def faults(nodes, density):
 
 
 def adb(*words, raw=False):
-    done = subprocess.run(['adb', '-s', SERIAL, *words], capture_output=True, text=not raw, timeout=60)
+    done = subprocess.run(['adb', '-s', SERIAL, *words], capture_output=True, text=not raw, timeout=60, check=True)
     return done.stdout
 
 
@@ -136,19 +141,21 @@ def tag_of(node):
 def screen():
     """Everything on the screen now. A screen that moves gives no answer, so it is asked a few times."""
     for _ in range(4):
-        # Or the screen before it would be read once more, where this one gives no answer.
-        shell('rm', '-f', '/sdcard/walk.xml')
-        shell('uiautomator', 'dump', '/sdcard/walk.xml')
+        temporary = '/data/local/tmp/turlink-walk.xml'
         try:
-            return list(ET.fromstring(adb('exec-out', 'cat', '/sdcard/walk.xml')).iter('node'))
-        except ET.ParseError:
+            shell('rm', '-f', temporary)
+            shell('uiautomator', 'dump', temporary)
+            return list(ET.fromstring(adb('exec-out', 'cat', temporary)).iter('node'))
+        except (ET.ParseError, subprocess.CalledProcessError):
             time.sleep(0.6)
+        finally:
+            shell('rm', '-f', temporary)
     return []
 
 
-def find(want):
-    """The box of `want`: a test tag, the beginning of one ("route-row-*"), or words ("=Skip")."""
-    for node in screen():
+def find(want, nodes=None):
+    """The box of a visible test tag, a tag prefix ("route-row-*"), or words ("=Skip")."""
+    for node in screen() if nodes is None else nodes:
         tag = tag_of(node)
         words = node.get('text') or ''
         if want.startswith('='):
@@ -161,6 +168,18 @@ def find(want):
         if hit and box[2] > box[0] and box[3] > box[1]:
             return box
     return None
+
+
+def density():
+    return int(re.findall(r'density: (\d+)', shell('wm', 'density'))[-1])
+
+
+def safe(nodes):
+    """Do not keep a screenshot or XML text if the walk strayed into a credential form."""
+    return bool(nodes) and not any(
+        node.get('password') == 'true' or re.search(r'password|share-code|share-link|token', tag_of(node))
+        for node in nodes
+    )
 
 
 class Walk:
@@ -176,7 +195,8 @@ class Walk:
 
     def miss(self, name, why):
         self.missed += 1
-        self.picture(self.path('miss-' + name))
+        if safe(screen()):
+            self.picture(self.path('miss-' + name))
         print(f'{name}-{self.size}: MISS   {why}', flush=True)
 
     def tap(self, want, tries=3):
@@ -190,18 +210,37 @@ class Walk:
             time.sleep(0.8)
         raise LookupError(want)
 
+    def bounds(self):
+        wide, high = map(int, re.findall(r'(\d+)x(\d+)', shell('wm', 'size'))[-1])
+        return (high, wide) if SIZES[self.size].get('side') else (wide, high)
+
+    def scroll(self, pane=None, down=False):
+        """Stay within the sheet, including when it becomes a column next to the map."""
+        box = find(pane) if pane else [0, 0, *self.bounds()]
+        if not box:
+            raise LookupError(pane)
+        left, top, right, bottom = box
+        x, inset = str((left + right) // 2), (bottom - top) // 4
+        start, end = str(bottom - inset), str(top + inset)
+        if down:
+            start, end = end, start
+        shell('input', 'swipe', x, start, x, end, '350')
+        time.sleep(0.8)
+
+    def reveal(self, target, pane, down=False):
+        for _ in range(6):
+            if find(target):
+                return
+            self.scroll(pane, down)
+        if not find(target):
+            raise LookupError(target)
+
     def do(self, act):
         if act == '<':
             shell('input', 'keyevent', 'BACK')
             time.sleep(0.9)
         elif act in ('^', 'v'):
-            # On its side a pane is a column at the left.
-            wide, high = (int(value) for value in re.findall(r'(\d+)x(\d+)', shell('wm', 'size'))[-1])
-            if 'side' in SIZES[self.size]:
-                wide, high = high // 2, wide
-            ends = (high * 7 // 10, high * 4 // 10) if act == 'v' else (high * 4 // 10, high * 7 // 10)
-            shell('input', 'swipe', str(wide // 2), str(ends[0]), str(wide // 2), str(ends[1]), '260')
-            time.sleep(0.8)
+            self.scroll(down=act == '^')
         elif act.startswith('?'):
             # Only where it is there.
             try:
@@ -211,15 +250,28 @@ class Walk:
         else:
             self.tap(act)
 
-    def look(self, name, *acts, wait=0.8):
+    def look(self, name, *acts, wait=0.8, ready=None):
         """Does what is asked, and keeps the picture and the places of what is on the screen then."""
         try:
             for act in acts:
                 self.do(act)
         except (LookupError, subprocess.TimeoutExpired) as gone:
             self.miss(name, f'{gone} is not there')
-            return
+            return False
         time.sleep(wait)
+        view = screen()
+        if ready:
+            for _ in range(4):
+                if find(ready, view):
+                    break
+                time.sleep(0.6)
+                view = screen()
+            if not find(ready, view):
+                self.miss(name, f'{ready} is not there')
+                return False
+        if not safe(view):
+            self.miss(name, 'unreadable or private screen')
+            return False
         self.picture(self.path(name))
         nodes = [
             {
@@ -230,16 +282,14 @@ class Walk:
                 'field': (node.get('class') or '').endswith('EditText'),
                 'box': box_of(node),
             }
-            for node in screen()
+            for node in view
         ]
-        if not nodes:
-            self.miss(name, 'the phone does not say what is on the screen')
-            return
-        density = SIZES[self.size].get('density', DENSITY)
+        dpi = density()
         with open(self.path(name) + '.json', 'w', encoding='utf-8') as file:
-            json.dump({'density': density, 'nodes': nodes}, file)
-        for fault in faults(nodes, density):
+            json.dump({'density': dpi, 'nodes': nodes}, file)
+        for fault in faults(nodes, dpi):
             print(f'{name}-{self.size}: {fault}', flush=True)
+        return True
 
     def away(self, *acts):
         """Puts away what a look opened. What is not there is no fault."""
@@ -269,13 +319,17 @@ class Walk:
     def map(self):
         self.start()
         self.look('map', wait=2)
-        self.look('layers', 'map-layers')
-        self.away('<')
+        if self.look('layers', 'map-layers', ready='map-layers-menu'):
+            self.reveal('map-routes', 'map-layers-menu')
+            self.reveal('map-layer-paths', 'map-layers-menu')
+            self.look('layers-details', ready='map-layer-paths')
+            self.away('<')
         self.look('menu', 'map-menu')
         self.away('<')
-        self.look('weather', 'map-weather', wait=1.5)
-        self.look('weather-end', 'v')
-        self.away('map-weather-close')
+        if self.look('weather', 'map-weather', wait=1.5, ready='map-weather-box'):
+            self.scroll('map-weather-box')
+            self.look('weather-end', ready='map-weather-box')
+            self.away('map-weather-close')
         self.look('settings', 'map-menu', 'map-menu-settings')
         self.look('settings-end', 'v', 'v')
         self.start()
@@ -284,7 +338,12 @@ class Walk:
             if find('map-radar-toggle'):
                 self.away('map-radar-toggle')
             else:
-                self.away('map-layers', 'map-layer-radar')
+                try:
+                    self.tap('map-layers')
+                    self.reveal('map-layer-radar', 'map-layers-menu')
+                    self.tap('map-layer-radar')
+                except LookupError:
+                    pass  # The local site can leave radar disabled.
                 if find('map-layers-menu'):
                     self.away('<')
         if find('map-radar'):
@@ -298,25 +357,169 @@ class Walk:
             self.look('credits', 'map-credits-button')
             self.away('map-credits-ok')
 
-    def route(self):
+    def heat(self):
+        """Use an existing synthetic heat fixture. Keep its switches as they were."""
         self.start()
-        self.look('finder', 'map-find', wait=3)
-        self.look('finder-mine', 'route-tab-mine')
-        self.away('route-tab-public')
-        # On its side the map shows less ground, and there may be no route on it.
-        self.look('route', '?route-widen', 'route-row-*', wait=3)
-        self.look('route-end', 'v')
-        self.away('^')
-        self.look('following', 'route-follow', wait=2.5)
+        self.tap('map-layers')
+        self.reveal('map-heat-friends', 'map-layers-menu')
+        if not any(tag_of(node) == 'map-heat-friends' and node.get('enabled') == 'true' for node in screen()):
+            self.miss('heat', 'turn on Heat for the signed-in synthetic fixture first')
+            self.away('<')
+            return
+        self.look('heat-scale', ready='map-layer-heatmap')
+        self.look('heat', '<', ready='map-find')
+
+    def satellite(self):
+        """Only requested explicitly, with imagery enabled. Verify the attribution and restore the original map."""
+        self.start()
+        if not find('map-credits-ok'):
+            self.tap('map-credits-button')
+        already = bool(find('map-credits-esri'))
+        self.tap('map-credits-ok')
+        try:
+            if not already:
+                self.tap('map-layers')
+                self.tap('map-layer-satellite')
+            # The first switch to Satellite opens the required credits automatically.
+            if not find('map-credits-esri'):
+                self.tap('map-credits-button')
+            self.look('satellite-credits', ready='map-credits-esri')
+            self.look('satellite', 'map-credits-ok', wait=3, ready='map-credits-button')
+        finally:
+            self.away('?map-credits-ok')
+            if not already:
+                self.tap('map-layers')
+                self.tap('map-layer-outdoor')
+
+    def finder(self, keep_open=False):
+        """The three tabs, each phone height, and a route opened from the list. No recording."""
+        self.start()
+        self.tap('map-find')
+        self.tap('route-tab-public')
+        if not self.look('finder', wait=2, ready='route-search'):
+            return False
+        if self.look('finder-activities', 'route-activities', ready='route-chips'):
+            self.away('<')
+        self.look('finder-mine', 'route-tab-mine', ready='map-finder-search')
+        self.look('finder-favourites', 'route-tab-favourites', ready='map-finder-search')
+        self.tap('route-tab-public')
+        handle = find('route-handle')
+        if handle:
+            left, top, right, bottom = handle
+            x, y = str((left + right) // 2), (top + bottom) // 2
+            shell('input', 'swipe', x, str(y), x, str(y + int(64 * density() / 160)), '280')
+            if not self.look('finder-small', ready='route-handle'):
+                return False
+            if find('route-search'):
+                self.miss('finder-small', 'the list did not collapse')
+                return False
+            self.tap('route-handle')
+            self.look('finder-full', 'route-handle', ready='route-search')
+            self.tap('route-handle')
+        # A landscape phone can show too little ground for a result.
+        self.do('?route-widen')
+        if not self.look('route', 'route-row-*', wait=2, ready='route-preview'):
+            return False
+        try:
+            return self.details('route')
+        finally:
+            if not keep_open:
+                self.tap('map-finder-close')
+
+    def details(self, name):
+        if find('route-handle'):
+            self.look(name + '-full', 'route-handle', ready='route-preview')
+        if find('route-profile-handle'):
+            self.look(name + '-profile', 'route-profile-handle', ready='route-profile-readout')
+        if find('route-whole'):
+            self.look(name + '-whole', 'route-whole', ready='route-preview')
+        if find('route-more'):
+            self.tap('route-more')
+        self.reveal('route-credit', 'route-preview')
+        return self.look(name + '-end', ready='route-credit')
+
+    def card(self):
+        """Start from a synthetic route centred on the map with position follow off."""
+        if not find('map-find'):
+            self.start()
+        width, height = self.bounds()
+        if not find('map-find'):
+            raise LookupError('map-find')
+        def press_line():
+            shell('input', 'tap', str(width // 2), str(height // 2))
+            time.sleep(1)
+            if find('route-pick'):
+                self.look('route-pick')
+                self.tap('route-choice-0')
+
+        press_line()
+        if find('map-review-title'):
+            self.look('direct-review', ready='map-review-title')
+            self.tap('map-review-close')
+            return
+        if find('route-preview'):
+            self.look('direct-open', ready='route-preview')
+            shell('input', 'keyevent', 'KEYCODE_ESCAPE')
+            if not self.look('direct-map', ready='map-find'):
+                return
+            if find('route-card') or find('route-preview'):
+                self.miss('direct-map', 'Escape left a selection open')
+                return
+            press_line()
+            try:
+                self.details('direct-open')
+            finally:
+                self.tap('map-finder-close')
+            return
+        if not self.look('route-card', ready='route-card'):
+            return
+        pages = find('route-pages')
+        if pages:
+            self.look('route-card-next', 'route-next', ready='route-card')
+            self.look('route-choices', 'route-pages', ready='route-pick')
+            self.tap('route-choice-1')
+        if not find('map-review-title'):
+            self.tap('route-preview-title')
+        if find('map-review-title'):
+            self.look('card-review', ready='map-review-title')
+            self.tap('map-review-close')
+        elif self.look('card-open', wait=2, ready='route-preview'):
+            # Android can leave no keyboard focus on the returning card. Exercise the window dispatch
+            # on the emulator, where a key that misses the Compose tree can still reach the map.
+            shell('input', 'keyevent', 'KEYCODE_ESCAPE')
+            if not self.look('card-return', ready='route-card'):
+                return
+            shell('input', 'keyevent', 'KEYCODE_ESCAPE')
+            if not self.look('card-map', ready='map-find'):
+                return
+            if find('route-card'):
+                self.miss('card-map', 'Escape left the card open')
+                return
+            press_line()
+            if pages:
+                self.tap('route-next')
+            self.tap('route-preview-title')
+            try:
+                self.details('card-open')
+            finally:
+                self.tap('map-finder-close')
+
+    def route(self):
+        if not self.finder(keep_open=True):
+            return
+        self.reveal('route-follow', 'route-preview', down=True)
+        if not self.look('following', 'route-follow', wait=2.5, ready='map-pair-route'):
+            return
         self.look('following-sheet', 'map-pair-route')
         self.away('map-pair-route')
-        self.look('before-recording', 'map-record', wait=2)
+        if not self.look('before-recording', 'map-record', wait=2):
+            return
         self.away('map-zone-offer-skip')
         track = os.path.join(HERE, 'routes', 'walk-jotunheimen-synthetic.txt')
         move = ['bash', os.path.join(HERE, 'emu.sh'), '-s', SERIAL, 'route', track, '--speed', '100', '--every', '1']
         moved = subprocess.run(move, capture_output=True, text=True, timeout=600)
         if moved.returncode:
-            self.miss('walking', 'nobody walked: ' + (moved.stderr.strip().splitlines() or ['no word of why'])[-1])
+            self.miss('walking', 'the synthetic walk failed')
         self.look('walk-sheet', 'map-pair-walk')
         self.look('finish', 'map-finish', wait=1.2)
         self.look('discard', 'map-finish-discard')
@@ -347,8 +550,9 @@ class Walk:
         self.start()
         self.look('mine', 'map-find', 'route-tab-mine', wait=2)
         # Near the place the map shows there may be none of one's own: the list of them all has one.
+        self.reveal('map-finder-to-mine', 'map-finder-list')
         self.look('mine-all', 'map-finder-to-mine', wait=1.5)
-        self.look('review', 'map-trip-*', wait=3)
+        self.look('review', 'map-trip-*', wait=3, ready='map-review-title')
         self.look('review-menu', 'map-trip-menu-*')
         self.start()
         self.look('profile', 'map-menu', 'map-menu-profile', wait=2.5)
@@ -357,12 +561,36 @@ class Walk:
         self.look('friends', 'map-friends', wait=2.5)
 
 
+def display():
+    """Save overrides separately from the emulator's physical display."""
+    def override(key):
+        match = re.search(r'Override ' + key + r': (\S+)', shell('wm', key))
+        return match[1] if match else 'reset'
+
+    rotation = shell('cmd', 'window', 'user-rotation').strip()
+    turn = shell('settings', 'get', 'system', 'user_rotation').strip() if rotation == 'free' else rotation.split()[-1]
+    return {
+        'size': override('size'),
+        'density': override('density'),
+        'letters': shell('settings', 'get', 'system', 'font_scale').strip(),
+        'night': shell('cmd', 'uimode', 'night').strip().split()[-1],
+        'turn': turn if turn in ('0', '1', '2', '3') else '0',
+        'free': rotation == 'free',
+    }
+
+
 def put(size):
-    """Sets the emulator to a size."""
-    shell('wm', 'density', str(size['density']) if 'density' in size else 'reset')
-    shell('settings', 'put', 'system', 'font_scale', str(size.get('letters', 1.0)))
-    shell('cmd', 'uimode', 'night', 'yes' if size.get('dark') else 'no')
-    shell('cmd', 'window', 'user-rotation', 'lock', '1' if size.get('side') else '0')
+    """Set a test size or restore the original display."""
+    shell('wm', 'size', size.get('size', 'reset'))
+    shell('wm', 'density', str(size.get('density', 'reset')))
+    if size.get('letters') == 'null':
+        shell('settings', 'delete', 'system', 'font_scale')
+    else:
+        shell('settings', 'put', 'system', 'font_scale', str(size.get('letters', 1.0)))
+    shell('cmd', 'uimode', 'night', size.get('night', 'yes' if size.get('dark') else 'no'))
+    shell('cmd', 'window', 'user-rotation', 'lock', size.get('turn', '1' if size.get('side') else '0'))
+    if size.get('free'):
+        shell('cmd', 'window', 'user-rotation', 'free')
     time.sleep(2)
 
 
@@ -380,7 +608,11 @@ def measure(folder):
 
 
 def main():
-    parts = {'map': Walk.map, 'route': Walk.route, 'in': Walk.signed, 'stats': Walk.statistics, 'changelog': Walk.changelog}
+    global SERIAL
+    parts = {
+        'map': Walk.map, 'route': Walk.route, 'in': Walk.signed, 'stats': Walk.statistics, 'changelog': Walk.changelog,
+        'finder': Walk.finder, 'card': Walk.card, 'heat': Walk.heat, 'satellite': Walk.satellite,
+    }
     ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ask.add_argument('--size', default=','.join(SIZES), help='of ' + ', '.join(SIZES))
     ask.add_argument('--part', default='map,route,in,changelog', help='of ' + ', '.join(parts))
@@ -393,26 +625,28 @@ def main():
     unknown = [word for word in sizes if word not in SIZES] + [word for word in chosen if word not in parts]
     if unknown:
         ask.error('no such size or part: ' + ', '.join(unknown))
+    if not SERIAL:
+        SERIAL = subprocess.check_output(['adb', '-e', 'get-serialno'], text=True, timeout=10).strip()
+    if not re.fullmatch(r'emulator-\d+', SERIAL):
+        ask.error('choose a disposable emulator with EMU_SERIAL')
     os.makedirs(said.out, exist_ok=True)
     missed = 0
-    letters = shell('settings', 'get', 'system', 'font_scale').strip()
-    turning = re.match(r'free|lock \d', shell('cmd', 'window', 'user-rotation'))
-    before = {
-        'letters': letters if re.fullmatch(r'[\d.]+', letters) else 1.0,
-        'dark': 'yes' in shell('cmd', 'uimode', 'night'),
-    }
+    before = display()
     try:
         for size in sizes:
             put(SIZES[size])
             walk = Walk(said.out, size)
             for part in chosen:
-                parts[part](walk)
+                try:
+                    parts[part](walk)
+                except LookupError as gone:
+                    walk.miss(part, f'{gone} is not there')
             missed += walk.missed
     finally:
         put(before)
-        if turning:
-            shell('cmd', 'window', 'user-rotation', *turning[0].split())
     print(f'pictures in {os.path.normpath(said.out)}, {missed} not reached')
+    if missed:
+        sys.exit(1)
 
 
 if __name__ == '__main__':

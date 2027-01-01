@@ -1,0 +1,4 @@
+<resources>
+    <string name="map_layers_heat_one">1 tur</string>
+    <string name="map_layers_heat_many">12 eller flere</string>
+</resources>

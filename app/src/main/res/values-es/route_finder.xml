@@ -1,0 +1,12 @@
+<resources>
+    <string name="finder_routes_panel_size">Cambiar el tamaño del panel</string>
+    <string name="finder_routes_mine_search">Buscar en tus rutas</string>
+    <string name="finder_routes_favourite_search">Buscar en favoritos</string>
+    <string name="finder_routes_favourite_empty">Pulsa la estrella de una ruta y la encontrarás aquí.</string>
+    <string name="finder_routes_search_count_one">Buscar en 1 ruta</string>
+    <string name="finder_routes_search_count">Buscar en %1$s rutas</string>
+    <string name="finder_routes_count_one">1 ruta</string>
+    <string name="finder_routes_count">%1$s rutas</string>
+    <string name="finder_routes_parts_count">%1$s tramos</string>
+    <string name="finder_routes_list_failed">No se pudo cargar la lista. Las rutas siguen en el mapa.</string>
+</resources>

@@ -33,3 +33,31 @@ with seven alternating pairs per run. Parentheses show the range in milliseconds
 Four pairs needed repeating in the busy run because a launch lacked `TotalTime`.
 The second run needed no retries. The ranges overlap and both medians missed
 the one-second target. The app creates the statistics reader only on opening the page.
+
+## Map routes · 1 January 2027
+
+On the API 36 Pixel 9 emulator, alternate profile-compiled launches of main after #25
+(`9659ecd`) and the routes branch. Each comparison includes two runs in opposite orders.
+Discarding the first pair in each run left 14 starts per build per comparison. The second
+comparison cleared both benchmark apps and warmed each once with the same local map.
+Times are medians in milliseconds, with ranges in parentheses.
+
+| Cache history | Stage | Main | Map routes |
+| --- | --- | ---: | ---: |
+| Existing caches | First frame | 300 (280–320) | 305 (286–329) |
+| Existing caches | Additional time to map | 2,886 (2,389–3,208) | 3,083 (2,435–3,719) |
+| Fresh caches | First frame | 312 (281–364) | 305 (280–321) |
+| Fresh caches | Additional time to map | 2,656 (2,290–3,114) | 2,952 (2,357–3,254) |
+
+The first frame met the one-second target. The map check sampled screenshots until the
+centre showed terrain and roads. Capture time and the interval between samples limit
+precision. Disabling routes in a separate five-pair check still left a 198 ms gap between
+the two medians. These runs do not establish equal map load time on a phone.
+
+After the reset, four identical pans gave these Android graphics readings. The emulator
+used software rendering. Check smoothness and battery on hardware.
+
+| Build | Frames | Median | 95th percentile | Total PSS |
+| --- | ---: | ---: | ---: | ---: |
+| Main | 39 | 32 ms | 40 ms | 99 MiB |
+| Map routes | 40 | 34 ms | 48 ms | 100 MiB |

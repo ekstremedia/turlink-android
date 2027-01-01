@@ -1,0 +1,50 @@
+# Preposition the portrait map on one ordered part of a synthetic long route, with no other hits.
+# The paired catalogue must include a position for this part. The view starts with position follow off.
+appId: no.turlink.app
+---
+- assertVisible:
+    id: "map-find"
+- tapOn:
+    point: "50%,50%"
+- extendedWaitUntil:
+    visible:
+      id: "route-follow"
+    timeout: 15000
+- assertNotVisible:
+    id: "route-card"
+- assertVisible:
+    id: "route-preview"
+- assertVisible:
+    id: "route-details-length"
+- assertVisible:
+    id: "route-more"
+- takeScreenshot: route-part-open
+- tapOn:
+    id: "route-handle"
+- extendedWaitUntil:
+    visible:
+      id: "route-whole"
+    timeout: 15000
+- assertVisible:
+    id: "route-part-strip"
+- tapOn:
+    id: "route-whole"
+- extendedWaitUntil:
+    notVisible:
+      id: "route-part-strip"
+    timeout: 10000
+- assertNotVisible:
+    id: "route-whole"
+- scrollUntilVisible:
+    element:
+      id: "route-parts"
+    timeout: 15000
+- takeScreenshot: route-whole
+- tapOn:
+    id: "map-finder-close"
+- assertNotVisible:
+    id: "route-card"
+- assertNotVisible:
+    id: "route-preview"
+- assertVisible:
+    id: "map-find"

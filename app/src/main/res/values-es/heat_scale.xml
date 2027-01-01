@@ -1,0 +1,4 @@
+<resources>
+    <string name="map_layers_heat_one">1 ruta</string>
+    <string name="map_layers_heat_many">12 o más</string>
+</resources>

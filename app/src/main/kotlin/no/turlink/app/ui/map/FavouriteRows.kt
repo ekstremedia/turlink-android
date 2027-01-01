@@ -42,8 +42,8 @@ internal data class FavouriteRow(
 ) {
     val id: String get() = favourite.id
 
-    /** What the search field of "Mine and shared" looks in (R39). */
-    val searched: String get() = (listOf(title) + facts.map { it.text }).joinToString(" ")
+    /** The searchable words of this favourite (R39). */
+    val searched: String get() = (listOfNotNull(title, favourite.opens?.number) + facts.map { it.text }).joinToString(" ")
 }
 
 /**
@@ -56,10 +56,11 @@ internal fun favouriteRows(
     position: LonLatPoint?,
     goneText: String,
 ): List<FavouriteRow> =
-    favourites.map { favourite ->
+    favourites.sortedByDescending { it.savedAtMs }.map { favourite ->
         val route = favourite.opens
         if (route != null) {
-            FavouriteRow(favourite, words.title(route), words.favourite(route, position))
+            val title = route.name?.let(RouteWords::shownName)?.takeIf { it.isNotBlank() } ?: words.title(route)
+            FavouriteRow(favourite, title, words.favourite(route, position))
         } else {
             FavouriteRow(favourite, words.gone(favourite.name, favourite.number), listOf(RouteFact(goneText)))
         }
@@ -79,7 +80,7 @@ internal class FavouritesGroup(
     val onRetry: () -> Unit,
 )
 
-/** The group, the first of "Mine and shared": nothing at all when it has no row and nothing to say. Its items ease in and out. */
+/** One list across all sources. Only unavailable favourites have a separate removal action. */
 internal fun LazyListScope.favouritesGroup(group: FavouritesGroup) {
     if (group.rows.isEmpty() && !group.unread) return
     item(key = "favourites") {
@@ -115,6 +116,7 @@ internal fun LazyListScope.favouritesGroup(group: FavouritesGroup) {
                     row.favourite.drawing,
                     "route-kept-${row.id}",
                     walkers = row.id.takeIf { row.favourite.byWalker },
+                    trail = row.favourite.opens?.trail(),
                 ) { group.onOpen(row) }
             } else {
                 Lost(row, group.onRemove)
@@ -138,7 +140,7 @@ internal fun LazyListScope.favouritesGroup(group: FavouritesGroup) {
     }
 }
 
-/** An item of "Mine and shared" eases in and out, and the others close up with the same curve. */
+/** A list item eases in and out, and the others close up with the same curve. */
 @Composable
 internal fun Modifier.moving(scope: LazyItemScope): Modifier =
     with(scope) { animateItem(fadeInSpec = Motion.small(), placementSpec = Motion.pane(), fadeOutSpec = Motion.small()) }

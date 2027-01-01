@@ -1,4 +1,4 @@
-# Favourite routes and the account (R51, R10a), against the real server: a guest's favourite is offered at the sign-in and moved,
+# Favourite routes and the account (R51, R10a), against the local test server: a guest's favourite is offered at the sign-in and moved,
 # the account's list is read back, changed with the star, gone from the device after a log out and there again after a log in.
 # It needs the Docker backend with a published route catalogue, and the emulator standing in Oslo (10.75, 59.95):
 # scripts/e2e-routes.sh sees to both. It makes a throwaway account with a unique name and deletes it at the end. Ids only are
@@ -47,12 +47,12 @@ appId: no.turlink.app
 - assertVisible:
     id: "route-favourite"
     checked: true
-# Back to the list first: a finder that is closed over a route has that route when it is opened again.
+# Back returns to the public list and its three tabs.
 - tapOn:
     id: "route-back"
 - extendedWaitUntil:
     visible:
-      id: "route-tab-mine"
+      id: "route-tab-favourites"
     timeout: 10000
 - tapOn:
     id: "map-finder-close"
@@ -96,10 +96,10 @@ appId: no.turlink.app
     id: "map-find"
 - extendedWaitUntil:
     visible:
-      id: "route-tab-mine"
+      id: "route-tab-favourites"
     timeout: 10000
 - tapOn:
-    id: "route-tab-mine"
+    id: "route-tab-favourites"
 - extendedWaitUntil:
     visible:
       id: "route-kept-.*"
@@ -151,16 +151,16 @@ appId: no.turlink.app
     id: "map-find"
 - extendedWaitUntil:
     visible:
-      id: "route-tab-mine"
+      id: "route-tab-favourites"
     timeout: 10000
 - tapOn:
-    id: "route-tab-mine"
+    id: "route-tab-favourites"
 - extendedWaitUntil:
     visible:
-      id: "map-finder-mine-view"
+      id: "map-finder-empty"
     timeout: 10000
 - assertNotVisible:
-    id: "map-finder-favourites"
+    id: "route-kept-.*"
 - tapOn:
     id: "map-finder-close"
 
@@ -188,10 +188,10 @@ appId: no.turlink.app
     id: "map-find"
 - extendedWaitUntil:
     visible:
-      id: "route-tab-mine"
+      id: "route-tab-favourites"
     timeout: 10000
 - tapOn:
-    id: "route-tab-mine"
+    id: "route-tab-favourites"
 - extendedWaitUntil:
     visible:
       id: "route-kept-.*"

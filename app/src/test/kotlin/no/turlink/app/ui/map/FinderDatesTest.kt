@@ -32,6 +32,16 @@ class FinderDatesTest {
         assertEquals("Dec 19, 2026", FinderDates.format(lateOnThe18th, 7_200, "en"))
     }
 
+    @Test
+    fun `review uses the recorded offset and shows the second date only across midnight`() {
+        val start = lateOnThe18th
+        val end = start + 3_600_000
+        assertEquals("Dec 19, 2026 · 00:30–01:30", FinderDates.review(start, end, 3600, "en"))
+        assertEquals("Dec 18, 2026 · 23:30 – Dec 19, 2026 · 00:30", FinderDates.review(start, end, 0, "en"))
+        assertEquals("Dec 18, 2026 · 23:30", FinderDates.review(start, null, 0, "en"))
+        assertEquals("Dec 18, 2026 · 23:30", FinderDates.review(start, start - 1, 0, "en"))
+    }
+
     /** A trip that lay beside one was "0 km from you" (the walk of 2026-12-27). */
     @Test
     fun `how far away a trip is, is told in metres under a kilometre`() {

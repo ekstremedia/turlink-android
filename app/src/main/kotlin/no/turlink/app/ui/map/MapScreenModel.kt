@@ -6,6 +6,7 @@ import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.AndroidViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -89,7 +90,6 @@ import no.turlink.app.recording.service.RecordingResume
 import no.turlink.app.recording.service.RecordingService
 import no.turlink.app.routes.ReportingDeps
 import no.turlink.app.routes.RouteClient
-import no.turlink.app.routes.RouteFinder
 import no.turlink.app.routes.RouteFinderState
 import no.turlink.app.routes.RoutePick
 import no.turlink.app.routes.RoutePreview
@@ -198,11 +198,8 @@ data class GuestLimit(
     val oldest: Walk,
 )
 
-/** The finder's two views: the marked routes, and the person's own and shared ones. */
-enum class FinderTab { PUBLIC, MINE }
-
-/** The finder can leave just the chosen route on the map when its panel is dismissed. */
-enum class FinderMode { CLOSED, PANEL, SELECTED }
+/** The catalogue, the person’s own and shared walks, and their saved routes. */
+enum class FinderTab { PUBLIC, MINE, FAVOURITES }
 
 /** What the screen shows and asks about, apart from the recorder's own state. */
 data class MapUi(
@@ -211,11 +208,12 @@ data class MapUi(
     val fullscreen: Boolean = false,
     /** The person asked for the credits' box (R42). It stays until OK, over any other change of the map. */
     val credits: Boolean = false,
-    val finderMode: FinderMode = FinderMode.CLOSED,
+    val routesView: RouteView = RouteView.Map,
     /** "Mine spor", the list of the person's own trips, is open (D48); never together with the finder. */
     val mine: Boolean = false,
-    /** Which of the finder's two views is shown. */
+    /** Which list to return to. */
     val finderTab: FinderTab = FinderTab.PUBLIC,
+    val finderLevel: FinderLevel = FinderLevel.HALF,
     val query: String = "",
     val finish: Boolean = false,
     val finishError: Boolean = false,
@@ -258,13 +256,13 @@ data class MapUi(
     val pair: PairHalf? = null,
 ) {
     /** Whether the panel occupies part of the map. */
-    val finder: Boolean get() = finderMode == FinderMode.PANEL
+    val finder: Boolean get() = routesView.panel
 
-    /** Whether the map shows the route by itself, with the name that opens its preview again. */
-    val routeSelected: Boolean get() = finderMode == FinderMode.SELECTED
+    /** A card or the short list is on the map. */
+    val routeSelected: Boolean get() = routesView.card
 
     /** A route preview belongs to the tab it opened in, including a favourite over Mine and shared (R51). */
-    fun showsCatalogue(favourite: Boolean): Boolean = routeSelected || (finder && (finderTab == FinderTab.PUBLIC || favourite))
+    fun showsCatalogue(favourite: Boolean): Boolean = routesView.selection || (finder && (finderTab == FinderTab.PUBLIC || favourite))
 }
 
 /** A finished or running trip of the device's own, as the lists and My tracks read it. */
@@ -299,6 +297,8 @@ sealed interface MapCommand {
     data class Fit(
         val target: FitTarget,
         val own: Boolean,
+        /** A comparison page leaves a route already in the clear at its current scale and bearing. */
+        val onlyIfOutside: Boolean = false,
     ) : MapCommand
 
     /** To [zoom] around the screen centre, or with [aboutVisible] around the ground left clear by the finder. */
@@ -446,6 +446,10 @@ class MapScreenModel(
                 leaving = { leaving },
             ),
             viewModelScope,
+            heatPage = { uuid ->
+                mutableUi.value.routesView.pages
+                    .any { it is Trail.Walk && it.fromHeat && it.row.uuid == uuid }
+            },
         )
 
     /** "Trim turen" (R44). */
@@ -946,7 +950,7 @@ class MapScreenModel(
                 pair = null,
                 menu = false,
                 layers = false,
-                finderMode = if (it.finder && alone) dismissedMode(it) else it.finderMode,
+                routesView = if (it.routeSelected || it.finder && alone) RouteView.Map else it.routesView,
                 mine = it.mine && !alone,
                 query = if (listed) "" else it.query,
             )
@@ -970,7 +974,7 @@ class MapScreenModel(
             weather = false,
             menu = false,
             layers = false,
-            finderMode = if (it.finder && alone) dismissedMode(it) else it.finderMode,
+            routesView = if (it.routeSelected || it.finder && alone) RouteView.Map else it.routesView,
             mine = it.mine && !alone,
             query = if (listed) "" else it.query,
         )
@@ -1079,14 +1083,18 @@ class MapScreenModel(
 
     private fun watchRoutes() {
         viewModelScope.launch {
-            combine(mutableUi, recorder, mapInFront) { ui, walk, front ->
-                when {
-                    ui.finderMode == FinderMode.CLOSED || walk.phase != Phase.IDLE -> RouteFinder.Shown.CLOSED
-                    ui.routeSelected -> RouteFinder.Shown.SELECTED
-                    ui.finderTab != FinderTab.PUBLIC || !front -> RouteFinder.Shown.HELD
-                    else -> RouteFinder.Shown.SHOWN
-                }
-            }.distinctUntilChanged().collect(routes.finder::show)
+            combine(mutableUi, recorder, mapInFront, following) { ui, walk, front, followed ->
+                val retained = ui.routesView.active && walk.phase == Phase.IDLE
+                val listing =
+                    retained &&
+                        front &&
+                        !ui.fullscreen &&
+                        ui.placing == null &&
+                        followed == null &&
+                        ui.routesView.step == RouteView.Step.LIST &&
+                        ui.finderTab == FinderTab.PUBLIC
+                listing to retained
+            }.distinctUntilChanged().collect { (listing, retained) -> routes.finder.show(listing, retained) }
         }
     }
 
@@ -1094,12 +1102,22 @@ class MapScreenModel(
         mutableCamera.value = to
     }
 
-    /** The map's view has been made (anew). It starts at [camera]; with none known, the route in front of the person is framed. */
-    fun mapOpened() {
+    /** The window the map last stood in. */
+    private var openedIn: IntSize? = null
+
+    /**
+     * The map's view has been made (anew). It starts at [camera]; with none known, the route in front of the person is framed.
+     * An opened route is fitted again in another [window] alone: coming back from another screen leaves the map where it was.
+     */
+    fun mapOpened(window: IntSize = IntSize.Zero) {
+        val resized = window != openedIn
+        openedIn = window
         val waiting = unfinishedMove
         if (waiting != null) {
             taken = null
             commandChannel.trySend(waiting)
+        } else if (routes.state.value.open != null) {
+            if (resized) routes.refit()
         } else if (mutableCamera.value == null) {
             val route =
                 browse.state.value.review
@@ -1189,7 +1207,7 @@ class MapScreenModel(
         viewModelScope.launch {
             // A friend is shown only on a map that is free for it, as on the web (no zone, route, review, finder or own list).
             combine(mutableUi, FollowHost.state, browse.state, recorder) { ui, route, trips, walk ->
-                ui.placing == null && !ui.finder && !ui.mine && route == null && trips.review == null && walk.phase == Phase.IDLE
+                ui.placing == null && !ui.routesView.active && !ui.mine && route == null && trips.review == null && walk.phase == Phase.IDLE
             }.distinctUntilChanged().collect(live::setFree)
         }
         viewModelScope.launch {
@@ -1197,7 +1215,11 @@ class MapScreenModel(
             browse.state
                 .map { it.review?.uuid }
                 .distinctUntilChanged()
-                .collect { if (it != trimmer.state.value?.uuid) trimmer.close() }
+                .collect { uuid ->
+                    if (uuid != trimmer.state.value?.uuid) trimmer.close()
+                    // A deletion or revoked share can end the review without a press on Back or Close.
+                    if (uuid == null && mutableUi.value.routesView.step == RouteView.Step.REVIEW) cards.reviewed(back = false)
+                }
         }
         viewModelScope.launch {
             // What the finder's groups and My tracks are made of: they are worked out again only when one of those changes (not at each
@@ -1487,6 +1509,8 @@ class MapScreenModel(
      */
     private fun ownedBy(owner: Owner) {
         if (sessionOwner != null && sessionOwner != owner) {
+            // A local search may contain a walk name, including while a private list stays on screen.
+            mutableUi.update { it.copy(query = "") }
             dropTrimOffer()
             warnings.close()
             dropLinkLayers()
@@ -1541,12 +1565,16 @@ class MapScreenModel(
         trimmer.drop()
         dropTrimOffer()
         // The two questions name a trip.
-        mutableUi.update { it.copy(renameAsk = null, deleteAsk = null) }
+        mutableUi.update { it.copy(renameAsk = null, deleteAsk = null, query = "") }
         listReadMs = 0
         // A camera that is cleared is not to be taken back by what was looked at.
-        if (mapCovered) routes.movedElsewhere()
+        if (mapCovered) {
+            routes.movedElsewhere()
+            // Wait for the new owner's map before a retained public list can resume.
+            routes.opening()
+        }
         // What somebody typed and found is not the next one's to see.
-        if (mutableUi.value.routeSelected) setFinder(false)
+        if (mutableUi.value.routesView.selection || mutableUi.value.routesView.step == RouteView.Step.REVIEW) setFinder(false)
         routes.finder.restart()
         // Nor what a link showed.
         dropLinkLayers()
@@ -1680,51 +1708,63 @@ class MapScreenModel(
     /** The full screen button (R38). A credits box opened by hand is shut by it, and stays shut. */
     fun setFullscreen(on: Boolean) =
         mutableUi.update {
-            it.copy(fullscreen = on, menu = false, layers = false, credits = it.credits && !on, pair = it.pair.takeUnless { on })
+            it.copy(
+                fullscreen = on,
+                menu = false,
+                layers = false,
+                credits = it.credits && !on,
+                pair = it.pair.takeUnless { on },
+                routesView = if (on && it.routesView.selection) RouteView.Map else it.routesView,
+            )
         }
 
     /** Full screen ends because the person is taken elsewhere: a trip is opened, or a link opens another screen (R38). */
     fun endFullscreen() = mutableUi.update { it.copy(fullscreen = false) }
 
-    /** Leave the chosen route on the map when the panel's cross is pressed. */
-    fun dismissFinder() {
-        if (dismissedMode(mutableUi.value) == FinderMode.CLOSED) return setFinder(false)
-        mutableUi.update { it.copy(finderMode = FinderMode.SELECTED) }
-    }
+    /** One route or trip chosen at a place. The incoming link and list entry points skip the card. */
+    internal val cards = RouteCards(mutableUi, routes, ::routeWords, { openReview(it) }, { mutableCamera.value }, ::send)
 
-    /** A list, a failed preview and one behind the other tab go away altogether. */
-    private fun dismissedMode(ui: MapUi): FinderMode {
-        val open = routes.state.value.open
-        if (open?.preview == null || open.favourite != (ui.finderTab == FinderTab.MINE)) return FinderMode.CLOSED
-        return FinderMode.SELECTED
-    }
+    /** Close always returns to the map. Find always returns to the last list. */
+    fun dismissFinder() = cards.close()
 
-    /** Find and the name on the map both bring a selection back to the tab it came from. */
     fun setFinder(open: Boolean) {
-        val ui = mutableUi.value
-        if (open && !ui.finder) routes.opening()
-        if (open && ui.routeSelected && routes.state.value.open != null) {
-            mutableUi.update { it.copy(finderMode = FinderMode.PANEL, menu = false, pair = null) }
-            return
-        }
-        if (open) routes.finder.closeFavourite()
-        val mode = if (open) FinderMode.PANEL else FinderMode.CLOSED
+        if (open && !mutableUi.value.finder) routes.opening()
+        if (mutableUi.value.routesView.selection || !open) routes.finder.clearSpot()
         mutableUi.update {
             it.copy(
-                finderMode = mode,
-                finderTab = FinderTab.PUBLIC,
+                routesView = if (open) RouteView.List else RouteView.Map,
+                finderLevel = FinderLevel.HALF,
                 mine = false,
                 menu = false,
                 query = "",
                 pair = it.pair.takeUnless { open },
             )
         }
+        if (open && mutableUi.value.finderTab == FinderTab.MINE && !erasing) viewModelScope.launch { browse.loadFinder() }
+    }
+
+    /** A link or About the trip has no list to search or to return to. */
+    private fun openById(full: Boolean = false) {
+        routes.finder.clearSpot()
+        mutableUi.update {
+            it.copy(
+                routesView = RouteView.Map.open().height(full),
+                mine = false,
+                menu = false,
+                pair = null,
+            )
+        }
+    }
+
+    /** Keep the list height while details are open, so Back finds the same rows. */
+    fun finderLevel(level: FinderLevel) {
+        mutableUi.update { it.copy(finderLevel = level) }
     }
 
     fun setFinderTab(tab: FinderTab) {
         if (mutableUi.value.finderTab == tab) return
-        // What a favourite opened stands over "Mine and shared", and goes with it.
-        routes.finder.closeFavourite()
+        // A tab owns its open row. No report pick, line or pending detail survives a change of tab.
+        if (mutableUi.value.routesView.selection) setFinder(true) else routes.finder.closeFavourite()
         mutableUi.update { it.copy(finderTab = tab, query = "") }
         // This view opens on what the device holds, and the server's answers are added as they come (R39).
         if (tab == FinderTab.MINE && !erasing) viewModelScope.launch { browse.loadFinder() }
@@ -1733,7 +1773,7 @@ class MapScreenModel(
     /** "Mine spor" opens and closes. It opens on what the device holds, and every trip of the account is added as it comes. */
     fun setMine(open: Boolean) {
         mutableUi.update {
-            it.copy(mine = open, finderMode = FinderMode.CLOSED, menu = false, query = "", pair = it.pair.takeUnless { open })
+            it.copy(mine = open, routesView = RouteView.Map, menu = false, query = "", pair = it.pair.takeUnless { open })
         }
         if (open && !erasing) viewModelScope.launch { browse.loadFinder(everything = true) }
     }
@@ -1928,13 +1968,34 @@ class MapScreenModel(
     /** "Zoom out to see more" on the radar's strip (R54): round the middle the map has. */
     fun widenForRadar() = command(MapCommand.ZoomTo(MapRadar.WIDE))
 
-    /** Fit (R38): the walk, else the tracks shown, else the position. */
+    /** Fit (R38) keeps a review independent of nearby tracks and the current location. */
     fun fit() {
         val state = recorder.value
+        val review = browse.state.value.review
+        if (state.phase == Phase.IDLE && review != null) {
+            review.trip?.let { frameReview(it, own = false) }
+            return
+        }
         val shown = tracks.value.lines.map { line -> line.map { LatLon(it.lat, it.lon) } }
         val target = Fit.target(state.line, shown, position.value?.at)
         mutableUi.update { it.copy(locate = Locate.fit(it.locate)) }
         if (target != null) command(MapCommand.Fit(target, own = false))
+    }
+
+    /** An entirely hidden walk has no bounds. A remote recording may have a single visible fix. */
+    internal fun frameReview(
+        trip: ReviewTrip,
+        own: Boolean,
+    ) {
+        val line = trip.segments.flatten().map { LatLon(it.lat, it.lon) }
+        if (line.isNotEmpty()) {
+            fitTo(line, own)
+        } else if (trip.running) {
+            trip.samples
+                .firstOrNull()
+                ?.at
+                ?.let { fitTo(listOf(LatLon(it.lat, it.lon)), own) }
+        }
     }
 
     /** Frames [points] (a trip chosen in the finder); [own]: the app's own framing, no choice of the person's (R46). */
@@ -2165,7 +2226,7 @@ class MapScreenModel(
             it.copy(
                 menu = false,
                 layers = false,
-                finderMode = FinderMode.CLOSED,
+                routesView = RouteView.Map,
                 mine = false,
                 // A walk that was stopped from its notification leaves the question of how to end it unanswered. It is not this one's.
                 finish = false,
@@ -2460,9 +2521,8 @@ class MapScreenModel(
     ) {
         if (recorder.value.phase != Phase.IDLE) return
         endFullscreen()
-        mutableUi.update {
-            it.copy(finderMode = FinderMode.CLOSED, mine = false, menu = false, layers = false, query = "", pair = null)
-        }
+        cards.reviewing()
+        mutableUi.update { it.copy(layers = false) }
         viewModelScope.launch {
             browse.openReview(uuid, withStats)
             val review =
@@ -2471,30 +2531,36 @@ class MapScreenModel(
             val trip = review.trip
             if (review.status == ReviewStatus.FAILED || trip == null) {
                 say(R.string.map_review_failed, tag = "map-note-review-failed")
-                browse.closeReview()
+                backReview()
             } else {
-                // A trip with no place outside the hidden zones has no line to frame: the map stays where it is.
-                val line = trip.segments.flatten().map { LatLon(it.lat, it.lon) }
-                if (line.isNotEmpty()) {
-                    fitTo(line, own = false)
-                } else if (trip.running) {
-                    // A remote recording may still have just one fix. Frame the review dot without inventing a line.
-                    trip.samples
-                        .firstOrNull()
-                        ?.at
-                        ?.let { fitTo(listOf(LatLon(it.lat, it.lon)), own = false) }
-                }
+                frameReview(trip, own = false)
                 opened()
             }
         }
     }
 
-    fun closeReview() = browse.closeReview()
+    /** Offer the other lines at a press without leaving a review active underneath the chooser. */
+    internal fun reviewChoices() {
+        if (!mutableUi.value.routesView.hasAlternatives) return
+        cards.reviewed(back = false, alternatives = true)
+        browse.closeReview()
+    }
+
+    fun closeReview() {
+        cards.reviewed(back = false)
+        browse.closeReview()
+    }
+
+    fun backReview() {
+        cards.reviewed(back = true)
+        browse.closeReview()
+    }
 
     /** Follow was pressed in the review: the route is kept on the device and the service starts (the permissions are the screen's). */
     fun startFollow(uuid: String) {
         viewModelScope.launch {
             if (browse.startFollow(uuid)) {
+                cards.close()
                 followPerson()
             } else {
                 say(R.string.map_follow_failed, tag = "map-note-follow-failed")
@@ -2555,9 +2621,8 @@ class MapScreenModel(
         val now = following.value ?: return
         closePair()
         val marked = now.marked ?: return openReview(now.uuid)
-        setFinder(true)
-        setFinderTab(FinderTab.PUBLIC)
-        routes.preview(marked.id)
+        openById(full = true)
+        routes.preview(marked.id, marked)
     }
 
     // ----------------------------------------------------------------------------------------------------------------
@@ -2643,9 +2708,12 @@ class MapScreenModel(
         if (finds) {
             // A review and the finder are never both there, as when a trip is opened from the finder.
             browse.closeReview()
-            setFinder(true)
-            // A link's route is always on the public tab, even if a favourite was selected before.
-            if (route != null) setFinderTab(FinderTab.PUBLIC)
+            if (route != null) {
+                openById()
+            } else if (view != null || (mailed?.isActive != true && mutableUi.value.routesView.step != RouteView.Step.LIST)) {
+                // A bare finder link has no camera or route to replace a mail's pending or open preview.
+                setFinder(true)
+            }
         }
         if (view != null) showLinked(view)
         if (route != null && finds) {
@@ -2720,7 +2788,7 @@ class MapScreenModel(
         mutableUi.update { it.copy(locate = Locate.gesture(it.locate)) }
         command(MapCommand.Link(LinkPlace(LatLon(view.lat, view.lon), view.zoom, view.bearing)))
         if (view.route == null) {
-            if (mutableUi.value.routeSelected) {
+            if (mutableUi.value.routesView.selection) {
                 setFinder(false)
             } else if (mutableUi.value.finder) {
                 routes.closePreview()
@@ -2754,9 +2822,8 @@ class MapScreenModel(
     /** `r=`: the preview on show, else the route of the catalogue that is followed. A trip, one's own or a shared one, never. */
     private fun linkedRoute(): String? {
         val ui = mutableUi.value
-        val open =
-            routes.state.value.open
-                ?.takeIf { ui.showsCatalogue(it.favourite) }
+        val shown = routes.state.value
+        val open = (shown.open ?: shown.card)?.takeIf { ui.showsCatalogue(it.favourite) }
         return open?.pick?.id ?: following.value?.marked?.id
     }
 
@@ -2789,7 +2856,7 @@ class MapScreenModel(
 
     private fun askForWalk(explained: Boolean = false) =
         mutableUi.update {
-            it.copy(walkAsk = true, walkExplained = explained, linkAsk = null, finderMode = FinderMode.CLOSED, mine = false, menu = false)
+            it.copy(walkAsk = true, walkExplained = explained, linkAsk = null, routesView = RouteView.Map, mine = false, menu = false)
         }
 
     /** The permission was given: the trip the code reads, cut as the share says, is followed. */
@@ -2888,6 +2955,8 @@ class MapScreenModel(
     fun startPlacing() {
         // Nothing moves the map under the circle (R20): a link's walk that waits would.
         dropLinkWalk()
+        // The next camera move is private. No hidden list should learn that area.
+        if (mutableUi.value.routesView.selection || mutableUi.value.finder) cards.close()
         mutableUi.update { it.copy(placing = Placing(), menu = false, locate = Locate.north(it.locate)) }
         val at = mutablePosition.value?.at
         // Without a position yet (the permission was just given) the first one that arrives takes the map there.
@@ -3087,7 +3156,7 @@ internal fun previewOnShow(
     reviewing: Boolean,
 ): Boolean =
     ui.finder &&
-        (ui.finderTab == FinderTab.MINE) == (found.open?.favourite == true) &&
+        (ui.routesView.step == RouteView.Step.OPEN || (ui.finderTab == FinderTab.FAVOURITES) == (found.open?.favourite == true)) &&
         !ui.fullscreen &&
         ui.placing == null &&
         !recording &&

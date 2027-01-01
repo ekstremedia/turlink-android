@@ -1,5 +1,6 @@
 package no.turlink.app.ui.map
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -11,7 +12,9 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -151,6 +154,32 @@ class FollowPairTest : MapPaneHarness() {
         back()
         gone("map-route-sheet")
         here("map-pair")
+    }
+
+    @Test
+    fun `the line folds and restores either panel without changing the goal or recording`() {
+        state = recording()
+        following = walking(goal = goal(500.0), tell = true)
+        screen()
+        for (name in listOf("route", "walk")) {
+            press("map-pair-$name")
+            val sheet = "map-$name-sheet"
+            val expanded = bounds(sheet).height
+            drawn("route-handle").assertHeightIsAtLeast(48.dp).performTouchInput {
+                down(center)
+                moveBy(Offset(0f, 150f))
+                up()
+            }
+            compose.waitForIdle()
+            assertTrue(bounds(sheet).height < expanded)
+            assertEquals(TitleHeight.value, bounds(sheet).height.value, 1f)
+            here("map-pair-route", "map-pair-walk", "route-handle")
+            gone("map-goal-clear", "map-status")
+            press("route-handle")
+            assertEquals(expanded.value, bounds(sheet).height.value, 1f)
+            here(if (name == "route") "map-goal-clear" else "map-status")
+        }
+        assertTrue(asked.isEmpty())
     }
 
     @Test
@@ -328,6 +357,23 @@ class FollowPairTest : MapPaneHarness() {
         screen()
         press("map-pair-route")
         assertTrue("${bounds("map-route-sheet")}", bounds("map-route-sheet").right < 400.dp)
+    }
+
+    @Test
+    @Config(qualifiers = "nb-w320dp-h640dp")
+    fun `reopening the panel leaves the same controls in reach with large text`() {
+        fontScale = 2f
+        following = walking(goal = goal(500.0))
+        screen()
+        press("map-pair-route")
+        drawn("map-follow-stop").performScrollTo()
+        here("map-follow-stop")
+        val before = bounds("map-follow-stop")
+        press("route-handle")
+        gone("map-follow-stop")
+        press("route-handle")
+        here("map-follow-stop")
+        assertEquals(before, bounds("map-follow-stop"))
     }
 
     @Test

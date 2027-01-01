@@ -1,6 +1,8 @@
 package no.turlink.app.ui.map
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -16,15 +18,16 @@ import no.turlink.app.routes.PathHit
 import no.turlink.app.routes.RouteActivity
 import no.turlink.app.routes.RouteAreas
 import no.turlink.app.routes.RouteClient
-import no.turlink.app.routes.RouteFinder.Shown
 import no.turlink.app.routes.RoutePaths
 import no.turlink.app.routes.RoutePick
 import no.turlink.app.routes.RouteWords
 import no.turlink.app.routes.THERE
+import no.turlink.app.routes.previewBody
 import no.turlink.app.routes.routeBody
 import no.turlink.app.routes.searchBody
 import no.turlink.app.sync.Reply
 import no.turlink.app.trips.Box
+import no.turlink.app.trips.FinderRow
 import no.turlink.app.trips.LonLatPoint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -62,9 +65,66 @@ class RoutesOnMapTest {
                     clock = { testScheduler.currentTime },
                 )
             routes.opening()
-            routes.finder.show(Shown.SHOWN)
+            routes.finder.show(listing = true)
             runCurrent()
             block(routes)
+        }
+
+    private fun cards(routes: RoutesOnMap) =
+        RouteCards(
+            MutableStateFlow(MapUi()),
+            routes,
+            { RouteWords(NumbersFormat.style("nb")) { id, _ -> "text $id" } },
+            review = { error("Unexpected review") },
+            camera = { camera },
+            restore = { moves += it },
+        )
+
+    @Test
+    fun `the first card stays put and paging fits only the chosen section or local walk`() =
+        test { routes ->
+            val cards = cards(routes)
+            val start = LonLatPoint(10.11, 60.11)
+            val line = listOf(start, LonLatPoint(10.17, 60.17))
+            val walk = FinderRow("local", "Walk", 0, 0, null, listOf(line), false, true, null)
+            val sections = """[{"section":0,"shape":"line","length_m":400,"follow":true,"lines":[[[10.11,60.11],[10.12,60.12]]]},
+                {"section":1,"shape":"line","length_m":300,"follow":true,"lines":[[[10.15,60.15],[10.16,60.16]]]}]"""
+            api.previewReply =
+                { Reply(200, previewBody(routeBody(it) { put("shape", "sections").put("sections", 2) }, sections = sections)) }
+            cards.press(listOf(Trail.Walk(walk, 0.0, fromHeat = true), Trail.Public(PathHit("a", 0.0, part = 1))), start)
+            runCurrent()
+            assertTrue(moves.isEmpty())
+            routes.movedElsewhere()
+            cards.page(1)
+            runCurrent()
+            assertEquals(listOf(LatLon(60.15, 10.15), LatLon(60.16, 10.16)), (moves.single() as MapCommand.Fit).target.points)
+            cards.page(0)
+            runCurrent()
+            assertEquals(line.map { LatLon(it.lat, it.lon) }, (moves.last() as MapCommand.Fit).target.points)
+            cards.page(1)
+            runCurrent()
+            assertEquals(3, moves.size)
+            assertTrue(moves.all { it is MapCommand.Fit && it.onlyIfOutside })
+            assertEquals(1, api.previews.size)
+        }
+
+    @Test
+    fun `a late page cannot move a map the person panned while the preview loaded`() =
+        test { routes ->
+            val cards = cards(routes)
+            cards.press(listOf("a", "b").map { Trail.Public(PathHit(it, 0.0)) }, LonLatPoint(10.1, 60.1))
+            runCurrent()
+            val pending = CompletableDeferred<Unit>()
+            api.previewHold = pending
+            cards.page(1)
+            runCurrent()
+            routes.movedElsewhere()
+            pending.complete(Unit)
+            runCurrent()
+            assertTrue(moves.isEmpty())
+            cards.page(0)
+            runCurrent()
+            assertTrue(moves.single() is MapCommand.Fit)
         }
 
     private fun TestScope.look(routes: RoutesOnMap) {
@@ -135,14 +195,14 @@ class RoutesOnMapTest {
         }
 
     @Test
-    fun `closing the finder leaves the map where it is`() =
+    fun `closing the finder also restores the camera`() =
         test { routes ->
             routes.groundSeen(HERE)
             runCurrent()
             look(routes)
-            routes.finder.show(Shown.CLOSED)
+            routes.finder.show(listing = false)
             runCurrent()
-            assertEquals(1, moves.size)
+            assertEquals(MapCommand.Show(started), moves.last())
         }
 
     @Test
@@ -258,9 +318,9 @@ class RoutesOnMapTest {
     fun `closing or leaving the list, a new activity and a path press cancel widening`() =
         test { routes ->
             emptyArea(routes)
-            routes.finder.show(Shown.HELD)
+            routes.finder.show(listing = false, retained = true)
             assertFalse(routes.state.value.widening)
-            routes.finder.show(Shown.SHOWN)
+            routes.finder.show(listing = true)
             advanceTimeBy(5_000)
             routes.finder.widen()
             assertTrue(routes.state.value.widening)
@@ -271,7 +331,7 @@ class RoutesOnMapTest {
             assertTrue(routes.state.value.widening)
             routes.press(listOf(PathHit("x", 1.0)))
             assertFalse(routes.state.value.widening)
-            routes.finder.show(Shown.CLOSED)
+            routes.finder.show(listing = false)
             assertFalse(routes.state.value.widening)
         }
 

@@ -450,7 +450,7 @@
     <string name="map_tools_share_copied">Link copied</string>
     <string name="map_tools_share_failed">Could not copy the link.</string>
     <string name="nav_gpx">GPX tool</string>
-    <string name="map_dock_draw">Draw route</string>
+    <string name="map_dock_draw">Create route</string>
     <string name="map_layers_open">Map layers</string>
     <string name="map_layers_outdoor">Outdoor</string>
     <string name="map_layers_satellite">Satellite</string>
@@ -1023,7 +1023,7 @@
     <string name="routes_restriction_over_water">Part of this route is on water or ice.</string>
     <string name="routes_credit_processed">processed by TurLink</string>
     <string name="map_finder_tab_public">Routes</string>
-    <string name="map_finder_tab_mine">Mine and shared</string>
+    <string name="map_finder_tab_mine">Mine</string>
     <string name="routes_follow_note_app">Follow the waymarks where there are any. We do not warn of closed trails.</string>
     <string name="routes_mark_start">Start</string>
     <string name="routes_mark_turn">Turn back here</string>

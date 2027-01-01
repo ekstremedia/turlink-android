@@ -1,5 +1,6 @@
 package no.turlink.app.ui.map
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +21,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -32,31 +36,34 @@ import no.turlink.app.R
 import no.turlink.app.recording.Numbers
 import no.turlink.app.routes.ProfileLine
 import no.turlink.app.routes.RouteFinish
+import no.turlink.app.routes.RouteTerrain
 import no.turlink.app.routes.RouteWords
 import no.turlink.app.routes.reading
 import no.turlink.app.trips.LonLatPoint
+import no.turlink.app.ui.theme.ButtonShape
 import kotlin.math.roundToInt
 
-/** A finger on the profile moves the pointer on the route, without moving the camera or starting a new search. */
+/** A finger or an accessibility action on the graph moves the map pointer without moving the camera or searching. */
 @Composable
 internal fun RouteProfile(
     line: List<LonLatPoint>?,
     details: RouteShowcase,
     words: RouteWords,
+    terrain: RouteTerrain? = null,
 ) {
     val preview = details.story
-    val total = preview.summary.totalM?.takeIf { it > 0 } ?: return
-    val samples = preview.notes?.profile?.takeIf { it.size >= 2 } ?: return
+    val samples = (terrain?.samples ?: preview.notes?.profile)?.takeIf { it.size >= 2 } ?: return
+    val total = (terrain?.samples?.last()?.distance ?: preview.summary.totalM)?.takeIf { it > 0 } ?: return
     if (line == null) return
-    var path by remember(details) { mutableStateOf<ProfileLine?>(null) }
+    var path by remember(line) { mutableStateOf<ProfileLine?>(null) }
     LaunchedEffect(line) { path = withContext(Dispatchers.Default) { ProfileLine(line) } }
-    var slider by remember(details) { mutableFloatStateOf(0f) }
-    var touched by remember(details) { mutableStateOf(false) }
+    var slider by remember(details, line, samples) { mutableFloatStateOf(0f) }
+    var touched by remember(details, line, samples) { mutableStateOf(false) }
     val sample = samples.reading(slider.toDouble())
     LaunchedEffect(details, path, touched, sample) {
         if (touched) details.cursor = path?.point(sample.distance / total, preview.summary.finish == RouteFinish.RETURN_SAME_WAY)
     }
-    DisposableEffect(details) { onDispose { details.cursor = null } }
+    DisposableEffect(details, line, samples) { onDispose { details.cursor = null } }
     val plot = remember(samples) { Numbers.Profile.Drawn(samples.map { it.height }) }
     val fractions =
         remember(samples) {
@@ -64,21 +71,43 @@ internal fun RouteProfile(
             val extent = samples.last().distance - start
             samples.map { ((it.distance - start) / extent).toFloat() }
         }
-    val title = stringResource(R.string.map_profile_label)
+    val title = stringResource(if (terrain == null) R.string.map_profile_label else R.string.map_follow_terrain)
     val readout = words.distance(sample.distance) + " · " + words.count(sample.height.roundToInt()) + " m"
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-        Text(title, style = MaterialTheme.typography.labelLarge)
-        Text(readout, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("route-profile-readout"))
-        Box(contentAlignment = Alignment.Center) {
-            val ink = MaterialTheme.colorScheme.secondary
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val ink = if (dark) Color(0xFFD98BBD) else Color(0xFF8A2F6B)
+    val ground = if (dark) Color(0xFF2D463D) else Color(0xFFD2E1CE)
+    val high = maxOf(86.dp, 52.dp * LocalDensity.current.fontScale)
+    Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        Box(Modifier.fillMaxWidth().height(high), contentAlignment = Alignment.Center) {
             Profile(
                 plot,
                 line = ink,
-                modifier = Modifier.padding(horizontal = 8.dp),
+                modifier = Modifier.height(high).toEdges(),
                 filled = true,
                 tag = "route-profile",
                 fractions = fractions,
+                fill = ground,
             )
+            if (touched) {
+                Text(
+                    readout,
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier =
+                        Modifier
+                            .align(if (slider > 0.5f) Alignment.TopStart else Alignment.TopEnd)
+                            .background(MaterialTheme.colorScheme.surface, ButtonShape)
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .testTag("route-profile-readout"),
+                )
+            } else {
+                val label = MaterialTheme.typography.bodySmall
+                val large = LocalDensity.current.fontScale >= 1.6f
+                Text(words.count(plot.samples.max().roundToInt()) + " m", Modifier.align(Alignment.TopEnd), style = label)
+                if (!large) {
+                    Text(words.count(plot.samples.first().roundToInt()) + " m", Modifier.align(Alignment.BottomStart), style = label)
+                    Text(words.count(plot.samples.last().roundToInt()) + " m", Modifier.align(Alignment.BottomEnd), style = label)
+                }
+            }
             Slider(
                 value = slider,
                 onValueChange = {
@@ -87,12 +116,12 @@ internal fun RouteProfile(
                 },
                 colors =
                     SliderDefaults.colors(
-                        thumbColor = ink,
+                        thumbColor = if (touched) ink else Color.Transparent,
                         activeTrackColor = Color.Transparent,
                         inactiveTrackColor = Color.Transparent,
                     ),
                 modifier =
-                    Modifier.fillMaxWidth().height(56.dp).testTag("route-profile-handle").semantics {
+                    Modifier.fillMaxWidth().height(high).toEdges().testTag("route-profile-handle").semantics {
                         contentDescription = title
                         stateDescription = readout
                     },
@@ -100,3 +129,12 @@ internal fun RouteProfile(
         }
     }
 }
+
+/** The curve and its touch target extend to the sheet edge while the labels stay aligned with the numbers. */
+private fun Modifier.toEdges(): Modifier =
+    layout { measurable, room ->
+        val margin = SheetInset.roundToPx()
+        val width = room.maxWidth + 2 * margin
+        val graph = measurable.measure(room.copy(minWidth = width, maxWidth = width))
+        layout(room.maxWidth, graph.height) { graph.place(-margin, 0) }
+    }

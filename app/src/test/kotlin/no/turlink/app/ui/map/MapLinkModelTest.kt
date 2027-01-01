@@ -3,6 +3,7 @@ package no.turlink.app.ui.map
 import android.Manifest
 import android.app.Application
 import android.os.Looper
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
@@ -20,6 +21,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeoutOrNull
+import no.turlink.app.BuildConfig
 import no.turlink.app.account.AccountMessage
 import no.turlink.app.account.AccountUiState
 import no.turlink.app.account.MARI
@@ -53,6 +55,10 @@ import no.turlink.app.recording.service.RecordingHost
 import no.turlink.app.routes.FakeRoutesApi
 import no.turlink.app.routes.MarkedRoute
 import no.turlink.app.routes.RouteProblem
+import no.turlink.app.routes.RouteStory
+import no.turlink.app.routes.RoutesJson
+import no.turlink.app.routes.previewBody
+import no.turlink.app.routes.routeBody
 import no.turlink.app.routes.walkerPreviewBody
 import no.turlink.app.serverAnswer
 import no.turlink.app.social.FakeSocialApi
@@ -446,6 +452,51 @@ class MapLinkModelTest {
     }
 
     @Test
+    fun `About opens only the followed part and Close returns to guidance without searching`() {
+        val sections =
+            """[{"section":0,"shape":"line","length_m":400,"follow":true,"lines":[[[10.11,60.11],[10.12,60.12]]]},
+                {"section":1,"shape":"line","length_m":300,"follow":true,"lines":[[[10.15,60.15],[10.16,60.16]]]}]"""
+        val body = previewBody(routeBody(route) { put("shape", "sections").put("sections", 2) }, sections = sections)
+        val story = RouteStory(checkNotNull(RoutesJson.preview(body)))
+        val marked = MarkedRoute(route, part = 1, story = story)
+        val active = FollowState(marked.key, "Rute", line, OneWay(100.0), marked = marked)
+        FollowHost.set(active)
+        api.previewReply = { Reply(200, body) }
+
+        model.aboutFollowed()
+        eventually {
+            model.routes.state.value.open
+                ?.preview
+        }
+        assertEquals(
+            1,
+            model.routes.state.value.open
+                ?.part,
+        )
+        val view = model.ui.value.routesView
+        assertEquals(RouteView.Step.OPEN, view.step)
+        assertTrue(view.full)
+        assertFalse(view.fromList)
+        model.dismissFinder()
+        idle()
+        assertEquals(RouteView.Map, model.ui.value.routesView)
+        assertEquals(active, model.following.value)
+        assertTrue(api.searches.isEmpty())
+
+        // A new edition can use the same index for a different part.
+        api.previewReply = { Reply(200, body.put("revision", "8")) }
+        model.aboutFollowed()
+        eventually {
+            model.routes.state.value.open
+                ?.preview
+        }
+        assertNull(
+            model.routes.state.value.open
+                ?.part,
+        )
+    }
+
+    @Test
     fun `a link's route is previewed where the link looks, with no framing`() {
         model.setFullscreen(true)
         open(ViewLink(place.copy(route = route)))
@@ -496,6 +547,55 @@ class MapLinkModelTest {
         model.routes.finder.back()
         idle()
         assertEquals(LatLon(61.62, 8.28), (last() as? MapCommand.Show)?.view?.centre)
+    }
+
+    @Test
+    fun `recreating the viewport frames the opened route and keeps the original return camera`() {
+        camera()
+        open(mailed())
+        eventually { shownRoute() }
+        idle()
+        assertEquals(framed, (last() as? MapCommand.Fit)?.target?.points)
+        model.viewSettled(
+            no.turlink.app.trips
+                .SettledView(
+                    no.turlink.app.trips
+                        .Box(10.0, 60.0, 10.3, 60.3),
+                    11.0,
+                ),
+        )
+        model.mapOpened()
+        assertEquals(framed, (last() as? MapCommand.Fit)?.target?.points)
+        model.routes.finder.back()
+        idle()
+        assertEquals(LatLon(61.62, 8.28), (last() as? MapCommand.Show)?.view?.centre)
+    }
+
+    @Test
+    fun `coming back to the map keeps the view beside an opened route, and a new window fits it again`() {
+        val upright = IntSize(1080, 2400)
+        model.mapOpened(upright)
+        camera()
+        open(mailed())
+        eventually { shownRoute() }
+        idle()
+        assertEquals(framed, (last() as? MapCommand.Fit)?.target?.points)
+
+        // The fit is done. The person moves the map, looks at Settings and comes back.
+        model.viewSettled(
+            no.turlink.app.trips
+                .SettledView(
+                    no.turlink.app.trips
+                        .Box(10.0, 60.0, 10.3, 60.3),
+                    11.0,
+                ),
+        )
+        camera()
+        model.mapOpened(upright)
+        assertNull(last())
+
+        model.mapOpened(IntSize(2400, 1080))
+        assertEquals(framed, (last() as? MapCommand.Fit)?.target?.points)
     }
 
     @Test
@@ -758,7 +858,7 @@ class MapLinkModelTest {
     }
 
     @Test
-    fun `the selected line stays in the view link until another view clears it`() {
+    fun `closing a preview immediately omits it from the shared view`() {
         camera()
         open(ViewLink(place.copy(route = route)))
         eventually {
@@ -768,7 +868,7 @@ class MapLinkModelTest {
         model.dismissFinder()
         idle()
         assertFalse(model.ui.value.finder)
-        assertEquals(route, ViewLink.read(model.viewLink(null)!!.substringAfter('#')).view?.route)
+        assertNull(ViewLink.read(model.viewLink(null)!!.substringAfter('#')).view?.route)
         open(ViewLink(place))
         assertFalse(model.ui.value.finder)
         assertNull(model.routes.state.value.open)
@@ -787,7 +887,7 @@ class MapLinkModelTest {
         open(ViewLink(place))
 
         assertNull(model.routes.state.value.open)
-        assertTrue(model.ui.value.finder)
+        assertFalse(model.ui.value.finder)
         assertEquals(moved, last())
     }
 
@@ -1073,7 +1173,8 @@ class MapLinkModelTest {
         idle()
         again.mapOpened()
 
-        assertEquals(moved, last(again))
+        // A cold Room open may outlast idle(). Wait for a command, but fail on the first wrong move.
+        assertEquals(moved, eventually { last(again) })
         // The map was made anew before the move was done: it is told again, and nothing frames the route instead.
         again.mapOpened()
         assertEquals(moved, last(again))
@@ -1485,7 +1586,8 @@ class MapLinkModelTest {
         assertNull("no map yet", model.viewLink(null))
         camera()
         // The app's contour lines are off at first, and a link says so: the format's default shows them.
-        assertEquals("http://10.0.2.2:8140/kart#12/61.62/8.28/30&-contours", model.viewLink(null)?.replace("https://turlink.no", BASE))
+        val site = BuildConfig.API_BASE_URL.trimEnd('/').removeSuffix("/api")
+        assertEquals("$site/kart#12/61.62/8.28/30&-contours", model.viewLink(null))
 
         settings.update { it.copy(layer = MapLayer.SATELLITE, paths = true, contours = true, peaks = false) }
         idle()
@@ -1521,9 +1623,5 @@ class MapLinkModelTest {
         model.setFinder(false)
         idle()
         assertEquals(followed, link().view?.route)
-    }
-
-    private companion object {
-        const val BASE = "http://10.0.2.2:8140"
     }
 }

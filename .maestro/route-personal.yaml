@@ -1,0 +1,71 @@
+# Portrait local fixture with one synthetic personal track above two public routes. Heat is off.
+appId: no.turlink.app
+---
+- tapOn:
+    point: "50%,50%"
+- extendedWaitUntil:
+    visible:
+      id: "map-review-choices"
+    timeout: 15000
+- assertVisible:
+    id: "map-review-title"
+- assertNotVisible:
+    id: "route-card"
+- extendedWaitUntil:
+    visible:
+      id: "map-review-play"
+    timeout: 10000
+- assertVisible:
+    id: "route-handle"
+- assertVisible:
+    id: "map-review-date"
+    text: ".*[0-9]{2}:[0-9]{2}–[0-9]{2}:[0-9]{2}.*"
+- takeScreenshot: route-personal
+- tapOn:
+    id: "route-handle"
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: "map-review-play"
+- assertVisible:
+    id: "map-review-choices"
+- tapOn:
+    id: "route-handle"
+- assertVisible:
+    id: "map-review-play"
+- tapOn:
+    id: "map-review-choices"
+- extendedWaitUntil:
+    visible:
+      id: "route-pick"
+    timeout: 10000
+- assertVisible:
+    id: "route-choice-0"
+    checked: true
+- assertVisible:
+    id: "route-choice-2"
+- assertNotVisible:
+    id: "map-review-title"
+- assertVisible:
+    id: "route-handle"
+- takeScreenshot: route-personal-choices
+- tapOn:
+    id: "route-choice-1"
+- assertVisible:
+    id: "route-card"
+- back
+- waitForAnimationToEnd
+- tapOn:
+    point: "50%,50%"
+- extendedWaitUntil:
+    visible:
+      id: "map-review-title"
+    timeout: 15000
+- waitForAnimationToEnd
+- tapOn:
+    point: "10%,50%"
+- assertNotVisible:
+    id: "map-review-title"
+- assertNotVisible:
+    id: "route-card"
+- assertVisible:
+    id: "map-find"

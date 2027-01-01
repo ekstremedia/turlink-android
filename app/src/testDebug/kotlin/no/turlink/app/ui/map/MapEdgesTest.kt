@@ -160,7 +160,7 @@ class MapEdgesTest : MapPaneHarness() {
 
     @Test
     @Config(qualifiers = "nb-w700dp-h360dp")
-    fun `in the strip over a low screen's sheet the compass stands beside the tools, and nothing is shared`() {
+    fun `on a low screen the compass and tools stand beside the route column`() {
         screen()
         change { model.cameraMoved(CameraInfo(LatLon(61.62, 8.28), 14.0, 5.0, bearing = 90.0)) }
         assertTrue(bounds("map-compass").top >= bounds("map-tools").bottom)
@@ -171,7 +171,10 @@ class MapEdgesTest : MapPaneHarness() {
         near("the compass beside the tools", bounds("map-tools").top, compass.top)
         assertTrue(compass.right <= bounds("map-tools").left)
         gone("map-view-share")
-        assertTrue(bounds("map-tools").bottom <= bounds("map-finder").top)
+        val list = bounds("map-finder")
+        assertTrue(list.right <= compass.left)
+        assertTrue(list.right <= bounds("map-tools").left)
+        assertTrue(list.right - list.left <= 320.dp)
     }
 
     @Test

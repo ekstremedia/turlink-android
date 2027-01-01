@@ -35,6 +35,10 @@ sealed interface RoutePick {
         val itself: Boolean = false,
         /** Opened from the favourites of "Mine and shared" (R51), over which its preview stands. */
         val favourite: Boolean = false,
+        /** The tile selection is not the search API's detail-piece number. */
+        val hit: PathHit? = null,
+        /** About the trip can return to a followed part only within the original publication. */
+        val followed: MarkedRoute? = null,
     ) : RoutePick
 }
 
@@ -186,6 +190,8 @@ data class RouteFinderState(
     /** The routes on one spot of the map, to choose among by name. */
     val choices: List<RoutePick>? = null,
     val open: OpenRoute? = null,
+    /** A lightweight, in-memory preview. It never moves the camera or starts a report or gallery read. */
+    val card: OpenRoute? = null,
     /** Where the paths' tiles are; null while they may not or cannot be drawn. */
     val tiles: RouteTiles? = null,
 ) {
@@ -259,13 +265,10 @@ class RouteFinder(
     val state: StateFlow<RouteFinderState> = mutable.asStateFlow()
     private val now get() = mutable.value
 
-    /** What the finder is to the person. [HELD]: open, but something else is shown in its place. */
-    enum class Shown { CLOSED, HELD, SELECTED, SHOWN }
-
-    private var shown = Shown.CLOSED
-
-    /** Whether the finder is not there at all. */
-    val closed: Boolean get() = shown == Shown.CLOSED
+    // Search permission comes from the visible screen. A held list can restore its rows without sending a view.
+    private var listing = false
+    private var retained = false
+    private val cards = mutableMapOf<RoutePick, OpenRoute>()
 
     private var asked: RouteArea? = null
 
@@ -292,25 +295,30 @@ class RouteFinder(
     private var opening: Job? = null
     private var following: Job? = null
     private var tiles: Job? = null
+    private var tilesEnabled = false
 
     // ----------------------------------------------------------------------------------------------------------------
     // What the screen says
 
-    fun show(next: Shown) {
-        if (next == shown) return
+    /** Only an explicit public list may ask about an area, including on retry, on a delay and between pages. */
+    fun show(
+        listing: Boolean,
+        retained: Boolean = listing,
+    ) {
+        if (listing == this.listing && retained == this.retained) return
         stopWidening()
-        shown = next
-        when (next) {
-            Shown.CLOSED -> close()
-            Shown.HELD -> settling?.cancel()
-            Shown.SELECTED -> keepSelection()
-            Shown.SHOWN -> resumeList()
+        this.listing = listing
+        this.retained = retained
+        when {
+            !retained -> close()
+            !listing -> holdList()
+            else -> resumeList()
         }
     }
 
     /** A preview, including one just reopened from its name, asks for no list until Back. */
     private fun resumeList() {
-        if (shown != Shown.SHOWN || now.open != null || now.choices != null) return
+        if (!listing || now.open != null || now.choices != null) return
         if (now.status == RouteFinderState.Status.IDLE || waitsForMap()) return begin()
         rested()
         askForTyped()
@@ -318,14 +326,15 @@ class RouteFinder(
 
     /** Forgets all of it and, where the finder is open, begins anew: another account. */
     fun restart() {
-        val was = shown
-        show(Shown.CLOSED)
-        show(was)
+        val keep = retained
+        val resume = listing
+        show(false)
+        show(resume, keep)
     }
 
     /** The map has come to rest, or the panel leaves another part of it in sight. */
     fun viewChanged() {
-        if (shown != Shown.SHOWN || now.open != null || now.choices != null) return
+        if (!listing || now.open != null || now.choices != null) return
         if (waitsForMap()) return begin()
         val view = deps.view() ?: return
         // If the camera could not zoom out, the same rest must not keep the button busy indefinitely.
@@ -336,6 +345,7 @@ class RouteFinder(
 
     /** The network is back: what it failed is asked once more. */
     fun online() {
+        if (now.tiles == null) askTiles()
         if (now.problem != RouteProblem.NO_NETWORK) return
         anew = true
         rested()
@@ -393,7 +403,7 @@ class RouteFinder(
     }
 
     private fun stepOut(): Boolean {
-        if (shown != Shown.SHOWN || !now.canWiden || now.status != RouteFinderState.Status.ANSWERED) return false
+        if (!listing || !now.canWiden || now.status != RouteFinderState.Status.ANSWERED) return false
         if (now.open != null || now.choices != null || now.waitS != null || wanted() != now.asked) return false
         val view = deps.view() ?: return false
         return !showsAnother(view) && RouteAreas.canWiden(view) && deps.stepOut()
@@ -414,14 +424,23 @@ class RouteFinder(
 
     /** The one button of a list that did not all come. Another publication has no rest to give, and is searched again. */
     fun fetchRest() {
-        if (now.rest != RouteFinderState.Rest.STOPPED || now.waitS != null || search?.isActive == true) return
+        if (!listing ||
+            now.open != null ||
+            now.choices != null ||
+            now.rest != RouteFinderState.Rest.STOPPED ||
+            now.waitS != null ||
+            search?.isActive == true
+        ) {
+            return
+        }
         if (now.restProblem == RouteProblem.STALE) return again(asked)
         search = scope.launch { takeRest() }
     }
 
     /** One or several routes were pressed on the map, the nearest first. Several are listed, to choose one by name. */
     fun press(found: List<RoutePick.Unlisted>) {
-        if (shown != Shown.SHOWN || found.isEmpty()) return
+        if (!listing || found.isEmpty()) return
+        holdList()
         stopWidening()
         val rows = now.rows.orEmpty()
         val picks =
@@ -438,7 +457,7 @@ class RouteFinder(
 
     fun select(pick: RoutePick) {
         stopWidening()
-        typing?.cancel()
+        holdList()
         following?.cancel()
         fetchPreview(pick, latest = false)
     }
@@ -541,21 +560,21 @@ class RouteFinder(
         return true
     }
 
-    /** Keep the line, its pending detail and the list to go back to. A dismissed Follow must never start later. */
-    private fun keepSelection() {
+    /** The search field and rows stay in memory while this list is behind another screen. */
+    private fun holdList() {
+        following?.cancel()
+        if (now.open?.press == RoutePress.Loading) mutable.update { it.copy(open = it.open?.copy(press = null)) }
         settling?.cancel()
         typing?.cancel()
-        following?.cancel()
-        tiles?.cancel()
         if (search?.isActive == true) {
             search?.cancel()
             anew = true
         }
-        if (now.open?.press == RoutePress.Loading) mutable.update { it.copy(open = it.open?.copy(press = null)) }
     }
 
     private fun close() {
-        listOf(search, typing, settling, waiting, opening, following, tiles).forEach { it?.cancel() }
+        cards.clear()
+        listOf(search, typing, settling, waiting, opening, following).forEach { it?.cancel() }
         asked = null
         askedFor = null
         baseline = null
@@ -563,7 +582,7 @@ class RouteFinder(
         cursor = null
         anew = false
         // What was chosen stays while the app lives; what was found does not.
-        mutable.value = RouteFinderState(activities = now.activities)
+        mutable.value = RouteFinderState(activities = now.activities, tiles = now.tiles)
     }
 
     // ----------------------------------------------------------------------------------------------------------------
@@ -579,6 +598,7 @@ class RouteFinder(
 
     /** Asks about [last] again, or anew about what the map shows: where there is none to keep to, or only a name that is gone had it asked. */
     private fun again(last: RouteArea?) {
+        if (!listing) return
         if (last != null && !(last.forName && now.text.isBlank())) return run(last)
         val view = deps.view()
         if (view == null) mutable.update { it.copy(status = RouteFinderState.Status.WAITING_FOR_MAP) } else run(areaFor(view))
@@ -598,7 +618,7 @@ class RouteFinder(
             scope.launch {
                 val soon = lastSearchAt?.let { it + APART_MS - deps.now() } ?: 0L
                 delay(max(SETTLE_MS, soon))
-                val held = shown != Shown.SHOWN || now.open != null || now.choices != null || now.waitS != null
+                val held = !listing || now.open != null || now.choices != null || now.waitS != null
                 if (!held) askView()
             }
     }
@@ -654,6 +674,7 @@ class RouteFinder(
         area: RouteArea,
         followed: Boolean = false,
     ) {
+        if (!listing || now.open != null || now.choices != null) return
         typing?.cancel()
         settling?.cancel()
         search?.cancel()
@@ -691,7 +712,6 @@ class RouteFinder(
                         want.text.takeIf { it.isNotEmpty() }?.let(deps::askedText),
                         want.activities,
                         FIRST_ROWS,
-                        admitted = ::askTiles,
                     )
                 lateness.cancel()
                 when (outcome) {
@@ -789,6 +809,7 @@ class RouteFinder(
         val want = askedFor ?: return
         mutable.update { it.copy(rest = RouteFinderState.Rest.COMING, restProblem = null) }
         while (true) {
+            if (!listing || now.open != null || now.card != null) return
             val from = cursor ?: break
             val outcome =
                 deps.client.search(area.box, want.text.takeIf { it.isNotEmpty() }?.let(deps::askedText), want.activities, MORE_ROWS, from)
@@ -870,9 +891,25 @@ class RouteFinder(
     // ----------------------------------------------------------------------------------------------------------------
     // The paths, and the route that is looked at
 
-    /** The address is one publication's and says nothing when it has passed, so it is asked for again beside each search. */
+    /** The base map has drawn and public discovery is allowed. This never sends an area. */
+    fun showTiles(enabled: Boolean) {
+        if (tilesEnabled == enabled) return
+        tilesEnabled = enabled
+        if (enabled) {
+            askTiles()
+        } else {
+            tiles?.cancel()
+            mutable.update { it.copy(tiles = null) }
+        }
+    }
+
+    /** A tile returned 404. Late misses from the previous publication must not refresh its replacement. */
+    fun tilesGone(prefix: String) {
+        if (now.tiles?.url?.substringBefore("{z}") == prefix) askTiles()
+    }
+
     private fun askTiles() {
-        if (tiles?.isActive == true) return
+        if (!tilesEnabled || tiles?.isActive == true) return
         tiles =
             scope.launch {
                 when (val outcome = deps.client.tiles()) {
@@ -884,10 +921,42 @@ class RouteFinder(
             }
     }
 
+    /** A new place or a dismissal drops every page, even if an answer was still on its way. */
+    fun clearSpot() {
+        cards.clear()
+        closeRoute()
+        mutable.update { it.copy(choices = null) }
+    }
+
+    /** Move between pages without reloading a preview. A walk uses the local track instead. */
+    fun card(pick: RoutePick?) {
+        stopWidening()
+        holdList()
+        val last = now.open ?: now.card
+        if (last != null && last.preview != null) cards[last.pick] = last.copy(press = null)
+        if (last != null && last.pick == pick) {
+            mutable.update { it.copy(card = last.copy(press = null), open = null) }
+            return
+        }
+        opening?.cancel()
+        val saved = pick?.let(cards::get)
+        mutable.update { it.copy(open = null, choices = null, card = saved ?: pick?.let { page -> OpenRoute(page) }) }
+        if (pick != null && saved == null) opening = scope.launch { preview(pick, latest = false) }
+    }
+
+    /** Promote even an unfinished request, so a quick second press does not read the route twice. */
+    fun expandCard() {
+        val page = now.card ?: return
+        mutable.update { it.copy(open = page, card = null) }
+        val preview = page.preview ?: return
+        opening?.cancel()
+        opening = scope.launch { details(page.pick, preview) }
+    }
+
     private fun closeRoute() {
         opening?.cancel()
         following?.cancel()
-        mutable.update { it.copy(open = null) }
+        mutable.update { it.copy(open = null, card = null) }
     }
 
     private fun fetchPreview(
@@ -895,7 +964,7 @@ class RouteFinder(
         latest: Boolean,
     ) {
         opening?.cancel()
-        mutable.update { it.copy(open = OpenRoute(pick)) }
+        mutable.update { it.copy(open = OpenRoute(pick), card = null) }
         opening = scope.launch { preview(pick, latest) }
     }
 
@@ -912,22 +981,13 @@ class RouteFinder(
                 val preview = outcome.value
                 if (pick is RoutePick.Unlisted && !pick.itself && preview.outings.isNotEmpty()) return leadTo(pick, preview.outings)
                 deps.previewed(pick, preview)?.let { return instead(pick, it) }
-                changeOpen(pick) { it.copy(preview = preview) }
-                // After the preview, so that the panel comes first. The two wait for neither one another nor hold Follow back.
-                coroutineScope {
-                    launch {
-                        val whole = deps.client.whole(pick.id, preview.revision)
-                        changeOpen(pick) {
-                            if (whole is RouteOutcome.Ok) it.copy(whole = whole.value) else it.copy(wholeLost = true)
-                        }
-                    }
-                    launch {
-                        val messages = deps.client.messages(preview)
-                        changeOpen(pick) {
-                            if (messages is RouteOutcome.Ok) it.copy(messages = messages.value) else it.copy(messagesLost = true)
-                        }
-                    }
-                }
+                val unlisted = pick as? RoutePick.Unlisted
+                val section = unlisted?.hit?.part?.takeUnless { latest }
+                // A saved part is an index in one preview. Tile sections are looked up by their own ids.
+                val saved = unlisted?.followed?.takeIf { it.id == pick.id && it.story?.revision == preview.revision }
+                val index = saved?.part?.takeIf { it in preview.parts.indices } ?: preview.pressedPart(section)
+                changeOpen(pick) { it.copy(preview = preview, part = index) }
+                if (now.open?.pick == pick) details(pick, preview)
             }
             is RouteOutcome.Failed -> {
                 // A new publication: the preview is asked for once more, of what the id is now.
@@ -938,6 +998,36 @@ class RouteFinder(
                     deps.lost(pick)?.let { return instead(pick, it) }
                 }
                 changeOpen(pick) { it.copy(problem = outcome.why) }
+            }
+        }
+    }
+
+    /** Whole geometry and observations are needed only in the open view and may finish independently. */
+    private suspend fun details(
+        pick: RoutePick,
+        preview: RoutePreview,
+    ) = coroutineScope {
+        if (now.open?.whole == null) {
+            launch {
+                val whole = deps.client.whole(pick.id, preview.revision)
+                changeOpen(pick) {
+                    if (whole is RouteOutcome.Ok) it.copy(whole = whole.value, wholeLost = false) else it.copy(wholeLost = true)
+                }
+            }
+        }
+        if (now.open?.messages == null) {
+            launch {
+                val messages = deps.client.messages(preview)
+                changeOpen(pick) {
+                    if (messages is RouteOutcome.Ok) {
+                        it.copy(
+                            messages = messages.value,
+                            messagesLost = false,
+                        )
+                    } else {
+                        it.copy(messagesLost = true)
+                    }
+                }
             }
         }
     }
@@ -958,7 +1048,13 @@ class RouteFinder(
     private fun changeOpen(
         pick: RoutePick,
         change: (OpenRoute) -> OpenRoute,
-    ) = mutable.update { state -> state.open?.takeIf { it.pick == pick }?.let { state.copy(open = change(it)) } ?: state }
+    ) = mutable.update { state ->
+        when {
+            state.open?.pick == pick -> state.copy(open = change(state.open))
+            state.card?.pick == pick -> state.copy(card = change(state.card))
+            else -> state
+        }
+    }
 
     /**
      * The path of a route that is in no list was pressed, and there are reviewed outings of it: the one that is all of it is looked at in

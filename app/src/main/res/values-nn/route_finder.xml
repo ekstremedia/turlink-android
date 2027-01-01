@@ -1,0 +1,12 @@
+<resources>
+    <string name="finder_routes_panel_size">Endre høgda på panelet</string>
+    <string name="finder_routes_mine_search">Søk i turane dine</string>
+    <string name="finder_routes_favourite_search">Søk i favorittane</string>
+    <string name="finder_routes_favourite_empty">Trykk på stjerna ved ei rute, så finn du ho igjen her.</string>
+    <string name="finder_routes_search_count_one">Søk i 1 rute</string>
+    <string name="finder_routes_search_count">Søk i %1$s ruter</string>
+    <string name="finder_routes_count_one">1 rute</string>
+    <string name="finder_routes_count">%1$s ruter</string>
+    <string name="finder_routes_parts_count">%1$s delar</string>
+    <string name="finder_routes_list_failed">Vi får ikkje henta lista. Rutene viser framleis på kartet.</string>
+</resources>

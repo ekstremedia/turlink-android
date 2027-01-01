@@ -1,0 +1,10 @@
+<resources>
+    <string name="routes_path_near_walking">Path near %1$s</string>
+    <string name="routes_path_near_skiing">Ski trail near %1$s</string>
+    <string name="routes_path_near_cycling">Cycle path near %1$s</string>
+    <string name="routes_path_near_paddling">Paddling stretch near %1$s</string>
+    <string name="routes_path_near_riding">Bridle path near %1$s</string>
+    <string name="routes_path_near_snowshoeing">Snowshoe trail near %1$s</string>
+    <string name="routes_path_near_climbing">Climbing route near %1$s</string>
+    <string name="routes_path_near_other">Stretch near %1$s</string>
+</resources>

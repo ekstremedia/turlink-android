@@ -2,7 +2,6 @@ package no.turlink.app.ui.map
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,8 +20,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -42,14 +39,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import no.turlink.app.R
@@ -150,35 +145,37 @@ internal fun TripsPane(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Pane(modifier = modifier.fillMaxWidth().testTag(tag), shape = SheetShape, around = around) {
-        BoxWithConstraints {
-            // Too low for the name over the field (a phone on its side with the keyboard up): the cross stands beside the field, which
-            // keeps its place in the composition, and so its focus and its keyboard.
-            val low = constraints.hasBoundedHeight && maxHeight < LOW_PANE
-            val cross = @Composable { CloseCross(stringResource(R.string.nav_close), "$tag-close", onClose, CrossAtEdge) }
-            Column(Modifier.padding(horizontal = SheetInset, vertical = if (low) 4.dp else 12.dp), Arrangement.spacedBy(8.dp)) {
-                if (!low) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(title, style = MaterialTheme.typography.titleMedium.words())
-                        cross()
+        FoldingRouteSheet(title, close = onClose, closeTag = "$tag-close") {
+            BoxWithConstraints {
+                // Too low for the name over the field (a phone on its side with the keyboard up): the cross stands beside the field, which
+                // keeps its place in the composition, and so its focus and its keyboard.
+                val low = constraints.hasBoundedHeight && maxHeight < LOW_PANE
+                val cross = @Composable { CloseCross(stringResource(R.string.nav_close), "$tag-close", onClose, CrossAtEdge) }
+                Column(Modifier.padding(horizontal = SheetInset, vertical = if (low) 4.dp else 12.dp), Arrangement.spacedBy(8.dp)) {
+                    if (!low) {
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(title, style = MaterialTheme.typography.titleMedium.words())
+                            cross()
+                        }
                     }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedTextField(
+                            value = query,
+                            onValueChange = onQuery,
+                            placeholder = { Text(search) },
+                            singleLine = true,
+                            shape = ButtonShape,
+                            colors = fieldColors(),
+                            modifier = Modifier.weight(1f).testTag("$tag-search").fieldAutofill(),
+                        )
+                        if (low) cross()
+                    }
+                    content()
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = query,
-                        onValueChange = onQuery,
-                        placeholder = { Text(search) },
-                        singleLine = true,
-                        shape = ButtonShape,
-                        colors = fieldColors(),
-                        modifier = Modifier.weight(1f).testTag("$tag-search").fieldAutofill(),
-                    )
-                    if (low) cross()
-                }
-                content()
             }
         }
     }
@@ -204,13 +201,7 @@ internal fun PaneLine(
 /** How tall a list of trips gets before it scrolls: the map stays in view over it. */
 internal const val LIST_MAX_DP = 360
 
-/**
- * "Mine og delte", the finder's other view (R39, D48): the person's own and shared routes to walk. "Shared with me" is what friends shared;
- * "Own trips nearby" are the person's own within 10 km, said to be their own. All of their own trips are in "Mine spor", which a button
- * here opens. A group without rows says why, and never that nobody shared anything when the list could not be read. "Add GPX tracks"
- * answers "not ready yet". Before those groups stand the favourite marked routes (R51), which the field filters too; its search key
- * opens the first row that can be opened.
- */
+/** Mine and Favourites share the search field and keep separate rows (R39, R51). */
 @Composable
 internal fun MineAndShared(
     groups: FinderGroups?,
@@ -225,6 +216,7 @@ internal fun MineAndShared(
     onMine: () -> Unit,
     onSignIn: () -> Unit,
     onAdd: () -> Unit,
+    onFocus: () -> Unit = {},
     /** Null where there are none to show. */
     favourites: FavouritesUi? = null,
     modifier: Modifier = Modifier,
@@ -255,41 +247,43 @@ internal fun MineAndShared(
                 onRetry = it.onRetry,
             )
         }
-    val keyboard = LocalSoftwareKeyboardController.current
     Column(modifier.fillMaxWidth().testTag("map-finder-mine-view")) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = onQuery,
-            placeholder = { Text(stringResource(R.string.map_finder_search)) },
-            singleLine = true,
-            shape = ButtonShape,
-            colors = fieldColors(),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            keyboardActions =
-                KeyboardActions(onSearch = {
-                    keyboard?.hide()
-                    // The first row that can be opened, the favourites before the trips.
-                    val favourite = kept.firstOrNull { it.favourite.opens != null }
-                    if (favourite != null) {
-                        favourites?.onOpen?.invoke(favourite)
-                    } else {
-                        (shared + nearby).firstOrNull { it.openable }?.let(onOpen)
-                    }
-                }),
-            modifier = Modifier.fillMaxWidth().testTag("map-finder-search").fieldAutofill(),
+        FinderSearchBar(
+            query,
+            stringResource(if (favourites == null) R.string.finder_routes_mine_search else R.string.finder_routes_favourite_search),
+            onQuery,
+            onSubmit = {
+                if (favourites == null) {
+                    (shared + nearby).firstOrNull { it.openable }?.let(onOpen)
+                } else {
+                    kept.firstOrNull { it.favourite.opens != null }?.let(favourites.onOpen)
+                }
+            },
+            onFocus = onFocus,
         )
         // All of it scrolls together: the panel is as high as it is, also on a low screen.
         LazyColumn(Modifier.weight(1f, fill = false).testTag("map-finder-list"), state = scroll) {
             // A list keeps what is first in sight where it is when something is put before it: a group that is read after the others
             // would come in above the top. This stays first.
             item(key = "top") { Spacer(Modifier.height(1.dp)) }
+            if (group != null) {
+                favouritesGroup(group)
+                if (!group.unread && group.rows.isEmpty() && state.list != null) {
+                    item("empty") {
+                        PaneLine(
+                            if (searching) R.string.map_finder_empty else R.string.finder_routes_favourite_empty,
+                            "map-finder-empty",
+                        )
+                    }
+                }
+                return@LazyColumn
+            }
             if (!signedIn &&
                 shared.isEmpty() &&
                 !searching
             ) {
                 item(key = "guest") { Box(Modifier.moving(this)) { SignInForShared(onSignIn) } }
             }
-            group?.let { favouritesGroup(it) }
             groupOf(shared, "map-finder-shared", R.string.map_finder_shared, texts, onOpen) {
                 // The sharer's name stands where the place does (the web's row).
                 val by = stringResource(R.string.map_review_shared_by, it.owner.orEmpty())
@@ -341,12 +335,6 @@ internal fun MineAndShared(
                     ) {
                         Text(stringResource(R.string.map_finder_add))
                     }
-                    Text(
-                        stringResource(R.string.map_finder_add_note),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 8.dp).testTag("map-finder-add-note"),
-                    )
                 }
             }
         }
@@ -446,7 +434,7 @@ internal fun TripRowView(
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .alpha(if (row.openable) 1f else 0.55f)
-            .clickable(enabled = row.openable, role = Role.Button) { onOpen(row) }
+            .opensRouteRow(tag, enabled = row.openable, trail = Trail.Walk(row, 0.0)) { onOpen(row) }
             .semantics { stateDescription = spoken }
             .padding(vertical = 4.dp)
             .testTag(tag),
@@ -462,11 +450,22 @@ internal fun TripRowView(
                     val at = Offset(p.x.toFloat() * scale, p.y.toFloat() * scale)
                     if (i == 0) path.moveTo(at.x, at.y) else path.lineTo(at.x, at.y)
                 }
-                drawPath(path, line, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                val width = 2.dp.toPx()
+                drawPath(
+                    path,
+                    line,
+                    style =
+                        Stroke(
+                            width = width,
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round,
+                        ),
+                )
             }
         }
         Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val large = LocalDensity.current.fontScale >= 1.35f
+            Text(title, fontWeight = FontWeight.Bold, maxLines = if (large) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodySmall,
@@ -474,6 +473,7 @@ internal fun TripRowView(
                 // Let the date and both distances wrap on narrow phones and at larger text sizes.
                 maxLines =
                     when {
+                        large -> Int.MAX_VALUE
                         quiet != null || row.startedAtMs == null -> 2
                         row.awayM != null || row.owner != null -> Int.MAX_VALUE
                         else -> 1

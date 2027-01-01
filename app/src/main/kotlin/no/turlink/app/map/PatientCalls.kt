@@ -11,6 +11,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.first
@@ -60,6 +61,13 @@ internal class PatientCalls(
     /** Told of an archive that is not there any more ([StyleLoader.gone]). */
     private val gone: (archive: String) -> Unit = {},
 ) : Call.Factory {
+    /** Applied on the worker thread also to retries and calls queued before a walk began. */
+    @Volatile
+    var routes: () -> Boolean = { false }
+
+    /** A retired publication, without the location of the tile that returned 404. */
+    val retiredRoutes = MutableSharedFlow<String>(extraBufferCapacity = 1)
+
     /** The pieces that are held, by what they are pieces of, the oldest first. */
     private val held = mutableMapOf<String, LinkedHashSet<Job>>()
 
@@ -178,6 +186,7 @@ internal class PatientCalls(
         private val url = request.url
 
         private val letters = MapStyles.isLetters(url.toString())
+        private val route = url.encodedPath.contains("/api/routes/map/")
 
         /** What this is a piece of, if it is one that can be held. */
         private val whole =
@@ -234,6 +243,15 @@ internal class PatientCalls(
                     // MapLibre keeps what it is handed. Behind a screen it takes nothing, and the next choice could come before that.
                     if (isPhotograph(url)) retry.front()
                     checkChosen()
+                    if (route && response.code == NOT_FOUND) {
+                        val prefix =
+                            url
+                                .newBuilder()
+                                .query(null)
+                                .build()
+                                .toString()
+                        retiredRoutes.tryEmit(prefix.split('/').dropLast(3).joinToString("/") + "/")
+                    }
                     return response
                 }
                 answer.exceptionOrNull()?.let { if (it !is IOException) throw it }
@@ -253,6 +271,7 @@ internal class PatientCalls(
 
         /** Nothing is asked of the photographs' host once another map is chosen, also not what MapLibre still had waiting. */
         private fun checkChosen() {
+            if (route && !routes()) throw IOException("route discovery is off")
             if (isPhotograph(url) && !imagery()) throw IOException("the photographs are not chosen")
         }
 

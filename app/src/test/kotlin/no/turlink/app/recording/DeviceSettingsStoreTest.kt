@@ -145,10 +145,12 @@ class DeviceSettingsStoreTest {
     @Test
     fun `the map details start with paths and contour lines off and the rest on, and are kept (R35)`() {
         val fresh = PreferencesSettingsStore(prefs).settings.value
+        assertEquals(true, fresh.routes)
         assertEquals(listOf(false, false, true, true), listOf(fresh.paths, fresh.contours, fresh.huts, fresh.peaks))
 
-        PreferencesSettingsStore(prefs).update { it.copy(paths = true, contours = true, huts = false, peaks = false) }
+        PreferencesSettingsStore(prefs).update { it.copy(routes = false, paths = true, contours = true, huts = false, peaks = false) }
         val read = PreferencesSettingsStore(prefs).settings.value
+        assertEquals(false, read.routes)
         assertEquals("what was chosen stays", listOf(true, true, false, false), listOf(read.paths, read.contours, read.huts, read.peaks))
     }
 }

@@ -1,13 +1,16 @@
 package no.turlink.app.ui.map
 
 import android.Manifest
-import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
-import androidx.compose.ui.unit.width
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -15,7 +18,6 @@ import no.turlink.app.recording.Owners
 import no.turlink.app.routes.FakeRoutesApi
 import no.turlink.app.routes.HERE
 import no.turlink.app.routes.PathHit
-import no.turlink.app.routes.RoutePaths
 import no.turlink.app.routes.THERE
 import no.turlink.app.routes.linesBody
 import no.turlink.app.routes.previewBody
@@ -63,6 +65,72 @@ class RouteSelectionTest : WarningPanesHarness() {
     private fun move() = runBlocking { withTimeoutOrNull(150) { model.commands.first() } }
 
     @Test
+    fun `placing a hidden zone cannot search around the person or reveal a selection under the crosshair`() {
+        find()
+        val searches = api.searches.size
+        change { model.startPlacing() }
+        change { model.routes.groundSeen(THERE) }
+        settle()
+        assertFalse(model.ui.value.finder)
+        assertEquals(searches, api.searches.size)
+        gone("route-preview", "map-finder", "route-card")
+    }
+
+    @Test
+    fun `holding the finder handle leaves the background on both sides of the line unchanged`() {
+        // Foundation draws its pressed state in Compose. Android's native ripple can be invisible to Robolectric.
+        var level = FinderLevel.HALF
+        compose.setContent {
+            FinderPane(
+                tab = FinderTab.PUBLIC,
+                sharedTrips = 0,
+                height = 320.dp,
+                onTab = {},
+                onClose = {},
+                level = level,
+                resize = { level = it },
+                public = {},
+                mine = {},
+            )
+        }
+        val handle = drawn("route-handle").assertHeightIsAtLeast(48.dp)
+        val before = handle.captureToImage().toPixelMap()
+        handle.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(350)
+        val held = handle.captureToImage().toPixelMap()
+        handle.performTouchInput { up() }
+        compose.waitForIdle()
+
+        val y = before.height / 2
+        for (x in listOf(before.width / 4, 3 * before.width / 4)) {
+            assertEquals(before[x, y], held[x, y])
+        }
+        assertEquals(FinderLevel.FULL, level)
+    }
+
+    @Test
+    fun `the phone list changes height, keeps a favourite tab and returns from it without sending a search`() {
+        find()
+        press("route-handle")
+        assertEquals(FinderLevel.FULL, model.ui.value.finderLevel)
+        press("route-tab-favourites")
+        val searches = api.searches.size
+        change { model.finderLevel(FinderLevel.SMALL) }
+        here("route-handle", "map-finder-close")
+        gone("route-tabs")
+        change { model.routes.groundSeen(THERE) }
+        press("route-handle")
+        press("map-finder-close")
+        press("map-find")
+        settle()
+        assertEquals(FinderTab.FAVOURITES, model.ui.value.finderTab)
+        assertEquals(FinderLevel.HALF, model.ui.value.finderLevel)
+        assertEquals(searches, api.searches.size)
+        here("map-finder-search")
+        gone("route-search")
+    }
+
+    @Test
     fun `widen moves the map one level and searches the newly visible ground once`() {
         val wider = Box(9.85, 59.9, 10.45, 60.3)
         api.searchReply = { query -> Reply(200, searchBody(if (query.box == HERE) emptyList() else listOf(routeBody("a")))) }
@@ -80,48 +148,21 @@ class RouteSelectionTest : WarningPanesHarness() {
     }
 
     @Test
-    fun `closing a listed route keeps the line and its name below the weather until cleared`() {
+    fun `closing a listed route clears the choice and returns the map to the original view`() {
         weatherServed()
         find()
         rest()
         press("route-row-a")
         settle()
-        val line =
-            model.routes.state.value.open!!
-                .lines
-        assertTrue(line.isNotEmpty())
         assertTrue(move() is MapCommand.Fit)
         press("map-finder-close")
-        gone("map-finder")
-        here("route-selected-open", "route-selected-clear", "map-weather")
-        val weather = bounds("map-weather")
-        val route = bounds("route-selected-open")
-        assertEquals(weather.left, route.left)
-        assertTrue(route.top >= weather.bottom + 7.dp)
-        assertTrue(route.width >= 48.dp)
-        assertTrue(bounds("route-selected-clear").width >= 48.dp)
-        compose.onNodeWithTag("route-selected-open").assertTextEquals("Rute a")
-        compose.onNodeWithTag("route-selected-clear").assertContentDescriptionEquals("Fjern valgt rute")
+        settle()
+        gone("map-finder", "route-preview", "route-card")
+        assertNull(model.routes.state.value.open)
+        assertTrue(move() is MapCommand.Show)
         change { model.routes.groundSeen(THERE) }
         settle()
-        val selected = RoutePaths.of(model.routes.state.value, near = true, metresPerDp = 5.0, selectedOnly = true)
-        assertEquals(line, selected.chosen)
-        assertTrue(selected.dots.isEmpty() && !selected.near)
-        assertNull(selected.tiles)
-        press("map-credits-button")
-        here("map-credits-routes")
-        press("map-credits-ok")
-        press("route-selected-open")
-        here("route-preview-title")
-        gone("route-selected-open")
-        assertEquals(1, api.previews.size)
         assertEquals(1, api.searches.size)
-        assertNull(move())
-        press("map-finder-close")
-        press("route-selected-clear")
-        gone("route-selected-open", "route-selected-clear", "map-finder")
-        assertNull(model.routes.state.value.open)
-        assertNull(move())
     }
 
     private fun says(text: String) =
@@ -144,7 +185,7 @@ class RouteSelectionTest : WarningPanesHarness() {
         api.searchReply = { Reply(200, serverAnswer("walker-search")) }
         api.previewReply = { Reply(200, serverAnswer("walker-preview")) }
         find()
-        drawn("route-area").assertTextEquals("1 rute i dette området")
+        drawn("route-area").assertTextEquals("Søk i 1 rute")
         drawn("route-source-$id").assertTextEquals("Fra turgåere")
         gone("route-line-state", "route-retry", "route-credit")
         assertFalse(says("Turrutebasen"))
@@ -155,7 +196,6 @@ class RouteSelectionTest : WarningPanesHarness() {
         drawn("route-preview-title").assertTextEquals("Granlia")
         drawn("route-author").assertTextEquals("author_api, turgåer")
         assertFalse(says("Turrutebasen"))
-        press("map-finder-close")
         press("map-credits-button")
         drawn("map-credits-walker").assertTextEquals("author_api, turgåer (CC BY 4.0)")
         assertFalse(says("Turrutebasen"))
@@ -169,60 +209,103 @@ class RouteSelectionTest : WarningPanesHarness() {
         press("route-row-w")
         settle()
         press("map-finder-close")
-        here("route-selected-open")
+        gone("route-preview", "route-card")
         press("map-credits-button")
-        here("map-credits-walker")
-        gone("map-credits-routes")
+        gone("map-credits-walker")
     }
 
-    private fun badgeWithWarning(forecast: Boolean) {
+    private fun tap(vararg ids: String) {
+        change {
+            model.cards.press(ids.map { Trail.Public(PathHit(it, 1.0, name = "Rute $it")) }, LonLatPoint(10.0, 60.0))
+        }
+        settle()
+    }
+
+    @Test
+    fun `an unanswered card has the tile name and does not move the camera or ask for a list`() {
+        weatherServed()
         warningsServed()
-        if (forecast) weatherServed()
+        val request = CompletableDeferred<Unit>()
+        api.previewHold = request
         screen()
         rest()
-        idle(1000)
         val before = bounds("map-weather")
-        if (!forecast) assertEquals(44.dp, before.width)
-        press("map-find")
-        change { model.routes.groundSeen(HERE) }
-        settle()
-        press("route-row-a")
-        settle()
+        tap("a", "b")
+        here("route-card")
+        assertTrue(says("Rute a"))
+        assertTrue(bounds("map-finder-close").height >= 48.dp)
+        assertTrue(bounds("route-card").top > before.bottom)
+        assertNull(move())
+        assertTrue(api.searches.isEmpty())
         press("map-finder-close")
+        request.complete(Unit)
         settle()
-
-        val chip = bounds("map-weather")
-        val name = bounds("route-selected-open")
-        assertEquals(before.width, chip.width)
-        assertEquals(before.height, chip.height)
-        assertEquals(chip.left, name.left)
-        assertTrue(name.top >= chip.bottom + 7.dp)
-        assertTrue(bounds("route-selected-clear").height >= 48.dp)
-        if (forecast) {
-            press("map-weather")
-            settle()
-            idle(1000)
-            here("map-weather-box")
-            gone("route-selected-open", "route-selected-clear")
-        }
+        gone("route-card", "route-preview")
+        assertNull(model.routes.state.value.card)
+        assertNull(model.routes.state.value.open)
     }
 
     @Test
-    fun `a warning sign keeps its size above the name when there is no forecast`() = badgeWithWarning(false)
-
-    @Test
-    fun `a forecast with warnings keeps its normal width and opening it hides the selected name`() = badgeWithWarning(true)
-
-    @Test
-    fun `the single line badge keeps the unbroken name for accessibility`() {
-        api.previewReply = { Reply(200, previewBody(routeBody(it) { put("name", "Juvvasshytta-Styggebrean") })) }
-        find()
-        press("route-row-a")
+    fun `the first card stays put and arrows fit a page without losing the cached previews`() {
+        screen()
+        rest()
+        tap("a", "b")
+        here("route-pages", "route-previous", "route-next")
+        assertNull(move())
+        press("route-next")
         settle()
+        assertTrue(says("Rute b"))
+        assertTrue(move() is MapCommand.Fit)
+        press("route-pages")
+        here("route-pick")
+        press("route-choice-0")
+        settle()
+        assertTrue(says("Rute a"))
+        assertNull(move())
+        // The centre of a narrow card can be inside the page-count button. Its title is always an open action.
+        touch("route-preview-title")
+        settle()
+        here("route-preview")
+        assertTrue(move() is MapCommand.Fit)
+        press("route-handle")
+        assertTrue(model.ui.value.routesView.full)
+        back()
+        assertFalse(model.ui.value.routesView.full)
+        here("route-preview")
+        back()
+        settle()
+        assertTrue(move() is MapCommand.Show)
+        here("route-card")
+        back()
+        gone("route-card", "map-finder")
+        assertEquals(listOf("a", "b"), api.previews.map { it.first })
+        assertTrue(api.searches.isEmpty())
+    }
+
+    @Test
+    fun `one single route opens without a card and the cross clears everything`() {
+        screen()
+        rest()
+        tap("a")
+        gone("route-card")
+        here("route-preview")
         press("map-finder-close")
-        gone("map-weather")
-        compose.onNodeWithTag("route-selected-open").assertTextEquals("Juvvasshytta-Styggebrean")
-        assertTrue(bounds("route-selected-clear").height >= 48.dp)
+        gone("route-card", "route-preview", "map-finder")
+        assertNull(model.routes.state.value.open)
+        assertNull(model.routes.state.value.card)
+    }
+
+    @Test
+    fun `a second press opens the same line and empty ground clears it`() {
+        screen()
+        rest()
+        tap("a", "b")
+        tap("a")
+        here("route-preview")
+        tap()
+        gone("route-preview", "route-card")
+        assertNull(model.routes.state.value.open)
+        assertEquals(1, api.previews.size)
     }
 
     /** Where each line begins is all that keeps them apart on the device. */
@@ -260,25 +343,26 @@ class RouteSelectionTest : WarningPanesHarness() {
         settle()
         here("route-preview-state")
         press("map-finder-close")
-        gone("map-finder", "route-selected-open", "route-selected-clear")
+        gone("map-finder", "route-preview", "route-card")
         assertNull(model.routes.state.value.open)
     }
 
     @Test
-    fun `a route picked on the map reopens from Find routes and Back still returns to the list`() {
-        find()
-        change { model.routes.press(listOf(PathHit("b", 1.0, name = "Rute b"))) }
-        settle()
-        press("map-finder-close")
-        compose.onNodeWithTag("route-selected-open").assertTextEquals("Rute b")
+    fun `Find routes always opens the list even from a card`() {
+        screen()
+        rest()
+        tap("a", "b")
         press("map-find")
-        compose.onNodeWithTag("route-preview-title").assertTextEquals("Rute b")
-        press("route-back")
+        change { model.routes.groundSeen(HERE) }
+        settle()
         here("route-row-a")
-        // Sooner than this the finder takes it for the second half of a double press on Back.
-        compose.mainClock.advanceTimeBy(400)
-        press("map-finder-close")
-        gone("map-finder", "route-selected-open")
-        assertEquals(1, api.previews.size)
+        gone("route-preview", "route-card")
+        press("route-row-a")
+        settle()
+        press("route-back")
+        settle()
+        here("route-row-a")
+        back()
+        gone("map-finder", "route-card")
     }
 }

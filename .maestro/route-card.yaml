@@ -1,0 +1,70 @@
+# Portrait local fixture centred on a single public route, position follow off.
+appId: no.turlink.app
+---
+- assertVisible:
+    id: "map-find"
+- assertNotVisible:
+    id: "map-finder"
+- tapOn:
+    point: "50%,50%"
+- extendedWaitUntil:
+    visible:
+      id: "route-preview"
+    timeout: 10000
+- assertNotVisible:
+    id: "route-card"
+- assertNotVisible:
+    id: "route-pages"
+- waitForAnimationToEnd
+- takeScreenshot: route-direct
+# Lower the sheet without leaving the route, then restore the summary with a tap.
+- swipe:
+    from:
+      id: "route-handle"
+    direction: DOWN
+    duration: 650
+- waitForAnimationToEnd
+- assertVisible:
+    id: "route-preview-title"
+- assertVisible:
+    id: "map-finder-close"
+- assertNotVisible:
+    id: "route-preview"
+- takeScreenshot: route-title-only
+- tapOn:
+    id: "route-handle"
+- extendedWaitUntil:
+    visible:
+      id: "route-preview"
+    timeout: 5000
+- tapOn:
+    id: "route-handle"
+- waitForAnimationToEnd
+- back
+- assertVisible:
+    id: "route-preview"
+- back
+- extendedWaitUntil:
+    notVisible:
+      id: "route-preview"
+    timeout: 10000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: "route-card"
+- assertVisible:
+    id: "map-find"
+- tapOn:
+    point: "50%,50%"
+- extendedWaitUntil:
+    visible:
+      id: "route-preview"
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    point: "18%,30%"
+- assertNotVisible:
+    id: "map-finder"
+- assertNotVisible:
+    id: "route-card"
+- assertVisible:
+    id: "map-find"

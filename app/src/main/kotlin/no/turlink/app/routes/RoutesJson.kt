@@ -61,6 +61,7 @@ object RoutesJson {
                 parts = optJSONArray("sections")?.also { need(it.length() <= MAX_PARTS) }?.objects { part() }.orEmpty(),
                 notice = getJSONObject("notice").notice(),
                 notes = optJSONObject("community")?.notes(),
+                axis = result.textOrNull("axis")?.takeIf { it == "ns" || it == "we" },
             )
         }
 
@@ -175,6 +176,7 @@ object RoutesJson {
             put("shape", summary.shape.code)
             put("sections", summary.sections)
             putOpt("length_m", summary.lengthM)
+            putOpt("mapped_m", summary.mappedM)
             putOpt("finish", summary.finish?.code)
             putOpt("total_m", summary.totalM)
             put("bounds", summary.bounds.let { JSONArray(listOf(it.west, it.south, it.east, it.north)) })
@@ -183,6 +185,7 @@ object RoutesJson {
             put("follow", summary.follow)
             putOpt("follow_reason", summary.followReason)
             putOpt("community_revision", summary.communityRevision)
+            putOpt("place", summary.place)
         }
 
     /** Keep only the public notes and figures for offline guidance. Their optional presence never affects the saved line. */
@@ -279,6 +282,7 @@ object RoutesJson {
             shape = shape(),
             sections = count("sections"),
             lengthM = numberOrNull("length_m"),
+            mappedM = countOrNull("mapped_m"),
             finish = textOrNull("finish")?.let { code -> known(RouteFinish.entries.firstOrNull { it.code == code }) },
             totalM = numberOrNull("total_m"),
             bounds = array("bounds").box(),
@@ -287,6 +291,7 @@ object RoutesJson {
             follow = getBoolean("follow") || branches,
             followReason = reason.takeUnless { branches },
             communityRevision = textOrNull("community_revision"),
+            place = textOrNull("place"),
         )
     }
 
@@ -372,6 +377,7 @@ object RoutesJson {
     private fun JSONObject.part() =
         RoutePart(
             section = count("section"),
+            position = if (isNull("position")) null else count("position").takeIf { it in 1..MAX_PARTS },
             shape = shape(),
             lengthM = number("length_m"),
             crossing = textOrNull("crossing"),

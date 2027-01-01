@@ -129,7 +129,7 @@ internal fun RoutePhotoMarkers(
             }
         val badge =
             if (details.collapsed) {
-                val rect = details.badge
+                val rect = details.cardBounds
                 Rect(
                     (rect.left - leftPx) / density,
                     (rect.top - topPx) / density,

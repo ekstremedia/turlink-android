@@ -20,4 +20,12 @@
     <string name="route_preview_walked">Gått i %1$s</string>
     <string name="route_preview_walked_on">Gått %1$s</string>
     <string name="route_follow_details">Rutedetaljer</string>
+    <string name="routes_parts_south">Sør</string>
+    <string name="routes_parts_north">Nord</string>
+    <string name="routes_parts_west">Vest</string>
+    <string name="routes_parts_east">Øst</string>
+    <string name="map_follow_terrain">Høydeprofil fra terrengkartet</string>
+    <string name="routes_community_button">Meld fra</string>
+    <string name="routes_time_about">ca. %1$s</string>
+    <string name="nav_more">Mer</string>
 </resources>

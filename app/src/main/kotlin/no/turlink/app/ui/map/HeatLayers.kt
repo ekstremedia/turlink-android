@@ -1,7 +1,5 @@
 package no.turlink.app.ui.map
 
-import android.graphics.Color
-import androidx.core.graphics.ColorUtils
 import no.turlink.app.trips.HeatTrail
 import no.turlink.app.trips.LonLatPoint
 import org.maplibre.android.maps.Style
@@ -14,65 +12,47 @@ internal const val SRC_HEAT = "tl-heat"
 internal const val SRC_HEAT_FOCUS = "tl-heat-focus"
 internal const val HEAT_LINE = "tl-heat-line"
 internal const val HEAT_DOT = "tl-heat-dot"
-private const val HEAT_EDGE = "tl-heat-edge"
-internal val HEAT_STRENGTHS = mapOf(HEAT_EDGE to 0.62f, HEAT_LINE to 0.94f, HEAT_DOT to 0.94f)
+private const val DOT_EDGE = 0xfffbfdf8.toInt()
+internal val HEAT_STRENGTHS = mapOf(HEAT_DOT to 1f, HEAT_LINE to 1f)
 
-/** R30. Colour depends only on distinct walks per stretch. Draw the warmest parts last. */
-internal fun Style.addHeatLayers(purple: Int) {
+/** R30. Nearby walks stay separate even at high visit counts. Only the map zoom changes their width. */
+internal fun heatWidth(): Expression =
+    Expression.interpolate(
+        Expression.linear(),
+        Expression.zoom(),
+        Expression.stop(6, 1.1f),
+        Expression.stop(16, 2.4f),
+    )
+
+/** Sort busy stretches last so their colour wins where two walks cross. */
+internal fun Style.addHeatLayers() {
     val count = Expression.get("n")
     val colour =
         Expression.interpolate(
             Expression.linear(),
             count,
-            Expression.stop(1, Expression.color(ColorUtils.setAlphaComponent(purple, 184))),
-            Expression.stop(4, Expression.color(0xfff76720.toInt())),
-            Expression.stop(12, Expression.color(0xffffdf31.toInt())),
+            *HEAT_STOPS.map { Expression.stop(it.visits, Expression.color(it.colour)) }.toTypedArray(),
         )
 
-    val edge =
-        Expression.switchCase(
-            Expression.lt(count, Expression.literal(3)),
-            Expression.color(Color.WHITE),
-            Expression.color(0xff522047.toInt()),
-        )
-
-    fun width(
-        far: Float,
-        near: Float,
-    ) = Expression.interpolate(
-        Expression.linear(),
-        Expression.zoom(),
-        Expression.stop(6, far),
-        Expression.stop(16, near),
-    )
-
-    fun stroke(
-        id: String,
-        width: Expression,
-        ink: Expression,
-    ) {
-        addLayer(
-            LineLayer(id, SRC_HEAT).withFilter(Expression.raw("""["==",["geometry-type"],"LineString"]""")).withProperties(
-                PropertyFactory.lineColor(ink),
-                PropertyFactory.lineSortKey(count),
-                PropertyFactory.lineWidth(width),
-                PropertyFactory.lineOpacity(0f),
-                PropertyFactory.lineCap("round"),
-                PropertyFactory.lineJoin("round"),
-            ),
-        )
-    }
-    stroke(HEAT_EDGE, width(2.2f, 4f), edge)
-    stroke(HEAT_LINE, width(1.1f, 2.4f), colour)
-    addLayer(
+    addTrail(
         CircleLayer(HEAT_DOT, SRC_HEAT).withFilter(Expression.raw("""["==",["geometry-type"],"Point"]""")).withProperties(
             PropertyFactory.circleColor(colour),
             PropertyFactory.circleSortKey(count),
             PropertyFactory.circleRadius(3f),
-            PropertyFactory.circleStrokeColor(edge),
+            PropertyFactory.circleStrokeColor(DOT_EDGE),
             PropertyFactory.circleStrokeWidth(1f),
             PropertyFactory.circleOpacity(0f),
             PropertyFactory.circleStrokeOpacity(0f),
+        ),
+    )
+    addTrail(
+        LineLayer(HEAT_LINE, SRC_HEAT).withFilter(Expression.raw("""["==",["geometry-type"],"LineString"]""")).withProperties(
+            PropertyFactory.lineColor(colour),
+            PropertyFactory.lineSortKey(count),
+            PropertyFactory.lineWidth(heatWidth()),
+            PropertyFactory.lineOpacity(0f),
+            PropertyFactory.lineCap("round"),
+            PropertyFactory.lineJoin("round"),
         ),
     )
 }

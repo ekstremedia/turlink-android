@@ -1,0 +1,10 @@
+<resources>
+    <string name="routes_path_near_walking">Sendero cerca de %1$s</string>
+    <string name="routes_path_near_skiing">Pista de esquí cerca de %1$s</string>
+    <string name="routes_path_near_cycling">Vía ciclista cerca de %1$s</string>
+    <string name="routes_path_near_paddling">Tramo de piragüismo cerca de %1$s</string>
+    <string name="routes_path_near_riding">Camino ecuestre cerca de %1$s</string>
+    <string name="routes_path_near_snowshoeing">Sendero de raquetas cerca de %1$s</string>
+    <string name="routes_path_near_climbing">Vía de escalada cerca de %1$s</string>
+    <string name="routes_path_near_other">Tramo cerca de %1$s</string>
+</resources>

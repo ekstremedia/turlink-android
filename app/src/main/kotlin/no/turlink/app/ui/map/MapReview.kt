@@ -8,7 +8,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,7 +43,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import no.turlink.app.R
@@ -95,6 +93,7 @@ internal fun ReviewTop(
     modifier: Modifier = Modifier,
     trimming: Trimming? = null,
     trim: MenuEntry? = null,
+    choices: (@Composable () -> Unit)? = null,
 ) {
     val trip = review.trip
     val style = NumbersFormat.style(languageTag)
@@ -102,21 +101,22 @@ internal fun ReviewTop(
         Column(Modifier.padding(horizontal = SheetInset, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             var menu by remember { mutableStateOf(false) }
             Box {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
+                RouteCardHead(
+                    name =
                         when {
                             trip == null -> ""
                             trip.running -> stringResource(R.string.map_trips_unfinished)
                             else -> rowTitle(trip.name, trip.startedAtMs, trip.utcOffsetS)
                         },
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).testTag("map-review-title"),
-                    )
-                    if (trip != null && ReviewMenu.entries(trip).isNotEmpty()) TripMenuButton(trip, CrossAtEdge) { menu = true }
-                    CloseCross(stringResource(R.string.map_review_close), "map-review-close", actions.onClose, CrossAtEdge)
-                }
+                    onOpen = null,
+                    onClose = actions.onClose,
+                    star = {
+                        if (trip != null && ReviewMenu.entries(trip).isNotEmpty()) TripMenuButton(trip, CrossAtEdge) { menu = true }
+                    },
+                    titleTag = "map-review-title",
+                    closeTag = "map-review-close",
+                    closeLabel = stringResource(R.string.map_review_close),
+                )
                 // It hangs from the card, not from its button, so that it ends where the card's words do and the map's tools stay in sight.
                 if (trip != null) {
                     Box(Modifier.align(Alignment.BottomEnd)) {
@@ -124,6 +124,19 @@ internal fun ReviewTop(
                     }
                 }
             }
+            if (trimming == null && trip != null && !trip.running && (trip.onDevice || trip.onServer) && trip.startedAtMs > 0) {
+                val whenWalked =
+                    remember(trip.startedAtMs, trip.endedAtMs, trip.utcOffsetS, languageTag) {
+                        FinderDates.review(trip.startedAtMs, trip.endedAtMs, trip.utcOffsetS, languageTag)
+                    }
+                Text(
+                    whenWalked,
+                    modifier = Modifier.testTag("map-review-date"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+            if (trimming == null) choices?.invoke()
             val failed = review.status == ReviewStatus.FAILED || (review.status == ReviewStatus.READY && trip == null)
             val loading = !failed && (review.status == ReviewStatus.LOADING || (trimming != null && trimming.subject == null))
             val open = expandVertically(Motion.pane()) + Motion.fade()
@@ -155,22 +168,30 @@ internal fun ReviewTop(
     }
 }
 
-/** The trip's three numbers. With large text the third goes to a line of its own. */
+/** Keep the recorded distance, ascent and elapsed time, with the same wrapping figures as an opened route. */
 @Composable
 private fun ReviewNumbers(
     trip: ReviewTrip,
     style: NumbersFormat.Style,
-) = FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-    Figure(
-        stringResource(R.string.map_numbers_distance),
-        trip.distanceM?.let { NumbersFormat.distanceKm(it, style) } ?: DASH,
-        "map-review-distance",
-    )
-    Figure(stringResource(R.string.map_numbers_ascent), NumbersFormat.metres(trip.ascentM, style), "map-review-ascent")
-    Figure(
-        stringResource(R.string.map_numbers_time),
-        trip.durationS?.let { NumbersFormat.runningTime((it * MS).toLong()) } ?: DASH,
-        "map-review-time",
+) {
+    RouteFigures(
+        listOf(
+            RouteFigure(
+                "map-review-distance",
+                stringResource(R.string.map_numbers_distance),
+                trip.distanceM?.let { NumbersFormat.distanceKm(it, style) } ?: DASH,
+            ),
+            RouteFigure(
+                "map-review-ascent",
+                stringResource(R.string.map_numbers_ascent),
+                NumbersFormat.metres(trip.ascentM, style),
+            ),
+            RouteFigure(
+                "map-review-time",
+                stringResource(R.string.map_numbers_time),
+                trip.durationS?.let { NumbersFormat.runningTime((it * MS).toLong()) } ?: DASH,
+            ),
+        ),
     )
 }
 
@@ -301,72 +322,74 @@ internal fun ReviewController(
     val progress = stringResource(R.string.map_review_progress, kilometres(so, style), kilometres(total, style))
     val slider = stringResource(R.string.map_review_slider)
     Pane(modifier = modifier.fillMaxWidth().testTag("map-review-controller")) {
-        // Scrolled where large text on a low screen leaves it less room than it needs: it never lies over the review's card.
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = SheetInset, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            if (showProfile) {
-                Profile(
-                    if (heights.size >= 2) Numbers.Profile.Drawn(heights) else Numbers.Profile.Waiting,
-                    line = MaterialTheme.colorScheme.secondary,
-                    filled = true,
-                    tag = "map-review-profile",
-                )
-            }
-            Slider(
-                value = review.progress.toFloat(),
-                onValueChange = { actions.onProgress(it.toDouble()) },
-                modifier =
-                    Modifier
-                        .heightIn(min = 48.dp)
-                        .semantics {
-                            contentDescription = slider
-                            stateDescription = progress
-                        }.testTag("map-review-handle"),
-            )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
+        FoldingRouteSheet(progress) {
+            // Scrolled where large text on a low screen leaves it less room than it needs: it never lies over the review's card.
+            Column(
+                Modifier.verticalScroll(rememberScrollState()).padding(horizontal = SheetInset, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                val play = stringResource(if (review.playing) R.string.map_review_pause else R.string.map_review_play)
-                FramedButton(
-                    onClick = actions.onPlay,
+                if (showProfile) {
+                    Profile(
+                        if (heights.size >= 2) Numbers.Profile.Drawn(heights) else Numbers.Profile.Waiting,
+                        line = MaterialTheme.colorScheme.secondary,
+                        filled = true,
+                        tag = "map-review-profile",
+                    )
+                }
+                Slider(
+                    value = review.progress.toFloat(),
+                    onValueChange = { actions.onProgress(it.toDouble()) },
                     modifier =
                         Modifier
                             .heightIn(min = 48.dp)
-                            .semantics { contentDescription = play }
-                            .testTag("map-review-play"),
-                ) { WebIcon(if (review.playing) R.drawable.ic_web_pause else R.drawable.ic_web_play, size = 18.dp) }
-                Text(
-                    progress,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.weight(1f).testTag("map-review-progress"),
+                            .semantics {
+                                contentDescription = slider
+                                stateDescription = progress
+                            }.testTag("map-review-handle"),
                 )
-                // The pencil edits places and photos: it is the owner's, never a friend's or a link's.
-                if (ReviewMenu.mayEdit(trip)) {
-                    val edit = stringResource(R.string.map_review_edit)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    val play = stringResource(if (review.playing) R.string.map_review_pause else R.string.map_review_play)
                     FramedButton(
-                        onClick = actions.onEdit,
-                        modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = edit }.testTag("map-review-edit"),
-                    ) { WebIcon(R.drawable.ic_web_pencil, size = 18.dp) }
+                        onClick = actions.onPlay,
+                        modifier =
+                            Modifier
+                                .heightIn(min = 48.dp)
+                                .semantics { contentDescription = play }
+                                .testTag("map-review-play"),
+                    ) { WebIcon(if (review.playing) R.drawable.ic_web_pause else R.drawable.ic_web_play, size = 18.dp) }
+                    Text(
+                        progress,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f).testTag("map-review-progress"),
+                    )
+                    // The pencil edits places and photos: it is the owner's, never a friend's or a link's.
+                    if (ReviewMenu.mayEdit(trip)) {
+                        val edit = stringResource(R.string.map_review_edit)
+                        FramedButton(
+                            onClick = actions.onEdit,
+                            modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = edit }.testTag("map-review-edit"),
+                        ) { WebIcon(R.drawable.ic_web_pencil, size = 18.dp) }
+                    }
                 }
-            }
-            val follow: @Composable (Modifier) -> Unit = { place ->
-                MainButton(
-                    onClick = actions.onFollow,
-                    contentPadding = PaddingValues(horizontal = 12.dp),
-                    modifier = place.heightIn(min = 52.dp).testTag("map-review-follow"),
-                ) { Text(stringResource(R.string.map_follow_start), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
-            }
-            if (LocalDensity.current.fontScale >= STACK_FROM_FONT_SCALE) {
-                follow(Modifier.fillMaxWidth())
-                RecordButton("map-review-record", actions.onRecord, Modifier.fillMaxWidth(), 52.dp)
-            } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    follow(Modifier.weight(1f))
-                    RecordButton("map-review-record", actions.onRecord, Modifier.ownWidth(RECORD_AT_MOST), 52.dp)
+                val follow: @Composable (Modifier) -> Unit = { place ->
+                    MainButton(
+                        onClick = actions.onFollow,
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        modifier = place.heightIn(min = 52.dp).testTag("map-review-follow"),
+                    ) { Text(stringResource(R.string.map_follow_start), fontWeight = FontWeight.Bold, textAlign = TextAlign.Center) }
+                }
+                if (LocalDensity.current.fontScale >= STACK_FROM_FONT_SCALE) {
+                    follow(Modifier.fillMaxWidth())
+                    RecordButton("map-review-record", actions.onRecord, Modifier.fillMaxWidth(), 52.dp)
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        follow(Modifier.weight(1f))
+                        RecordButton("map-review-record", actions.onRecord, Modifier.ownWidth(RECORD_AT_MOST), 52.dp)
+                    }
                 }
             }
         }

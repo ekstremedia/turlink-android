@@ -364,6 +364,8 @@ data class DeviceSettings(
     val heat: Boolean = false,
     /** The heatmap also counts the trips friends shared (R30). Off by default. */
     val heatFriends: Boolean = false,
+    /** Show public route tiles independently of the underlying map paths (R35). */
+    val routes: Boolean = true,
     /** The paths of OpenStreetMap on the map (R35). Off until switched on: volunteers draw them. */
     val paths: Boolean = false,
     /** Contour lines on the map (R35). Off until switched on. */

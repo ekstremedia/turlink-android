@@ -1,0 +1,8 @@
+<resources>
+    <string name="routes_yours">Turen din</string>
+    <string name="routes_page">%1$s av %2$s her</string>
+    <string name="routes_previous">Førre</string>
+    <string name="routes_next">Neste</string>
+    <string name="routes_expand">Vis heile ruta</string>
+    <string name="routes_collapse">Vis mindre</string>
+</resources>

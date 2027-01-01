@@ -295,6 +295,7 @@ class RoomTripsCache(
             .put("ele", JSONArray(track.ele.map { it ?: JSONObject.NULL }))
             .put("starts", JSONArray(track.starts))
             .put("t", JSONArray(track.t.map { it ?: JSONObject.NULL }))
+            .putOpt("ended_at_ms", endedAtMs)
             .toString(),
         followed,
         now,
@@ -325,6 +326,7 @@ class RoomTripsCache(
                 access,
                 marked?.let(MarkedRoute::ofJson),
                 FollowAim.ofJson(aim),
+                endedAtMs = (json.opt("ended_at_ms") as? Number)?.toLong(),
             )
         }.getOrNull()
 

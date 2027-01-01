@@ -20,6 +20,57 @@ class FootRoomTest {
     ) = FootRoom(area, standing, screen = 800.dp, low = low, beside = beside, leaving = leaving)
 
     @Test
+    fun draggingToTitleOnlyPreservesTheOpenRouteAndBackTarget() {
+        val detail = RouteView.List.open()
+        val drag = SheetDrag()
+        drag.move(100.dp)
+        val small = detail.height(drag.finish(detail.level))
+        assertEquals(FinderLevel.SMALL, small.level)
+        assertEquals(96.dp, room().sheetHeight(MapUi(routesView = small)))
+        assertEquals(RouteView.List, small.back())
+        assertEquals(detail, small.height(small.level.press()))
+        drag.move(40.dp)
+        assertEquals(small.level, drag.finish(small.level))
+        drag.move((-80).dp)
+        assertEquals(detail.level, drag.finish(small.level))
+        drag.move((-100).dp)
+        assertEquals(FinderLevel.FULL, drag.finish(detail.level))
+        drag.move(40.dp)
+        drag.reset()
+        assertEquals(detail.level, drag.finish(detail.level))
+    }
+
+    @Test
+    fun largeTypeMakesRoomForTheStackedFollowButtonButKeepsTheTitleStop() {
+        val view = RouteView.Map.open()
+        val ui = MapUi(routesView = view)
+        val space = room()
+        assertTrue(space.sheetHeight(ui, 2f) >= space.sheetHeight(ui) + 60.dp)
+        assertEquals(TitleHeight, space.sheetHeight(ui.copy(routesView = view.height(FinderLevel.SMALL)), 2f))
+        assertTrue(space.sheetHeight(ui, 2f) <= space.finder)
+    }
+
+    @Test
+    fun selectedRouteStartsBelowHalfTheMapAndCanExpandInOneStep() {
+        val detail = MapUi(routesView = RouteView.Map.open())
+        val space = room()
+        assertTrue(space.sheetHeight(detail) < space.area / 2)
+        assertTrue(space.sheetHeight(detail) < space.sheetHeight(MapUi(routesView = RouteView.List)))
+        val full = detail.copy(routesView = detail.routesView.height(true))
+        assertTrue(space.sheetHeight(full) > space.sheetHeight(detail))
+        assertEquals(space.sheetHeight(detail), space.sheetHeight(full.copy(routesView = full.routesView.back())))
+    }
+
+    @Test
+    fun `both full sheets leave space for the complete credits touch target`() {
+        val list = MapUi(routesView = RouteView.List, finderLevel = FinderLevel.FULL)
+        val details = MapUi(routesView = RouteView.Map.open().height(true))
+        for (ui in listOf(list, details)) {
+            assertTrue(room().area - FootMargin - room().sheetHeight(ui) >= 48.dp)
+        }
+    }
+
+    @Test
     fun `a pane at the foot gets what the tools, the credits, the strip, the bar's sheet and the gaps leave`() {
         assertEquals(600.dp - 180.dp - 30.dp - FootGaps, room().foot)
         assertEquals(700.dp - 180.dp - 30.dp - 90.dp - 100.dp - FootGaps, room(none.copy(strip = 90.dp, pair = 100.dp), area = 700.dp).foot)

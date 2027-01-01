@@ -4,9 +4,11 @@ import android.app.Application
 import android.content.Context
 import android.content.res.Configuration
 import androidx.test.core.app.ApplicationProvider
+import no.turlink.app.favourites.Favourite
 import no.turlink.app.recording.NumbersFormat
 import no.turlink.app.trips.Box
 import no.turlink.app.trips.LonLatPoint
+import no.turlink.app.ui.map.favouriteRows
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -26,6 +28,16 @@ class RouteWordsTest {
                 Configuration(app.resources.configuration).apply { setLocale(Locale.forLanguageTag(tag)) },
             )
         return RouteWords(NumbersFormat.style(tag)) { id, args -> context.getString(id, *args) }
+    }
+
+    @Test
+    fun favouritesUseNamesAcrossSourcesAndKeepNewestFirst() {
+        val numbered = line.copy(label = RouteLabel.NUMBERED, name = "Lange_stien", number = "12a")
+        val shared = line.copy(id = "b", name = "Til sjøen", communityRevision = "1")
+        val saved = listOf(Favourite("a", 1L, numbered), Favourite("b", 2L, shared))
+        val kept = favouriteRows(saved, words(), null, "Borte")
+        assertEquals(listOf("Til sjøen", "Lange stien"), kept.map { it.title })
+        assertEquals(listOf(true, false), kept.map { it.favourite.byWalker })
     }
 
     private val line =
@@ -52,12 +64,29 @@ class RouteWordsTest {
     private fun said(facts: List<RouteFact>) = facts.joinToString(" · ") { it.text }.replace('\u00a0', ' ')
 
     @Test
+    fun `a listed network shows the mapped length without removing boat crossings twice`() {
+        val body =
+            routeBody("a") {
+                put("shape", "sections").put("sections", 4).put("mapped_m", 7100)
+                put("crossing", "part").put("crossing_m", 1000)
+                remove("length_m")
+            }
+        val row = RoutesJson.page(searchBody(listOf(body)))!!.rows.single()
+        assertEquals("7,1 km · 4 deler", said(words().listFacts(row.summary.copy(grade = null, gradeState = "ungraded"), false)))
+    }
+
+    @Test
     fun `a route is called by its name, its number or what one does on it`() {
         assertEquals("Sti til toppen", words().title(line.copy(name = "Sti_til_toppen")))
         assertEquals("Rute 12a", words().title(line.copy(label = RouteLabel.NUMBERED, name = null, number = "12a")))
         assertEquals("Løype uten navn", words().title(line.copy(label = RouteLabel.UNNAMED, name = null, activity = RouteActivity.SKIING)))
         assertEquals("Båtoverfart", words().title(line.copy(label = RouteLabel.UNNAMED, name = null, crossing = "all")))
         assertEquals("Sti uten navn", words().titleOnMap(null, null, "walking", boat = false))
+        val local = line.copy(name = null, label = RouteLabel.UNNAMED, place = "Sletta")
+        assertEquals("Sti ved Sletta", words().title(local))
+        assertEquals(local, RoutesJson.summaryOf(RoutesJson.write(local)))
+        assertEquals("Ski trail near Sletta", words("en").titleOnMap(null, null, "skiing", boat = false, place = "Sletta"))
+        assertEquals("Båtoverfart", words().titleOnMap(null, null, "walking", boat = true, place = "Sletta"))
     }
 
     @Test

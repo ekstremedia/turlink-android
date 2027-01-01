@@ -462,7 +462,9 @@ private fun PairSheet(
     if (card) {
         Pane(named, RoundedCornerShape(14.dp), content = body)
     } else {
-        Pane(named.fillMaxWidth(), SheetShape, content = body)
+        Pane(named.fillMaxWidth(), SheetShape) {
+            FoldingRouteSheet(title) { body() }
+        }
     }
 }
 
@@ -475,6 +477,8 @@ private fun SheetTitle(
     style = MaterialTheme.typography.titleMedium.copy(fontSize = 17.sp, fontWeight = FontWeight.Bold),
     color = MaterialTheme.colorScheme.onSurface,
     modifier = modifier.semantics { heading() },
+    maxLines = 1,
+    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
 )
 
 /** A [SheetLink] in a row that wraps. It keeps its end of the line there too, whole, since a box that fills the line is what goes down. */

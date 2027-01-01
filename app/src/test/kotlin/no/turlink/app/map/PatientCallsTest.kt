@@ -224,6 +224,26 @@ class PatientCallsTest {
         }
 
     @Test
+    fun `queued route tiles and late answers are withheld while discovery is off`() =
+        runTest {
+            val url = "http://localhost/api/routes/map/v1/10/500/250"
+            ask(url)
+            assertTrue(asked.isEmpty())
+            val calls = map()
+            calls.routes = { true }
+            answer = {
+                calls.routes = { false }
+                it.answered(200, "route")
+            }
+            ask(url)
+            ask(url)
+            assertEquals(1, asked.size)
+            assertEquals(listOf("failed", "failed", "failed"), told)
+            ask(GROUND)
+            assertEquals("200 route", told.last())
+        }
+
+    @Test
     fun `the finder's routes fail at once, as before, and are asked for by MapLibre alone`() =
         runTest {
             answer = { offline() }

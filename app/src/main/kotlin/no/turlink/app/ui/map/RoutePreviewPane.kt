@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -21,7 +22,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -31,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,18 +59,22 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import no.turlink.app.R
 import no.turlink.app.i18n.AppLocale
 import no.turlink.app.routes.OpenRoute
 import no.turlink.app.routes.RouteActivity
+import no.turlink.app.routes.RouteFact
 import no.turlink.app.routes.RouteNotice
 import no.turlink.app.routes.RoutePart
 import no.turlink.app.routes.RoutePick
 import no.turlink.app.routes.RoutePress
 import no.turlink.app.routes.RoutePreview
 import no.turlink.app.routes.RouteProblem
+import no.turlink.app.routes.RouteTerrain
 import no.turlink.app.routes.RouteWords
 import no.turlink.app.routes.WalkerNotes
+import no.turlink.app.routes.partsInOrder
 import no.turlink.app.routes.version
 import no.turlink.app.trips.LonLatPoint
 import no.turlink.app.ui.theme.FramedButton
@@ -75,6 +82,7 @@ import no.turlink.app.ui.theme.Leaving
 import no.turlink.app.ui.theme.MainButton
 import no.turlink.app.ui.theme.Motion
 import no.turlink.app.ui.theme.MotionPane
+import no.turlink.app.ui.theme.WebIcon
 import no.turlink.app.ui.theme.breaksAtHyphens
 import no.turlink.app.ui.theme.wordsAtStart
 import no.turlink.app.ui.warnings.AlongRow
@@ -108,7 +116,6 @@ internal fun RoutePreviewPane(
     val preview = open.preview
     val part = open.part?.let { preview?.parts?.getOrNull(it) }
     val summary = preview?.summary ?: (open.pick as? RoutePick.Listed)?.row?.summary
-    val figures = preview?.let { figuresOf(it, part, words) }.orEmpty()
     val details =
         actions.showcase?.takeIf {
             preview != null &&
@@ -123,28 +130,45 @@ internal fun RoutePreviewPane(
     // Held here and not in the list's rows: a row is composed when it scrolls into sight, and that is while the finger is down.
     val said = still(warnings) { touched }
     val dry = still(wait) { touched }
+    // A delayed terrain answer must not move Follow out from under a finger.
+    val terrain = still(details?.terrain?.get(open.part)) { touched }
+    val figures = preview?.let { figuresOf(it, part, words, terrain) }.orEmpty()
+    val scroll = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val more: () -> Unit = {
+        actions.onShowMore()
+        if (!actions.compact) scope.launch { scroll.animateScrollToItem((scroll.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)) }
+    }
     Box(Modifier.fillMaxSize().semantics { isTraversalGroup = true }.testTag("route-preview")) {
-        LazyColumn(Modifier.fillMaxSize().fingerDown { touched = it }, contentPadding = PaddingValues(bottom = 8.dp)) {
+        LazyColumn(Modifier.fillMaxSize().fingerDown { touched = it }, state = scroll, contentPadding = PaddingValues(bottom = 8.dp)) {
             item(key = "name") {
-                Column(Modifier.padding(top = GAP)) {
-                    Text(
-                        (summary?.let(words::title) ?: words.title(open.pick)).breaksAtHyphens(),
-                        style =
-                            MaterialTheme.typography.headlineSmall.copy(
-                                fontSize = 23.sp,
-                                lineHeight = 28.sp,
-                                lineBreak = LineBreak.Heading,
-                            ),
-                        modifier = Modifier.semantics { heading() }.testTag("route-preview-title"),
-                    )
+                Column(Modifier.padding(top = if (actions.headingShown) 0.dp else GAP)) {
+                    if (!actions.headingShown) {
+                        Text(
+                            (summary?.let(words::title) ?: words.title(open.pick)).breaksAtHyphens(),
+                            style =
+                                MaterialTheme.typography.headlineSmall.copy(
+                                    fontSize = 18.sp,
+                                    lineHeight = 23.sp,
+                                    lineBreak = LineBreak.Heading,
+                                ),
+                            modifier = Modifier.semantics { heading() }.testTag("route-preview-title"),
+                        )
+                    }
                     val facts =
                         when {
+                            part != null && preview != null && (actions.pages != null || preview.partsInOrder().isNotEmpty()) ->
+                                listOf(RouteFact(words.part(part)), RouteFact(words.activity(preview.summary.activity)))
                             part != null && preview != null -> words.facts(part, preview.summary)
                             // Once they are known the length is among the figures, and how far off it is under "Follow".
                             summary != null -> words.facts(summary, position.takeIf { preview == null }, withLength = preview == null)
                             else -> emptyList()
                         }
-                    if (facts.isNotEmpty()) Facts(facts, Modifier.padding(top = 3.dp), MaterialTheme.typography.bodyMedium)
+                    if (actions.pages != null) {
+                        CardLine(facts.map { it.text }, actions.pages)
+                    } else if (facts.isNotEmpty()) {
+                        Facts(facts, Modifier.padding(top = 3.dp), MaterialTheme.typography.bodyMedium)
+                    }
                     preview?.notice?.takeIf { it.byWalker }?.let { Muted(madeBy(it), "route-author", Modifier.padding(top = 3.dp)) }
                     preview?.notes?.let { SharedDate(it) }
                 }
@@ -153,21 +177,48 @@ internal fun RoutePreviewPane(
                 item(key = "state") { Coming(open.problem, waitS, words, actions, eased()) }
                 return@LazyColumn
             }
-            item(key = "figures") {
-                if (figures.isNotEmpty()) RouteDetails(figures, (part?.shape ?: preview.summary.shape).combined, eased().padding(top = GAP))
-            }
-            item(key = "about") { About(preview, part, words, eased()) }
-            preview.notes?.let { item(key = "told") { Told(it, eased()) } }
+            // Keep the selected distance and Follow above even a long route's strip and the elevation profile.
+            val length = figures.firstOrNull { it.tag == "route-details-length" }
+            val quick = actions.phoneSheet && open.looked?.summary?.follow == true
+            val remaining = if (quick && length != null) figures.drop(1) else figures
+            val combined = (part?.shape ?: preview.summary.shape).combined && length != null
             item(key = "warned") {
                 Eased(
                     said?.first?.let { said to it },
                     eased(),
                 ) { (along, first) -> RouteWarned(along, first, Modifier.padding(top = GAP), onWarning) }
             }
-            if (part == null) parts(preview, everyPart, words, actions) { everyPart = true }
+            if (quick) {
+                item(key = "quick-follow") {
+                    Eased(dry) { Text(it, Modifier.padding(top = GAP).testTag("route-preview-wait"), style = plain()) }
+                    RouteActionRow(length, eased()) { Following(open, waitS, words, actions, followed, null, more) }
+                }
+            }
+            if (part != null) {
+                item(key = "position") { PartOverview(preview, open.part, words, actions.onPart) }
+            }
+            if (remaining.isNotEmpty()) {
+                item(key = "figures") { RouteDetails(remaining, combined && !quick, eased().padding(top = GAP)) }
+            }
+            if (details != null) {
+                item(key = "profile") {
+                    val line = if (terrain != null) open.looked?.lines?.singleOrNull() else open.previewed?.lines?.firstOrNull()
+                    Eased(details.takeIf { terrain != null || preview.notes?.profile?.isNotEmpty() == true }, eased()) {
+                        RouteProfile(line, it, words, terrain)
+                    }
+                }
+            }
+            if (combined && quick) {
+                item(key = "total") { MappedTotal(eased().padding(top = GAP)) }
+            }
+            item(key = "about") { About(preview, part, words, eased()) }
             item(key = "follow") {
                 Column(eased()) {
-                    if (open.looked?.summary?.follow == true) Following(open, waitS, words, actions, followed, dry)
+                    if (!actions.phoneSheet &&
+                        open.looked?.summary?.follow == true
+                    ) {
+                        Following(open, waitS, words, actions, followed, dry, more)
+                    }
                     words.whyNot(preview, part)?.let { Muted(it, "route-preview-reason", Modifier.padding(top = GAP)) }
                     Eased(words.going(open.looked ?: preview, position)) { Muted(it, "route-preview-going", Modifier.padding(top = 8.dp)) }
                     words.start(preview)?.takeIf { part == null }?.let {
@@ -175,21 +226,21 @@ internal fun RoutePreviewPane(
                     }
                 }
             }
+            if (part == null) parts(preview, everyPart, words, actions) { everyPart = true }
+            item(key = "rows") {
+                Column(eased().padding(top = GAP)) {
+                    RouteMessagesRow(open, words, days(), report = report)
+                    Eased(said?.takeIf { it.none != null || it.notes.isNotEmpty() }) { RouteWarnings(it) }
+                }
+            }
+            preview.notes?.let { item(key = "told") { Told(it, eased()) } }
             if (details != null) {
-                item(key = "profile") { RouteProfile(open.whole?.lines?.firstOrNull() ?: preview.lines.firstOrNull(), details, words) }
                 item(key = "photos") {
                     Column(eased().padding(top = GAP)) { RouteCarousel(details, actions.onRetry) }
                 }
                 item(key = "places") { RoutePlaces(details) }
             }
-            item(key = "report") { RouteReport(preview.version, report) }
-            item(key = "rows") {
-                Column(eased().padding(top = GAP)) {
-                    Eased(said?.takeIf { it.none != null || it.notes.isNotEmpty() }) { RouteWarnings(it) }
-                    RouteMessagesRow(open, words, days())
-                }
-            }
-            item(key = "foot") { Foot(preview, open.looked?.summary?.follow == true, eased()) }
+            item(key = "foot") { Foot(preview, open.looked?.summary?.follow == true, part == null, words, eased()) }
         }
         // There before its words are, so that their coming is heard, once; over the list, for what is covered is kept from a screen reader;
         // and last of what it reads.
@@ -300,34 +351,25 @@ private fun figuresOf(
     preview: RoutePreview,
     part: RoutePart?,
     words: RouteWords,
+    terrain: RouteTerrain?,
 ): List<RouteFigure> {
     val summary = preview.summary
-    val whole = part == null && !summary.boat && !summary.outing
     val combined = (part?.shape ?: summary.shape).combined
     return buildList {
         words.previewLength(preview, part)?.let {
             val label = if (combined) R.string.routes_details_mapped else R.string.routes_details_length
             add(RouteFigure("route-details-length", stringResource(label), it))
         }
-        preview.notes?.ascentM?.let {
+        (preview.notes?.ascentM ?: terrain?.ascentM)?.let {
             add(RouteFigure("route-details-ascent", stringResource(R.string.route_preview_ascent), words.count(it.roundToInt()) + " m"))
         }
-        preview.notes?.durationS?.takeIf { it > 0 }?.let {
-            val minutes = (it / 60).roundToInt().coerceAtLeast(1)
-            val value =
-                if (minutes < 60) {
-                    stringResource(R.string.units_duration_minutes, words.count(minutes))
-                } else {
-                    stringResource(R.string.units_duration_hours, words.count(minutes / 60), words.count(minutes % 60))
-                }
-            add(RouteFigure("route-details-time", stringResource(R.string.route_preview_time), value))
-        }
-        if (!whole) return@buildList
-        preview.segmentCount?.let {
-            add(RouteFigure("route-details-segments", stringResource(R.string.routes_details_segments), words.count(it)))
-        }
-        preview.roadM?.takeIf { summary.activity == RouteActivity.WALKING }?.let {
-            add(RouteFigure("route-details-road", stringResource(R.string.routes_details_road), words.distance(it.toDouble())))
+        val published =
+            preview.notes
+                ?.durationS
+                ?.takeIf { it > 0 }
+                ?.let { (it / 60).roundToInt().coerceAtLeast(1) }
+        (published ?: terrain?.minutes)?.let {
+            add(RouteFigure("route-details-time", stringResource(R.string.route_preview_time), routeDuration(it, words)))
         }
     }
 }
@@ -341,14 +383,18 @@ private fun RouteDetails(
 ) {
     Column(modifier.fillMaxWidth().testTag("route-details"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         RouteFigures(figures)
-        if (combined && figures.first().tag == "route-details-length") {
-            Text(
-                stringResource(R.string.routes_details_all),
-                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 17.sp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        if (combined) MappedTotal()
     }
+}
+
+@Composable
+private fun MappedTotal(modifier: Modifier = Modifier) {
+    Text(
+        stringResource(R.string.routes_details_all),
+        modifier = modifier,
+        style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = 17.sp),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 /** What the shape means where one length cannot say it, and what one must know of the way. */
@@ -434,7 +480,7 @@ internal fun Told(
     }
 }
 
-/** A route's parts, longest first; the first eight, and [every] one after a press. */
+/** Show the first eight along the trail, retaining each original index for the geometry action. */
 private fun LazyListScope.parts(
     preview: RoutePreview,
     every: Boolean,
@@ -451,10 +497,11 @@ private fun LazyListScope.parts(
             modifier = eased().padding(top = GAP).semantics { heading() }.testTag("route-parts"),
         )
     }
-    itemsIndexed(if (every) preview.parts else preview.parts.take(PARTS_FIRST), key = { index, _ -> "part-$index" }) { index, one ->
+    val order = preview.partsInOrder().ifEmpty { preview.parts }
+    items(if (every) order else order.take(PARTS_FIRST), key = { "part-${it.section}" }) { one ->
         Column(eased()) {
             RouteRowView(words.part(one), words.facts(one), remember(one) { drawingOf(one) }, "route-part-${one.section}") {
-                actions.onPart(index)
+                actions.onPart(preview.parts.indexOf(one))
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         }
@@ -481,6 +528,7 @@ private fun Following(
     actions: RouteActions,
     followed: FollowedRoute?,
     wait: String?,
+    onMore: () -> Unit,
 ) {
     val looked = open.looked ?: return
     val outing = looked.summary.outing
@@ -505,34 +553,50 @@ private fun Following(
                 press == RoutePress.Loading || (press is RoutePress.Failed && waitS != null),
         )
     Eased(asks.takeUnless { refused }) { now ->
-        MainButton(
-            onClick = actions.onFollow,
-            enabled = !now.rests,
-            modifier =
-                Modifier
-                    .padding(top = GAP)
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .testTag("route-follow"),
+        Row(
+            Modifier.fillMaxWidth().padding(top = if (actions.phoneSheet) 0.dp else GAP),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            // On its way, the button itself says so, and nothing under it moves.
-            AnimatedContent(
-                now.loading,
-                transitionSpec = { fadeIn(Motion.small()) togetherWith fadeOut(Motion.small()) using SizeTransform(clip = false) },
-                contentAlignment = Alignment.Center,
-                label = "the words of Follow",
-            ) { loading ->
-                Leaving(loading != now.loading) {
-                    if (loading) {
-                        Text(words.press(RoutePress.Loading, outing, waitS, followed?.name), Modifier.pressSaid(), style = ButtonWords())
-                    } else {
-                        Text(
-                            stringResource(if (outing) R.string.routes_follow_start else R.string.routes_follow_start_route),
-                            style = ButtonWords(),
-                        )
+            MainButton(
+                onClick = actions.onFollow,
+                enabled = !now.rests,
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .testTag("route-follow"),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+            ) {
+                // On its way, the button itself says so, and nothing under it moves.
+                AnimatedContent(
+                    now.loading,
+                    transitionSpec = { fadeIn(Motion.small()) togetherWith fadeOut(Motion.small()) using SizeTransform(clip = false) },
+                    contentAlignment = Alignment.Center,
+                    label = "the words of Follow",
+                ) { loading ->
+                    Leaving(loading != now.loading) {
+                        if (loading) {
+                            Text(
+                                words.press(RoutePress.Loading, outing, waitS, followed?.name),
+                                Modifier.pressSaid(),
+                                style = ButtonWords(),
+                            )
+                        } else {
+                            Text(
+                                stringResource(if (outing) R.string.routes_follow_start else R.string.routes_follow_start_route),
+                                style = ButtonWords(),
+                            )
+                        }
                     }
                 }
             }
+            val more = stringResource(R.string.nav_more)
+            FramedButton(
+                onClick = onMore,
+                modifier = Modifier.size(48.dp).semantics { contentDescription = more }.testTag("route-more"),
+                contentPadding = PaddingValues(0.dp),
+            ) { WebIcon(R.drawable.ic_web_ellipsis, size = 22.dp) }
         }
     }
     // Why it did not go, or that the route was updated meanwhile and the press has to be made again.
@@ -560,6 +624,8 @@ private fun Modifier.pressSaid() = semantics { liveRegion = LiveRegionMode.Polit
 private fun Foot(
     preview: RoutePreview,
     follow: Boolean,
+    whole: Boolean,
+    words: RouteWords,
     modifier: Modifier,
 ) {
     Column(modifier) {
@@ -574,6 +640,20 @@ private fun Foot(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(top = 12.dp).testTag("route-follow-note"),
             )
+        }
+        val summary = preview.summary
+        if (whole && !summary.boat && !summary.outing && summary.activity == RouteActivity.WALKING) {
+            preview.roadM?.let { metres ->
+                Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(stringResource(R.string.routes_details_road), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        words.distance(metres.toDouble()),
+                        Modifier.testTag("route-details-road"),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+            }
         }
         if (preview.notice.byWalker) {
             WalkerCredit(preview.notice, preview.notes)

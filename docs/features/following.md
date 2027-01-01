@@ -4,7 +4,7 @@
 
 ## Following a route
 
-- **What a person sees and can do** — Open the purple route and blue recording from separate halves of the bar. Choose an optional goal. Walk either direction without an arrival prompt.
+- **What a person sees and can do** — Open the purple route and blue recording from separate halves of the bar. Tap or drag the phone handle (`route-handle`) to fold either menu to its title and restore it. Following and recording continue. Choose an optional goal. Walk either direction without an arrival prompt.
 - **Rules it obeys** — R9, R27, R36, R38, R40, R41. Keep the route on device before starting. Warn only by request after two fixes beyond 50 m. Return within 40 m. Show missing position after 30 s.
 - **Decisions behind it** — [D18](../decisions/foundations.md#d18) · [D29](../decisions/maps.md#d29) · [D32](../decisions/maps.md#d32) · [D34](../decisions/maps.md#d34) · [D35](../decisions/maps.md#d35) · [D36](../decisions/maps.md#d36) · [D55](../decisions/controls.md#d55) · [D59](../decisions/controls.md#d59) · [D89](../decisions/guidance.md#d89) · [D90](../decisions/guidance.md#d90)
 - **Shared across platforms** — Keep one sheet open. Reaching a goal clears it. Show metre distances below 1 km, then kilometres to one decimal.
@@ -17,6 +17,15 @@
 
 Keep the route purple and the recording blue. Show exact metres under 100 m, then tens of metres below 1 km. Clear a
 goal when reached. The sheet for either activity closes the other.
+
+“Om turen” (`map-follow-about`) opens the full route details or the saved walk review without a list.
+For a public route, use the followed part only if the publication still matches the saved revision. Close returns
+to guidance. Hide the action while recording and for link walks. See [D121](../decisions/guidance.md#d121).
+
+On Android phones the centred line (`route-handle`, “Endre høyden på panelet” / “Resize panel”) stays above the scrolling content, as on the
+[route sheets](routes.md#marked-routes). Tap or pull down to leave the title visible. Tap or pull up to restore the
+controls at the same scroll position. The goal, alerts and recording continue. Side cards have no handle. Covered by
+`FollowPairTest` and `.maestro/follow.yaml`.
 
 Following outlives the screen. Opening the app again shows the route that is still followed, for the guest or account
 that chose it. Another account or Log out ends it. A login that ends elsewhere does not, also when the system starts the

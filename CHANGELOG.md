@@ -5,6 +5,15 @@ Record Google Play dates and versions only after public availability is confirme
 
 ## Unreleased
 
+- 2027-01-01 · [turlink#95](https://github.com/ekstremedia/turlink/issues/95) · Tap or pull down the line above a route or recording to see more of the map. The row stays the same colour when pressed, and reopening the panel preserves your scroll position, also in My tracks and the list of routes at a crossing. The map stays where you left it when you fold the playback controls or come back from another screen.
+- 2027-01-01 · [turlink#89](https://github.com/ekstremedia/turlink/issues/89) · Choose a walk from the overlap list to open its review directly. The arrows bring each route back into view after a pan. Hold a section in the strip to see its line and tap to choose it. The info circle beside a walk’s name opens the review, with the date and recorded start and finish times.
+
+- 2027-01-01 · [turlink#89](https://github.com/ekstremedia/turlink/issues/89) · Tap a route to see it on the map with Follow beside the distance. Drag the handle down to the title for more map space, or up for details. The same handle works while following or recording.
+- 2027-01-01 · [turlink#89](https://github.com/ekstremedia/turlink/issues/89) · Tap a solid green track to review your walk, even over a public route. Hold a row to see where it goes. Favourites shows saved routes together by name. Walking routes turn a deeper purple under the heatmap so they stand out from the coloured walks.
+
+- 2027-01-01 · [turlink#89](https://github.com/ekstremedia/turlink/issues/89) · The heatmap now uses thin blue-to-red lines so you can tell nearby walks apart and see the terrain underneath.
+
+- 2027-01-01 · [turlink#89](https://github.com/ekstremedia/turlink/issues/89) · See walking routes as the map opens. Tap a line to compare walks and routes, then open the section you want to follow. Its distance, climb, time and profile help you choose. Find routes now separates public routes, your walks and favourites. The map follows a name search, and the heatmap has a scale in Layers. Close clears the choice and Back returns one step. Fit and rotation keep the open walk or route in view.
 - 2027-01-01 · [What your own build can do](docs/dev-environment.md#what-your-own-build-can-do) · The source is public. Explain what a build of your own can reach, and what only the maintainer can sign and publish.
 - 2027-01-01 · [Review and merge](CONTRIBUTING.md#review-and-merge) · Run the full test suite on every pull request before it can merge, and check its description and changelog, as the web project does. An update that did not compile had reached `main`. Tester builds now start from a branch.
 

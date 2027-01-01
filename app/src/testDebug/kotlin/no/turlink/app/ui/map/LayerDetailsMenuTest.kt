@@ -1,18 +1,29 @@
 package no.turlink.app.ui.map
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import no.turlink.app.map.MapDetails
 import no.turlink.app.ui.theme.TurLinkForestTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -26,6 +37,8 @@ class LayerDetailsMenuTest {
     @get:Rule
     val compose = createComposeRule()
 
+    private val heatOn = mutableStateOf(false)
+    private var routesPressed = false
     private val asked = mutableListOf<MapDetails>()
 
     private val buttons = ZoomButtons(onIn = {}, onOut = {}, canIn = true, canOut = true)
@@ -33,14 +46,18 @@ class LayerDetailsMenuTest {
     private fun show(
         details: MapDetails,
         foot: LayersFoot = LayersFoot(onFullscreen = null, zoom = buttons),
+        signedIn: Boolean = false,
     ) = compose.setContent {
         TurLinkForestTheme(darkTheme = false) {
             LayersMenu(
                 satellite = false,
-                heat = HeatMenu(on = false, friends = false, signedIn = false, note = null, askSignIn = false),
+                routes = true,
+                activity = "Gåtur",
+                onRoutes = { routesPressed = true },
+                heat = HeatMenu(on = heatOn.value, friends = false, signedIn = signedIn, note = null, askSignIn = false),
                 details = details,
                 onPick = {},
-                onHeat = {},
+                onHeat = { heatOn.value = !heatOn.value },
                 onHeatFriends = {},
                 onSignIn = {},
                 onDetails = asked::add,
@@ -68,10 +85,39 @@ class LayerDetailsMenuTest {
         compose.onNodeWithText("Høydekurver").assertExists()
         compose.onNodeWithText("Hytter").assertExists()
         compose.onNodeWithText("Fjelltopper").assertExists()
+        assertSwitch("map-routes", "På")
+        compose.onNodeWithText("Turruter · Gåtur").performClick()
+        assertEquals(true, routesPressed)
         assertSwitch("map-layer-paths", "Av")
         assertSwitch("map-layer-contours", "Av")
         assertSwitch("map-layer-huts", "På")
         assertSwitch("map-layer-peaks", "På")
+    }
+
+    @Test
+    fun `Layers explains both ends of the scale only while the heatmap is on`() {
+        show(MapDetails(), signedIn = true)
+        compose.onNodeWithText("1 tur").assertDoesNotExist()
+        compose.onNodeWithTag("map-layer-heatmap").performScrollTo().performClick()
+        compose.onNodeWithText("1 tur").assertExists()
+        compose.onNodeWithText("12 eller flere").assertExists()
+        compose.onNodeWithTag("map-layer-heatmap").performClick()
+        compose.onNodeWithText("12 eller flere").assertDoesNotExist()
+    }
+
+    @Test
+    fun `at double text size the two labels are read together and do not overlap`() {
+        compose.setContent {
+            TurLinkForestTheme(darkTheme = true) {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                    Box(Modifier.width(200.dp)) { HeatScale() }
+                }
+            }
+        }
+        compose.onNode(hasText("1 tur") and hasText("12 eller flere")).assertExists()
+        val first = compose.onNodeWithText("1 tur", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val last = compose.onNodeWithText("12 eller flere", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        assertTrue(first.right <= last.left)
     }
 
     @Test
