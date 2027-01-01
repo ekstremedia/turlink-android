@@ -261,7 +261,8 @@ fun MapScreen(
             model.followTrips()
         }
     }
-    LaunchedEffect(inFront, LocalWindowInfo.current.containerSize) { if (inFront) model.mapOpened() }
+    val opened = LocalWindowInfo.current.containerSize
+    LaunchedEffect(inFront, opened) { if (inFront) model.mapOpened(opened) }
     LaunchedEffect(inFront) {
         // A request made over another screen waits for the map.
         if (!inFront) return@LaunchedEffect
@@ -1584,7 +1585,7 @@ internal fun MapPaneLayer(
                     it,
                     language,
                     reviewActions,
-                    Modifier.onSizeChanged { reviewRoom.foot = it }.padding(horizontal = 12.dp).heightIn(max = reviewMost),
+                    Modifier.onSizeChanged { reviewRoom.controls(it, window) }.padding(horizontal = 12.dp).heightIn(max = reviewMost),
                     showProfile = !lowScreen,
                 )
             }

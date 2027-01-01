@@ -6,6 +6,7 @@ import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.AndroidViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -1101,14 +1102,22 @@ class MapScreenModel(
         mutableCamera.value = to
     }
 
-    /** The map's view has been made (anew). It starts at [camera]; with none known, the route in front of the person is framed. */
-    fun mapOpened() {
+    /** The window the map last stood in. */
+    private var openedIn: IntSize? = null
+
+    /**
+     * The map's view has been made (anew). It starts at [camera]; with none known, the route in front of the person is framed.
+     * An opened route is fitted again in another [window] alone: coming back from another screen leaves the map where it was.
+     */
+    fun mapOpened(window: IntSize = IntSize.Zero) {
+        val resized = window != openedIn
+        openedIn = window
         val waiting = unfinishedMove
         if (waiting != null) {
             taken = null
             commandChannel.trySend(waiting)
         } else if (routes.state.value.open != null) {
-            routes.refit()
+            if (resized) routes.refit()
         } else if (mutableCamera.value == null) {
             val route =
                 browse.state.value.review

@@ -451,11 +451,10 @@ private fun PairSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val named = modifier.semantics { paneTitle = title }.testTag(tag)
-    val scroll = rememberScrollState()
     val body: @Composable () -> Unit = {
         // What is higher than its room scrolls.
         Column(
-            Modifier.fillMaxWidth().verticalScroll(scroll).padding(horizontal = 16.dp, vertical = 14.dp),
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(SheetGap),
             content = content,
         )

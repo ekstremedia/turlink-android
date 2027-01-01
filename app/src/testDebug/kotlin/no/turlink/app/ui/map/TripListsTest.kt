@@ -205,6 +205,18 @@ class TripListsTest {
     }
 
     @Test
+    fun `folding the list to its title and opening it again keeps the place in it`() {
+        mine((1..40).map { row("trip-$it", "Tur $it") })
+        node("map-mine-list").performScrollToNode(hasTestTag("map-trip-trip-30"))
+        node("map-trip-trip-30").assertIsDisplayed()
+        node("route-handle").performClick()
+        node("map-mine-list").assertDoesNotExist()
+        node("route-handle").performClick()
+        node("map-trip-trip-30").assertIsDisplayed()
+        node("route-handle").assertContentDescriptionEquals("Endre høyden på panelet")
+    }
+
+    @Test
     fun `the eye shows one trip and opens nothing, the row opens it and changes nothing`() {
         mine()
         node("map-trip-show-far")

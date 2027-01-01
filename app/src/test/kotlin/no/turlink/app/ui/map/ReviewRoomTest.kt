@@ -14,8 +14,24 @@ class ReviewRoomTest {
         ReviewRoom().apply {
             header = 108
             card = 128
-            foot = IntSize(400, 184)
+            controls(IntSize(400, 184), IntSize(411, 923))
         }
+
+    @Test
+    fun `folding the controls leaves the map where it is, and a new window measures them afresh`() {
+        val window = IntSize(411, 923)
+        val open = room.frame(window, running = false, base = 76)
+        for (height in listOf(150, 96, 184)) {
+            room.controls(IntSize(400, height), window)
+            assertEquals(open, room.frame(window, running = false, base = 76))
+        }
+        room.controls(IntSize(400, 210), window)
+        assertEquals("the profile has come", 286, room.frame(window, running = false, base = 76)!!.bottom)
+
+        val low = IntSize(411, 500)
+        room.controls(IntSize(400, 120), low)
+        assertEquals(196, room.frame(low, running = false, base = 76)!!.bottom)
+    }
 
     @Test
     fun `rotation keeps the measured card but moves playback out of the bottom margin`() {
@@ -58,10 +74,10 @@ class ReviewRoomTest {
     @Test
     fun `only a completed walk waits for the controller and reserves its width`() {
         val size = IntSize(923, 411)
-        room.foot = IntSize.Zero
+        room.controls(IntSize.Zero, size)
         assertNull(room.frame(size, running = false, base = 52, right = 86))
         assertEquals(86, room.frame(size, running = true, base = 52, right = 86)!!.column!!.playback)
-        room.foot = IntSize(400, 184)
+        room.controls(IntSize(400, 184), size)
         assertEquals(86, room.frame(size, running = true, base = 52, right = 86)!!.column!!.playback)
     }
 }

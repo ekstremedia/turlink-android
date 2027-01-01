@@ -3,6 +3,7 @@ package no.turlink.app.ui.map
 import android.Manifest
 import android.app.Application
 import android.os.Looper
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
@@ -568,6 +569,33 @@ class MapLinkModelTest {
         model.routes.finder.back()
         idle()
         assertEquals(LatLon(61.62, 8.28), (last() as? MapCommand.Show)?.view?.centre)
+    }
+
+    @Test
+    fun `coming back to the map keeps the view beside an opened route, and a new window fits it again`() {
+        val upright = IntSize(1080, 2400)
+        model.mapOpened(upright)
+        camera()
+        open(mailed())
+        eventually { shownRoute() }
+        idle()
+        assertEquals(framed, (last() as? MapCommand.Fit)?.target?.points)
+
+        // The fit is done. The person moves the map, looks at Settings and comes back.
+        model.viewSettled(
+            no.turlink.app.trips
+                .SettledView(
+                    no.turlink.app.trips
+                        .Box(10.0, 60.0, 10.3, 60.3),
+                    11.0,
+                ),
+        )
+        camera()
+        model.mapOpened(upright)
+        assertNull(last())
+
+        model.mapOpened(IntSize(2400, 1080))
+        assertEquals(framed, (last() as? MapCommand.Fit)?.target?.points)
     }
 
     @Test

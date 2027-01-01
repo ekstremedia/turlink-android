@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,7 +33,10 @@ import no.turlink.app.R
 import no.turlink.app.ui.theme.Motion
 import kotlin.math.roundToInt
 
-/** Content-sized route menus can fold to their title. Measure the open content so the handle follows the finger immediately. */
+/**
+ * Content-sized route menus can fold to their title. Measure the open content so the handle follows the finger immediately.
+ * The content leaves while folded. What it saves, such as the place in a list, is there when it opens again.
+ */
 @Composable
 internal fun FoldingRouteSheet(
     title: String,
@@ -47,6 +51,7 @@ internal fun FoldingRouteSheet(
         return
     }
     val drag = remember { SheetDrag() }
+    val kept = rememberSaveableStateHolder()
     var folded by remember { mutableStateOf(false) }
     val level =
         when {
@@ -64,13 +69,18 @@ internal fun FoldingRouteSheet(
         label = "Route menu",
     )
     Column(Modifier.fillMaxWidth()) {
-        RouteHandle(level, drag, { next ->
-            when {
-                next == level -> Unit
-                next == FinderLevel.FULL && openDetails != null -> openDetails()
-                else -> folded = !folded
-            }
-        })
+        RouteHandle(
+            level,
+            drag,
+            changeHeight = { next ->
+                when {
+                    next == level -> Unit
+                    next == FinderLevel.FULL && openDetails != null -> openDetails()
+                    else -> folded = !folded
+                }
+            },
+            label = stringResource(if (openDetails != null) R.string.routes_expand else R.string.finder_routes_panel_size),
+        )
         val atTitle = folded && hidden == travel.toFloat() && distance >= 0f
         if (atTitle && foldedTitle != null) {
             foldedTitle()
@@ -98,7 +108,7 @@ internal fun FoldingRouteSheet(
                         val exposed = (body.height - hidden.roundToInt()).coerceIn(small, body.height)
                         layout(body.width, exposed) { body.placeRelative(0, 0) }
                     }.onSizeChanged { travel = (it.height - handleSize).coerceAtLeast(0) },
-            ) { content() }
+            ) { kept.SaveableStateProvider("content", content) }
         }
     }
 }

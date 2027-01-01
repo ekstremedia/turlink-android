@@ -11,7 +11,20 @@ internal class ReviewRoom {
     var header by mutableIntStateOf(0)
     var card by mutableIntStateOf(0)
     var foot by mutableStateOf(IntSize.Zero)
+        private set
     var credits by mutableIntStateOf(0)
+
+    private var measuredIn = IntSize.Zero
+
+    /** The room the controls take when open. Folding them gives a lower height in the same [window], which must not move the map. */
+    fun controls(
+        size: IntSize,
+        window: IntSize,
+    ) {
+        val folding = window == measuredIn && size.width == foot.width
+        foot = if (folding) IntSize(size.width, maxOf(size.height, foot.height)) else size
+        measuredIn = window
+    }
 
     /**
      * [base] includes the navigation bar and credits. When the tools and cutout take [right] pixels

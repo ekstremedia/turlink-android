@@ -22,7 +22,7 @@ goal when reached. The sheet for either activity closes the other.
 For a public route, use the followed part only if the publication still matches the saved revision. Close returns
 to guidance. Hide the action while recording and for link walks. See [D121](../decisions/guidance.md#d121).
 
-On Android phones the centred line (`route-handle`) stays above the scrolling content, as on the
+On Android phones the centred line (`route-handle`, “Endre høyden på panelet” / “Resize panel”) stays above the scrolling content, as on the
 [route sheets](routes.md#marked-routes). Tap or pull down to leave the title visible. Tap or pull up to restore the
 controls at the same scroll position. The goal, alerts and recording continue. Side cards have no handle. Covered by
 `FollowPairTest` and `.maestro/follow.yaml`.
