@@ -17,6 +17,10 @@ updates:
       gradle-security:
         applies-to: "security-updates"
         update-types: ["minor", "patch"]
+    ignore:
+      # Later clients call java.util.HexFormat, which Android has from version 14 (D105). Security fixes still arrive.
+      - dependency-name: "org.altcha:altcha"
+        update-types: ["version-update:semver-major", "version-update:semver-minor", "version-update:semver-patch"]
 
   - package-ecosystem: "github-actions"
     directory: "/"

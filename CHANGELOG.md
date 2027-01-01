@@ -14,6 +14,8 @@ Record Google Play dates and versions only after public availability is confirme
 - 2027-01-01 · [turlink#89](https://github.com/ekstremedia/turlink/issues/89) · The heatmap now uses thin blue-to-red lines so you can tell nearby walks apart and see the terrain underneath.
 
 - 2027-01-01 · [turlink#89](https://github.com/ekstremedia/turlink/issues/89) · See walking routes as the map opens. Tap a line to compare walks and routes, then open the section you want to follow. Its distance, climb, time and profile help you choose. Find routes now separates public routes, your walks and favourites. The map follows a name search, and the heatmap has a scale in Layers. Close clears the choice and Back returns one step. Fit and rotation keep the open walk or route in view.
+- 2027-01-01 · [What your own build can do](docs/dev-environment.md#what-your-own-build-can-do) · The source is public. Explain what a build of your own can reach, and what only the maintainer can sign and publish.
+- 2027-01-01 · [Review and merge](CONTRIBUTING.md#review-and-merge) · Run the full test suite on every pull request before it can merge, and check its description and changelog, as the web project does. An update that did not compile had reached `main`. Tester builds now start from a branch.
 
 - 2026-12-31 · [turlink#84](https://github.com/ekstremedia/turlink/issues/84) · Tap a saved walk’s map to place a marker or move a photo. Choose a type by icon and keep the map in view while filling in the form. The editor and route suggestions now use the app’s theme so fields and buttons stay legible in dark mode.
 

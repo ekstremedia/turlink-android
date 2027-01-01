@@ -1,0 +1,46 @@
+name: Pull request review
+
+on:
+    pull_request:
+        types: [opened, edited, synchronize, reopened, ready_for_review]
+    pull_request_review:
+        types: [submitted, dismissed, edited]
+
+permissions:
+    contents: read
+    pull-requests: read
+
+# Edits and reviews should never cancel the build or the browser tests.
+concurrency:
+    group: contribution-${{ github.event.pull_request.number }}
+    cancel-in-progress: true
+
+jobs:
+    contribution:
+        name: Contribution
+        runs-on: ubuntu-latest
+        timeout-minutes: 3
+        steps:
+            # Read current metadata even on a rerun. Never interpolate contributor text into shell commands.
+            - name: Read the pull request and its reviews
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  NUMBER: ${{ github.event.pull_request.number }}
+              run: |
+                  endpoint="repos/$GITHUB_REPOSITORY/pulls/$NUMBER"
+                  gh api "$endpoint" > "$RUNNER_TEMP/pull.json"
+                  gh api --paginate --slurp "$endpoint/reviews?per_page=100" > "$RUNNER_TEMP/reviews.json"
+
+            - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+              with:
+                  persist-credentials: false
+                  fetch-depth: 2
+
+            - name: Check the description, changelog and approval
+              run: |
+                  # The rules on main judge every pull request, the owner's too, so none can loosen its own check.
+                  # Only a base from before these rules lacks them. Then the pull request brings its own.
+                  export RULES=HEAD^1
+                  git cat-file -e "$RULES:scripts/check-pr.mjs" 2>/dev/null || RULES=HEAD
+                  git show "$RULES:scripts/check-pr.mjs" > "$RUNNER_TEMP/check-pr.mjs"
+                  node "$RUNNER_TEMP/check-pr.mjs" --github

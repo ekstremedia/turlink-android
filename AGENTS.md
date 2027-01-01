@@ -18,8 +18,10 @@ Read [Contributing](CONTRIBUTING.md), [Handoff](HANDOFF.md) and
 - Read the server's `docs/app-api.md`, `docs/map-screen.md` and `docs/design.md` alongside
   the [mobile feature log](docs/mobile-features.md) before changing shared features.
   Update the contract first for a new test tag or API change. Pair PRs by branch name.
-- Commit each finished step and open a PR with local results. CI needs both an explicit
-  request and the `ci` label. Get permission before merging. A maintainer request to
+- Commit each finished step and open a PR with local results, using the
+  [template](.github/pull_request_template.md). CI runs by itself, and the full suite must pass
+  once before a merge ([how it works](CONTRIBUTING.md#review-and-merge)). Get permission before
+  merging. Turn on auto-merge only when the owner says that this PR may merge. A maintainer request to
   “build app” or “build the app” authorizes the [Firebase tester release](#android-builds).
 
 ## Android builds
@@ -27,7 +29,8 @@ Read [Contributing](CONTRIBUTING.md), [Handoff](HANDOFF.md) and
 - For a maintainer's app build request, run `./MakeBuild.sh --notes "…"` with short
   Norwegian tester notes. The request includes pushing the version bump, signing the APK,
   distributing it to the configured Firebase tester group and recording the production
-  build on GitHub. Do not ask for a second confirmation. Verify distribution and report
+  build on GitHub. Build from a branch, since `main` only takes pull requests.
+  Do not ask for a second confirmation. Verify distribution and report
   the version and build number. Never edit the version code manually.
 - For an explicitly local signed APK, use `./MakeBuild.sh --no-upload`. For emulator
   or USB requests use [the specified target](docs/dev-environment.md). Publishing to

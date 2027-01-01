@@ -51,6 +51,12 @@ if [ "$DO_UPLOAD" -eq 1 ] && [ -z "$RELEASE_NOTES" ]; then
   die "--notes is required for an upload (Norwegian, a few lines: what changed and what to try)."
 fi
 
+# GitHub takes changes to main through pull requests alone. Stop before the bump is committed, not at the push.
+if [ "$DO_UPLOAD" -eq 1 ] && [ "$DO_BUMP" -eq 1 ] && [ "$(git symbolic-ref --short -q HEAD)" = "main" ]; then
+  die "main only takes pull requests, so the new versionCode cannot be pushed there.
+       Check out a branch first, for example: git switch -c release/tester-build"
+fi
+
 # Read only these settings, as data. Never execute a checkout's environment file.
 if [ "$DO_UPLOAD" -eq 1 ]; then
   settings="$HOME/.turlink-keys/firebase-distribution.env"

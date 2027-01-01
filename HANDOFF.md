@@ -5,6 +5,16 @@
 - [Decisions](docs/decisions.md) explain the numbered references in code.
 - [Setup and distribution](docs/dev-environment.md) covers local and signed builds.
 
+## The public repository
+
+The source has been public since 1 January 2027. Everything in branches, issues, pull requests and CI logs can be read
+and copied by anybody, also after it is deleted.
+
+- The rules for `main` are rulesets on GitHub, the same as in the [server project](https://github.com/ekstremedia/turlink).
+  [Review and merge](CONTRIBUTING.md#review-and-merge) explains them. Nobody can push to `main`, so build for testers from a branch.
+- `scripts/ci-plan.mjs` and `scripts/check-pr.mjs` are copies of the server's. Change both projects together.
+- Approve a first-time contributor's CI run only after reading the diff. Releases on GitHub record a build and hold no APK.
+
 ## Before a release
 
 Run `make verify` and the [emulator flows](docs/agent-testing.md).
