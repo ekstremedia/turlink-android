@@ -1,9 +1,13 @@
 package no.turlink.app.ui.map
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.IntSize
 
 /** Keep the last measurements across rotation. A card that still fits need not report a new size. */
@@ -48,6 +52,13 @@ internal class ReviewRoom {
             }
         return ReviewFrame(window, header + card, bottom, column)
     }
+}
+
+/** Kept out of the map's large layout function, which has no registers to spare (D91). */
+@Composable
+internal fun ReviewRoom.measureControls(): Modifier {
+    val window = LocalWindowInfo.current.containerSize
+    return Modifier.onSizeChanged { controls(it, window) }
 }
 
 /** A change to the window alone must also trigger a fresh fit. All measurements are pixels. */

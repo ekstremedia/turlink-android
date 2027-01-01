@@ -1585,7 +1585,7 @@ internal fun MapPaneLayer(
                     it,
                     language,
                     reviewActions,
-                    Modifier.onSizeChanged { reviewRoom.controls(it, window) }.padding(horizontal = 12.dp).heightIn(max = reviewMost),
+                    reviewRoom.measureControls().padding(horizontal = 12.dp).heightIn(max = reviewMost),
                     showProfile = !lowScreen,
                 )
             }
