@@ -1,0 +1,36 @@
+name: Auto-merge label
+
+# GitHub's list of pull requests does not show which ones will merge by themselves. A label does.
+#
+# `pull_request` gives a fork no right to label, and does not run while there is a conflict. `pull_request_target` does,
+# with this file as it is on main. That is safe only as long as nothing of the pull request is checked out or run here.
+on:
+    pull_request_target:
+        types: [auto_merge_enabled, auto_merge_disabled]
+
+permissions: {}
+
+# On and off in quick succession: one at a time, and the last one reads how it ended.
+concurrency:
+    group: auto-merge-label-${{ github.event.pull_request.number }}
+
+jobs:
+    label:
+        name: Auto-merge label
+        runs-on: ubuntu-latest
+        timeout-minutes: 3
+        permissions:
+            pull-requests: write
+        steps:
+            - name: Add or remove the label
+              env:
+                  GH_TOKEN: ${{ github.token }}
+                  NUMBER: ${{ github.event.pull_request.number }}
+              run: |
+                  labels="repos/$GITHUB_REPOSITORY/issues/$NUMBER/labels"
+                  on=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$NUMBER" --jq '.auto_merge != null')
+                  if [ "$on" = true ]; then
+                      gh api "$labels" --silent -f 'labels[]=auto-merge'
+                  elif gh api "$labels?per_page=100" --jq '.[].name' | grep -qx auto-merge; then
+                      gh api "$labels/auto-merge" --silent -X DELETE
+                  fi
