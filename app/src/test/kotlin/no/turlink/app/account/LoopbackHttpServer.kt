@@ -56,15 +56,18 @@ class LoopbackHttpServer : AutoCloseable {
     /** The address to give the client, without a trailing slash. */
     val url: String = "http://127.0.0.1:${socket.localPort}"
 
-    init {
+    private val server =
         thread(isDaemon = true, name = "loopback-http") {
             while (!socket.isClosed) {
                 runCatching { socket.accept().use(::serve) }
             }
         }
-    }
 
-    override fun close() = socket.close()
+    /** Also waits for the thread: on Linux one that is still in `accept` takes one more connection after the socket is closed. */
+    override fun close() {
+        socket.close()
+        server.join(1_000)
+    }
 
     private fun serve(connection: Socket) {
         val input = connection.getInputStream()
