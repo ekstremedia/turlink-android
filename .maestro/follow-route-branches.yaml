@@ -7,6 +7,10 @@ appId: no.turlink.app
     permissions:
       location: allow
       notifications: allow
+- extendedWaitUntil:
+    visible:
+      id: "map-dock"
+    timeout: 20000
 - tapOn:
     id: "map-locate"
 - extendedWaitUntil:
@@ -28,8 +32,17 @@ appId: no.turlink.app
     id: "route-row-${ID}"
 - extendedWaitUntil:
     visible:
-      id: "route-follow"
+      id: "route-preview"
     timeout: 20000
+# Open the full phone sheet. Follow can move below the fold once terrain arrives.
+- tapOn:
+    id: "route-handle"
+- scrollUntilVisible:
+    element:
+      id: "route-follow"
+    timeout: 15000
+- assertVisible:
+    id: "route-more"
 - takeScreenshot: branching-route-look
 - tapOn:
     id: "route-follow"

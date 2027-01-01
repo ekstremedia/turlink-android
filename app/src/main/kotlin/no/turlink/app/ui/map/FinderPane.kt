@@ -30,6 +30,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -50,6 +51,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -107,6 +109,7 @@ internal fun FinderPane(
     /** Null over a view's own list, which has the two views' tabs there. */
     head: PaneHead? = null,
     detail: DetailHead? = null,
+    rowFocus: RouteRowFocus? = null,
     /** What its ground has round it ([toTheEdges]); [height] is without it. */
     around: PaddingValues = NothingAround,
     level: FinderLevel? = null,
@@ -132,6 +135,8 @@ internal fun FinderPane(
                 if (head != null) BackTo(head) { steps.back(head.onBack) }
                 RouteCardHead(
                     name = detail.name,
+                    // A partially scrolled row must not clip the heading's accessibility bounds.
+                    modifier = Modifier.zIndex(1f),
                     onOpen = null,
                     onClose = { steps.press(onClose) },
                     star = star?.let { { Star(it) } },
@@ -183,7 +188,11 @@ internal fun FinderPane(
                 transitionSpec = { Motion.fade() togetherWith Motion.fadeAway() },
                 label = "the finder's view",
             ) { shown ->
-                Leaving(shown != tab, Modifier.fillMaxSize()) { if (shown == FinderTab.PUBLIC) public() else mine() }
+                Leaving(shown != tab, Modifier.fillMaxSize()) {
+                    CompositionLocalProvider(LocalRouteRowFocus provides rowFocus.takeIf { detail == null }) {
+                        if (shown == FinderTab.PUBLIC) public() else mine()
+                    }
+                }
             }
         }
     }

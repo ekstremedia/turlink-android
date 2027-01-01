@@ -54,6 +54,25 @@ class RouteViewTest {
     }
 
     @Test
+    fun rotatingAnExpandedDetailIntoAColumnLeavesOnlyOneVisibleBackStep() {
+        assertEquals(card, card.open().height(true).back(wide = true))
+        assertEquals(
+            RouteView.List,
+            RouteView.List
+                .open()
+                .height(true)
+                .back(wide = true),
+        )
+        assertEquals(
+            RouteView.Map,
+            RouteView.Map
+                .open()
+                .height(true)
+                .back(wide = true),
+        )
+    }
+
+    @Test
     fun pagesWrapAndTheWalkKeepsItsOwnReviewAndTheCardBehindIt() {
         val last = card.page(-1)
         assertEquals(walk, last.current)

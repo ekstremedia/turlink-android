@@ -78,10 +78,12 @@ import no.turlink.app.trips.Box
 import no.turlink.app.trips.BrowseApi
 import no.turlink.app.trips.FakeBrowseApi
 import no.turlink.app.trips.FinderGroups
+import no.turlink.app.trips.FinderRow
 import no.turlink.app.trips.FollowAim
 import no.turlink.app.trips.LonLatPoint
 import no.turlink.app.trips.MemoryTripsCache
 import no.turlink.app.trips.SettledView
+import no.turlink.app.trips.TracksView
 import no.turlink.app.trips.TripsCache
 import no.turlink.app.trips.sharedBody
 import no.turlink.app.trips.sharedItem
@@ -309,6 +311,54 @@ class MapScreenModelTest {
         eventually { model.ui.value.takeIf { it.finish } }
         assertFalse(recorder.state.value.reminder)
         assertEquals(Phase.PAUSED, recorder.state.value.phase)
+    }
+
+    @Test
+    fun `deleting the walk in review releases the map even without pressing Back`() {
+        walkOf(Owners.GUEST, "deleted")
+        model.openReview("deleted")
+        eventually {
+            model.browse.state.value.review
+                ?.trip
+        }
+        assertEquals(RouteView.Step.REVIEW, model.ui.value.routesView.step)
+
+        runBlocking { model.browse.remove("deleted") }
+        idle()
+
+        assertNull(model.browse.state.value.review)
+        assertEquals(RouteView.Map, model.ui.value.routesView)
+    }
+
+    @Test
+    fun `Back from a walk still restores its list after the review disappears`() {
+        walkOf(Owners.GUEST, "listed")
+        model.setFinder(true)
+        model.openReview("listed")
+        eventually {
+            model.browse.state.value.review
+                ?.trip
+        }
+
+        model.backReview()
+        idle()
+
+        assertNull(model.browse.state.value.review)
+        assertEquals(RouteView.List, model.ui.value.routesView)
+    }
+
+    @Test
+    fun `a walk card updates its highlight after a trim even if the same walk remains visible`() {
+        val start = LonLatPoint(8.28, 61.62)
+        val line = listOf(listOf(start, LonLatPoint(8.34, 61.65)))
+        val row = FinderRow("trim", "Earlier", 0, 0, null, line, false, true, null)
+        model.cards.press(listOf(Trail.Walk(row, 0.0)), start)
+        val trimmed = listOf(listOf(start, LonLatPoint(8.30, 61.63)))
+        val renamed = row.copy(name = "Updated")
+        model.cards.visible(TracksView(trimmed, listOf(row.uuid), emptyList()), null, true, listOf(renamed))
+        val updated = model.ui.value.routesView.current as Trail.Walk
+        assertEquals(renamed.name, updated.row.name)
+        assertEquals(trimmed, updated.row.lines)
     }
 
     @Test

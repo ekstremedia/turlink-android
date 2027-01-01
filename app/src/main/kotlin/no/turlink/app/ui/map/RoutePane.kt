@@ -10,7 +10,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,7 +28,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -61,7 +59,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -516,7 +513,7 @@ internal fun RouteRowView(
         modifier
             .fillMaxWidth()
             .heightIn(min = 62.dp)
-            .clickable(role = Role.Button, onClick = onPress)
+            .opensRouteRow(tag, onOpen = onPress)
             .padding(vertical = 6.dp)
             .testTag(tag),
         verticalAlignment = Alignment.CenterVertically,
@@ -524,7 +521,7 @@ internal fun RouteRowView(
     ) {
         if (remember(drawing) { isSpecks(drawing) }) {
             Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                WebIcon(R.drawable.ic_web_route, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                WebIcon(R.drawable.ic_web_route, tint = routeInk())
             }
         } else {
             Drawing(drawing)
@@ -565,11 +562,13 @@ internal fun isSpecks(drawing: List<List<Double>>): Boolean =
 
 private const val SPECKS = 60.0
 
+@Composable
+private fun routeInk(): Color = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Color(0xFFD98BBD) else MapColours.Found
+
 /** The picture of a row: `[x, y, x, y, …]` in units of 0 to 240, drawn with a little room round it. */
 @Composable
 private fun Drawing(lines: List<List<Double>>) {
-    // The theme's and not the map's colour, which is dark and cannot be seen on a dark pane.
-    val colour = MaterialTheme.colorScheme.primary
+    val colour = routeInk()
     Canvas(Modifier.size(48.dp)) {
         val scale = size.width / (DRAWN + 2 * ROOM)
         for (line in lines) {

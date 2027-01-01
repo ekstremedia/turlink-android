@@ -9,4 +9,6 @@ appId: no.turlink.app
     visible:
       id: "map-follow-state"
       text: "(På ruten|On the route)"
-    timeout: 5000
+    # The hidden start and delivery of GPS fixes vary on the emulator. The script
+    # checks that the feed is still running both before and after this assertion.
+    timeout: 25000

@@ -30,10 +30,18 @@ appId: no.turlink.app
     id: "map-layers"
 # With the weather and the warnings the panel is longer than a phone on its side is high. The swipe is on the panel itself: one on
 # the map beside it closes it.
-- swipe:
-    from:
-      id: "map-layers-menu"
-    direction: UP
+- assertVisible:
+    id: "map-routes"
+- repeat:
+    times: 4
+    while:
+      notVisible:
+        id: "map-layers-zoom-out"
+    commands:
+      - swipe:
+          from:
+            id: "map-layers-menu"
+          direction: UP
 - extendedWaitUntil:
     visible:
       id: "map-layers-zoom-out"
@@ -86,6 +94,10 @@ appId: no.turlink.app
     visible:
       id: "route-preview-title"
     timeout: 10000
+- assertNotVisible:
+    id: "route-handle"
+- assertNotVisible:
+    id: "route-card"
 - waitForAnimationToEnd
 - takeScreenshot: wide-route-framed
 - back

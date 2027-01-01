@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.selectable
@@ -22,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
@@ -36,12 +38,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import no.turlink.app.R
@@ -50,10 +54,12 @@ import no.turlink.app.routes.OpenRoute
 import no.turlink.app.routes.RouteWords
 import no.turlink.app.routes.displayNumber
 import no.turlink.app.routes.partsInOrder
+import no.turlink.app.ui.LocalInFront
+import no.turlink.app.ui.social.requestFocusIfAttached
 import no.turlink.app.ui.theme.Motion
 import no.turlink.app.ui.theme.WebIcon
 
-/** Same name and two action columns at every height, including the head of an opened walk. */
+/** Same name and actions at every height, including the head of an opened walk. */
 @Composable
 internal fun RouteCardHead(
     name: String,
@@ -66,29 +72,53 @@ internal fun RouteCardHead(
     closeLabel: String = stringResource(R.string.nav_close),
 ) {
     val title = remember { FocusRequester() }
-    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Box(
-            Modifier
-                .weight(1f)
-                .heightIn(min = 48.dp)
-                .focusRequester(title)
-                .then(if (onOpen != null) Modifier.clickable(role = Role.Button, onClick = onOpen) else Modifier.focusable())
-                .semantics(mergeDescendants = true) {
-                    heading()
-                    liveRegion = LiveRegionMode.Polite
-                },
-            contentAlignment = Alignment.CenterStart,
-        ) {
+    val style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold)
+    val measure = rememberTextMeasurer()
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        // Keep both touch targets full size without breaking the name across the last few letters.
+        val stack =
+            with(LocalDensity.current) {
+                star != null &&
+                    fontScale >= 1.5f &&
+                    measure.measure(name, style, softWrap = false).size.width > constraints.maxWidth - 96.dp.roundToPx()
+            }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 name,
-                modifier = Modifier.testTag(titleTag),
-                style = MaterialTheme.typography.titleMedium.copy(fontSize = 18.sp, lineHeight = 23.sp, fontWeight = FontWeight.Bold),
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        .heightIn(min = 48.dp)
+                        .focusRequester(title)
+                        .then(if (onOpen != null) Modifier.clickable(role = Role.Button, onClick = onOpen) else Modifier.focusable())
+                        .wrapContentHeight()
+                        .semantics {
+                            heading()
+                            liveRegion = LiveRegionMode.Polite
+                        }.testTag(titleTag),
+                // Leave room for the facts and both page buttons even at 200%. Semantics keep the whole name.
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                style = style,
             )
+            if (stack) {
+                Column {
+                    star?.invoke()
+                    CloseCross(closeLabel, closeTag, onClose)
+                }
+            } else {
+                star?.invoke()
+                CloseCross(closeLabel, closeTag, onClose)
+            }
         }
-        star?.invoke()
-        CloseCross(closeLabel, closeTag, onClose)
     }
-    if (onOpen == null) LaunchedEffect(title) { title.requestFocus() }
+    // Also return here when Back folds the details into a card. A late preview change only updates the live name.
+    if (LocalInFront.current) {
+        LaunchedEffect(title) {
+            withFrameNanos { }
+            title.requestFocusIfAttached()
+        }
+    }
 }
 
 /** The title can be painted from the tile before the catalogue answers, also with the preceding tile format. */
@@ -179,9 +209,12 @@ internal fun RoutePages(
     onPage: (Int) -> Unit,
     onPick: () -> Unit,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
+    val stacked = LocalDensity.current.fontScale >= 1.35f
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.End) {
+        // At large sizes give both arrows their full targets before measuring the localized count.
+        val count = if (stacked) Modifier.weight(1f, fill = false) else Modifier
         Box(
-            Modifier
+            count
                 .clickable(
                     role = Role.Button,
                     onClick = onPick,
@@ -329,7 +362,15 @@ internal fun RoutePicker(
                             Text(item.name(words, trips), style = MaterialTheme.typography.titleSmall)
                             CardFacts(item.facts(words, trips, null))
                         }
-                        if (current) Text("✓", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge)
+                        if (current) {
+                            // Selectable already announces the current row.
+                            Text(
+                                "✓",
+                                modifier = Modifier.clearAndSetSemantics { },
+                                color = MaterialTheme.colorScheme.primary,
+                                style = MaterialTheme.typography.titleLarge,
+                            )
+                        }
                     }
                 }
             }

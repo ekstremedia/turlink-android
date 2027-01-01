@@ -4,29 +4,7 @@
 # only what the app itself says is asserted, in the phone's language (Bokmål or English).
 appId: no.turlink.app
 ---
-- launchApp:
-    clearState: true
-    permissions:
-      location: allow
-- extendedWaitUntil:
-    visible:
-      id: "map-dock"
-    timeout: 20000
-# The first position takes the map there, close up. The position button says how exact it is only while the map
-# follows (it says "GPS" otherwise, as on the web), so it is pressed first.
-- tapOn:
-    id: "map-locate"
-- extendedWaitUntil:
-    visible:
-      id: "map-accuracy"
-      text: "±.*"
-    timeout: 30000
-# The map goes on following, and keeps the zoom that is chosen here (D87).
-- repeat:
-    times: 3
-    commands:
-      - tapOn:
-          id: "map-zoom-out"
+- runFlow: steps/centre-catalogue.yaml
 - tapOn:
     id: "map-find"
 - assertVisible:

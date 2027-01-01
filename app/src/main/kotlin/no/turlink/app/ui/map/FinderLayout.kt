@@ -17,10 +17,10 @@ internal fun Configuration.listRoom(view: RouteView): Dp = if (sideBySide(view))
 
 internal fun MapUi.coversMap(): Boolean = routesView.full || routesView.step == RouteView.Step.LIST && finderLevel == FinderLevel.FULL
 
-/** The map is still there under a full sheet. Its credits and controls return with the visible map. */
+/** Even at full height the visible map strip must leave a complete touch target for the credits. */
 internal fun FootRoom.sheetHeight(ui: MapUi): Dp =
     when {
-        ui.coversMap() -> (area - 8.dp - FootMargin).coerceAtLeast(48.dp)
+        ui.coversMap() -> (area - 48.dp - FootMargin).coerceAtLeast(48.dp)
         ui.routesView.step != RouteView.Step.LIST -> finder
         ui.finderLevel == FinderLevel.SMALL -> 48.dp
         else -> minOf(400.dp, finder)

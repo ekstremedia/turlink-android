@@ -164,6 +164,8 @@ data class HeatState(
     val status: HeatStatus = HeatStatus.OFF,
     val trails: List<HeatTrail>? = null,
     val friends: Boolean = false,
+    /** Only a successful server reply can tell us that a walk at an earlier press has gone. */
+    val confirmed: Box? = null,
 )
 
 /** One place of the profile: where on the map, how high and how far along the trip. */
@@ -311,6 +313,8 @@ class TripsModel(
     private val scope: CoroutineScope,
     /** Where the answers are parsed and the nearest trips are worked out: never the main thread. */
     private val compute: CoroutineDispatcher = Dispatchers.Default,
+    /** A press can outlive the heat box it came from. This lookup stays on the device. */
+    private val heatPage: (String) -> Boolean = { false },
 ) {
     private val mutable = MutableStateFlow(TripsState())
 
@@ -410,7 +414,8 @@ class TripsModel(
     /** Nothing of a trip stays on the screen: not as a ghost, a row, a picture or a distance. */
     private fun dropFromScreen(uuid: String) {
         // A removed walk changes the counts on neighbouring trails too. Drop the whole answer, including any in flight.
-        if (mutable.value.heat.trails
+        if (heatPage(uuid) ||
+            mutable.value.heat.trails
                 ?.any { trail -> trail.walks.any { it.uuid == uuid } } == true ||
             mutable.value.heat.status == HeatStatus.LOADING
         ) {
@@ -546,7 +551,8 @@ class TripsModel(
                 TripsJson.isTooWide(reply) -> HeatStatus.TOO_WIDE
                 else -> HeatStatus.FAILED
             }
-        mutable.update { it.copy(heat = HeatState(status, trails, friends)) }
+        val confirmed = sent.takeIf { reply.status == 200 && trails != null }
+        mutable.update { it.copy(heat = HeatState(status, trails, friends, confirmed)) }
         // A shared walk can be withdrawn. Keep only the owner's reply offline, and only when it fits a Room row.
         if (reply.status == 200 && !friends && trails != null && trails.none { trail -> trail.walks.any { it.owner != null } }) {
             val json =
@@ -1044,11 +1050,18 @@ class TripsModel(
         onStats: ((WalkStats) -> Unit)? = null,
     ): ReviewTrip? {
         // A shared heat hit may refer to an older grant. Recheck the current cut when opening it.
-        val sharedHeat =
-            mutable.value.heat.let { heat ->
-                heat.friends && heat.trails?.any { trail -> trail.walks.any { it.uuid == uuid && it.owner != null } } == true
-            }
-        if (!sharedHeat) synchronized(loaded) { loaded[uuid] }?.let { return it }
+        val cached = synchronized(loaded) { loaded[uuid] }
+        if (cached != null) {
+            val heat = mutable.value.heat
+            val sharedHeat =
+                heat.friends &&
+                    (
+                        cached.access == FRIEND &&
+                            heatPage(uuid) ||
+                            heat.trails?.any { trail -> trail.walks.any { it.uuid == uuid && it.owner != null } } == true
+                    )
+            if (!sharedHeat) return cached
+        }
         val mine = epoch
         val session = session()
         val owner = session?.owner ?: Owners.GUEST

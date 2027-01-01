@@ -57,13 +57,13 @@ internal fun RouteProfile(
     if (line == null) return
     var path by remember(line) { mutableStateOf<ProfileLine?>(null) }
     LaunchedEffect(line) { path = withContext(Dispatchers.Default) { ProfileLine(line) } }
-    var slider by remember(details, samples) { mutableFloatStateOf(0f) }
-    var touched by remember(details, samples) { mutableStateOf(false) }
+    var slider by remember(details, line, samples) { mutableFloatStateOf(0f) }
+    var touched by remember(details, line, samples) { mutableStateOf(false) }
     val sample = samples.reading(slider.toDouble())
     LaunchedEffect(details, path, touched, sample) {
         if (touched) details.cursor = path?.point(sample.distance / total, preview.summary.finish == RouteFinish.RETURN_SAME_WAY)
     }
-    DisposableEffect(details, samples) { onDispose { details.cursor = null } }
+    DisposableEffect(details, line, samples) { onDispose { details.cursor = null } }
     val plot = remember(samples) { Numbers.Profile.Drawn(samples.map { it.height }) }
     val fractions =
         remember(samples) {
@@ -76,12 +76,13 @@ internal fun RouteProfile(
     val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     val ink = if (dark) Color(0xFFD98BBD) else Color(0xFF8A2F6B)
     val ground = if (dark) Color(0xFF2D463D) else Color(0xFFD2E1CE)
+    val high = maxOf(86.dp, 52.dp * LocalDensity.current.fontScale)
     Column(Modifier.fillMaxWidth().padding(top = 10.dp)) {
-        Box(Modifier.fillMaxWidth().height(86.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(high), contentAlignment = Alignment.Center) {
             Profile(
                 plot,
                 line = ink,
-                modifier = Modifier.height(86.dp).toEdges(),
+                modifier = Modifier.height(high).toEdges(),
                 filled = true,
                 tag = "route-profile",
                 fractions = fractions,
@@ -120,7 +121,7 @@ internal fun RouteProfile(
                         inactiveTrackColor = Color.Transparent,
                     ),
                 modifier =
-                    Modifier.fillMaxWidth().height(86.dp).toEdges().testTag("route-profile-handle").semantics {
+                    Modifier.fillMaxWidth().height(high).toEdges().testTag("route-profile-handle").semantics {
                         contentDescription = title
                         stateDescription = readout
                     },

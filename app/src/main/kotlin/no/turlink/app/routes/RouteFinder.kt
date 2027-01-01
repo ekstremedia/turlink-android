@@ -35,9 +35,8 @@ sealed interface RoutePick {
         val itself: Boolean = false,
         /** Opened from the favourites of "Mine and shared" (R51), over which its preview stands. */
         val favourite: Boolean = false,
-        /** The tile selection is not the search API's detail-piece number. The tap stays on this device. */
+        /** The tile selection is not the search API's detail-piece number. */
         val hit: PathHit? = null,
-        val at: LonLatPoint? = null,
     ) : RoutePick
 }
 
@@ -980,12 +979,8 @@ class RouteFinder(
                 val preview = outcome.value
                 if (pick is RoutePick.Unlisted && !pick.itself && preview.outings.isNotEmpty()) return leadTo(pick, preview.outings)
                 deps.previewed(pick, preview)?.let { return instead(pick, it) }
-                val pressed = (pick as? RoutePick.Unlisted)?.takeIf { it.hit != null }
-                val index =
-                    pressed?.let {
-                        val tile = it.hit.takeUnless { latest }
-                        if (tile?.parts != null && tile.part == null) null else preview.pressedPart(tile?.part, it.at)
-                    }
+                val section = (pick as? RoutePick.Unlisted)?.hit?.part?.takeUnless { latest }
+                val index = preview.pressedPart(section)
                 changeOpen(pick) { it.copy(preview = preview, part = index) }
                 if (now.open?.pick == pick) details(pick, preview)
             }

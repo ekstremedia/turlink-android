@@ -20,6 +20,15 @@ class FootRoomTest {
     ) = FootRoom(area, standing, screen = 800.dp, low = low, beside = beside, leaving = leaving)
 
     @Test
+    fun `both full sheets leave space for the complete credits touch target`() {
+        val list = MapUi(routesView = RouteView.List, finderLevel = FinderLevel.FULL)
+        val details = MapUi(routesView = RouteView.Map.open().height(true))
+        for (ui in listOf(list, details)) {
+            assertTrue(room().area - FootMargin - room().sheetHeight(ui) >= 48.dp)
+        }
+    }
+
+    @Test
     fun `a pane at the foot gets what the tools, the credits, the strip, the bar's sheet and the gaps leave`() {
         assertEquals(600.dp - 180.dp - 30.dp - FootGaps, room().foot)
         assertEquals(700.dp - 180.dp - 30.dp - 90.dp - 100.dp - FootGaps, room(none.copy(strip = 90.dp, pair = 100.dp), area = 700.dp).foot)

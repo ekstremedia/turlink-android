@@ -692,8 +692,7 @@ class RouteFinderTest {
                 { Reply(200, previewBody(routeBody(it) { put("shape", "sections").put("sections", 2) }, sections = sections)) }
             finder.show(listing = false, retained = true)
             val whole = PathHit("a", 0.0, parts = 2)
-            val here = LonLatPoint(10.15, 60.15)
-            finder.card(RoutePick.Unlisted("a", itself = true, hit = whole, at = here))
+            finder.card(RoutePick.Unlisted("a", itself = true, hit = whole))
             runCurrent()
             assertNotNull(
                 finder.state.value.card
@@ -703,7 +702,7 @@ class RouteFinderTest {
                 finder.state.value.card
                     ?.part,
             )
-            finder.card(RoutePick.Unlisted("a", itself = true, hit = whole.copy(part = 1), at = here))
+            finder.card(RoutePick.Unlisted("a", itself = true, hit = whole.copy(part = 1)))
             runCurrent()
             assertEquals(
                 1,

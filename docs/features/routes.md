@@ -25,8 +25,8 @@ means that they are not named. Only the two known licence addresses are links.
 
 **Route parts** — The card and the opened route keep the same heading. The tile’s zero-based `part` selects
 the geometry. Display `position` when supplied, otherwise the section plus one. Omit the strip when there is no safe order.
-On older tiles, show the name first. The preview supplies length. Offer the chooser if there is no clearly
-nearest section. “Følg ruten” uses the selected geometry. The whole-route action restores the full route.
+On older tiles, show the name first. The preview supplies length. Without a tile section, open the whole route
+and let the walker choose a part. “Følg ruten” uses the selected geometry. The whole-route action restores the full route.
 More expands the facts. Own walks keep the existing review controls. See [D117](../decisions/guidance.md#d117).
 
 **Elevation** — Read the contour archive at zoom 12, with at most 128 intervals and eight tiles, two at
@@ -42,6 +42,13 @@ For an out-and-back the pointer follows the line in reverse on the way back. A s
 a photo or a strip of nearby photos. Keep up to four covers under 744 dp and seven on wider screens.
 Hover, focus or choose **Show on map** to highlight a picture. Place pins open their own notes and pictures.
 Only open details show the report and place pins. Other lines fade and remain tappable.
+
+**Layout and accessibility** — On a phone the panel has a handle. At 744 dp or more, the list uses a
+392 dp column. A low landscape phone uses 320 dp. From 1112 dp the opened list row and the list can
+stand side by side. Large text wraps the tabs. Opening a route moves keyboard focus to the name. Back
+returns it to the original row or to the native map, whose single drawing surface has one description.
+The new page announces itself. Android handles Escape like Back and dismisses the keyboard first.
+Check `RouteFocusTest`, `ReviewRoomTest` and the [visual walk](../agent-testing.md).
 
 **One card** — Use the lines within 18 dp and at most 3 dp farther away than the nearest. Count a walk only
 once across heat and tracks. Own walks come first, then shared walks and public routes. With more than five
@@ -78,7 +85,7 @@ and `community.photos.*`, with Android resources in `route_preview.xml` and `wal
 `route-card`, `route-pages`, `route-previous`, `route-next`, `route-pick`, `route-choice-{index}`, `route-handle`, `route-details`, `route-details-length`, `route-details-segments`,
 `route-details-road`, `route-details-added`, `route-details-source`, `route-details-updated`, `route-chooser`,
 `route-choice-{id}`, `route-preview`, `route-preview-title`, `route-preview-going`, `route-preview-start`,
-`route-back`, `route-part-strip`, `route-whole`, `route-parts`, `route-part-{number}`, `route-parts-all`, `route-zoom-in`, `route-messages`,
+`route-back`, `route-more`, `route-part-strip`, `route-whole`, `route-parts`, `route-part-{number}`, `route-parts-all`, `route-zoom-in`, `route-messages`,
 `route-messages-toggle`, `route-message-{number}`, `route-report-signin`, `route-report-open`,
 `route-report-category`, `route-report-observed`, `route-report-message`, `route-report-pin`, `route-report-submit`,
 `route-report-cancel`, `route-report-error`, `route-report-sent`, `route-report-category-{kind}`,
@@ -128,16 +135,16 @@ and `community.photos.*`, with Android resources in `route_preview.xml` and `wal
 - **Rules it obeys** — R10, R19, R23, R24, R30, R41. Default off. Never request heat while recording or paused. Round the centre and span on a 0.25° grid even without hidden zones. Lower the request zoom until the whole region fits 64 tiles per side.
 - **Decisions behind it** — [D29](../decisions/maps.md#d29) · [D31](../decisions/maps.md#d31) · [D35](../decisions/maps.md#d35) · [D37](../decisions/maps.md#d37) · [D57](../decisions/controls.md#d57) · [D112](../decisions/guidance.md#d112)
 - **Shared across platforms** — Draw separate lines or dots above My tracks and below footprints. Use the curves as returned by the server. Use seven steps from purple through orange to yellow. Grey public routes stay under the heat. The scale in Layers shows how the colours correspond to trip counts. Zoom preserves paths and counts. A footprint opens its walk. Heat and My tracks share the same pages.
-- **Android's own mechanism** — MapLibre hit testing uses only local indices. The picker disappears with the layer, answer or account. Room keeps up to 300 track lines, 12 trips and eight owner-only heat regions per account. Replies over 1 MiB stay in memory. Guests have no cache.
+- **Android's own mechanism** — MapLibre hit testing uses only local indices. Changing account or hiding the source clears its selection. A failed refresh or a pan to a different area keeps the pressed page. Room keeps up to 300 track lines, 12 trips and eight owner-only heat regions per account. Replies over 1 MiB stay in memory. Guests have no cache.
 - **Where the code is** — `trips/TripsModel.kt` `trips/Boxes.kt` `ui/map/HeatLayers.kt` `ui/map/HeatWalks.kt` `data/db/`
-- **How it was checked** — `TripsCacheContractTest` `TripsCacheErasureTest` `BoxesTest` `TripsJsonTest` `TripsModelTest` `HeatLayersTest` `HeatColoursTest` `TripListsTest`.
+- **How it was checked** — `TripsCacheContractTest` `TripsCacheErasureTest` `BoxesTest` `TripsJsonTest` `TripsModelTest` `HeatLayersTest` `HeatColoursTest` `MapTrailHitsTest` `TripListsTest`.
 
 <details>
 <summary>IDs and keys · API routes</summary>
 
-**Controls** — `map-layer-heatmap`, `map-heat-friends`, `map-heat-signin`, `map-heat-signin-note`, `map-heat-note`, `map-heat-walks`, `map-heat-walks-close`, `map-heat-walk-{uuid}`
+**Controls** — `map-layer-heatmap`, `map-heat-friends`, `map-heat-signin`, `map-heat-signin-note`, `map-heat-note`, `route-card`, `route-pick`, `route-choice-{index}`
 
-**Text** — `map.layers.heatmap`, `map.layers.heat_walks`, `map.layers.heat_friends`, `map.layers.heat_too_wide`, `map.layers.heat_failed`,
+**Text** — `map.layers.heatmap`, `map.layers.heat_friends`, `map.layers.heat_too_wide`, `map.layers.heat_failed`,
 `map.guest.sign_in_for`
 
 **API** — `GET /api/trips/heat?lines=1&bbox=…&z=…` with optional `friends=1`, `GET /api/trips/lines`, `GET /api/trips/{uuid}?max_points=`

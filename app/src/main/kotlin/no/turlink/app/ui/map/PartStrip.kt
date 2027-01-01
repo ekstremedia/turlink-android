@@ -1,6 +1,8 @@
 package no.turlink.app.ui.map
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +20,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -98,15 +101,26 @@ internal fun PartOverview(
 ) {
     val ordered = remember(preview) { preview.partsInOrder().isNotEmpty() }
     val north = preview.axis == "ns"
-    Column {
-        PartStrip(preview, selected, opened = true)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (ordered) Direction(if (north) R.string.routes_parts_south else R.string.routes_parts_west)
-            TextButton(onWhole, Modifier.weight(1f).heightIn(min = 48.dp).testTag("route-whole")) {
-                val whole = stringResource(R.string.routes_parts_whole)
-                Text(listOfNotNull(whole, words.previewLength(preview, null)).joinToString(", "), textAlign = TextAlign.Center)
+    val first = if (north) R.string.routes_parts_south else R.string.routes_parts_west
+    val last = if (north) R.string.routes_parts_north else R.string.routes_parts_east
+    val whole = listOfNotNull(stringResource(R.string.routes_parts_whole), words.previewLength(preview, null)).joinToString(", ")
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val stacked = ordered && maxWidth / LocalDensity.current.fontScale < 260.dp
+        Column {
+            PartStrip(preview, selected, opened = true)
+            if (stacked) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Direction(first)
+                    Direction(last)
+                }
             }
-            if (ordered) Direction(if (north) R.string.routes_parts_north else R.string.routes_parts_east)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (ordered && !stacked) Direction(first)
+                TextButton(onWhole, Modifier.weight(1f).heightIn(min = 48.dp).testTag("route-whole")) {
+                    Text(whole, textAlign = TextAlign.Center)
+                }
+                if (ordered && !stacked) Direction(last)
+            }
         }
     }
 }

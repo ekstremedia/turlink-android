@@ -1,6 +1,5 @@
 package no.turlink.app.routes
 
-import no.turlink.app.trips.LonLatPoint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -30,23 +29,19 @@ class RoutePositionsTest {
         val preview = trail()
         assertEquals("ns", preview.axis)
         assertEquals(listOf(1, 0), preview.partsInOrder().map { it.section })
-        val at = preview.pressedPart(section = 0, at = null)!!
+        val at = preview.pressedPart(section = 0)!!
         assertEquals(2, preview.parts[at].displayNumber)
         assertEquals(0, preview.parts[at].section)
         assertEquals(preview.parts[at].lines, RouteLines.lookedAt(preview, at).lines)
     }
 
     @Test
-    fun legacyTilesUseOnlyAnUnambiguousLocalMatch() {
+    fun missingAndUnknownSectionsOpenTheWholeRoute() {
         val legacy = trail(axis = null, order = false)
         assertEquals(emptyList<RoutePart>(), legacy.partsInOrder())
-        assertEquals(1, legacy.pressedPart(null, LonLatPoint(10.11, 60.145)))
-        assertNull(legacy.pressedPart(null, LonLatPoint(10.105, 60.145)))
-        assertNull(legacy.pressedPart(null, LonLatPoint(10.18, 60.145)))
-        assertNull(legacy.pressedPart(3, LonLatPoint(10.11, 60.145)))
-        assertNull(legacy.pressedPart(null, null))
-        val same = legacy.copy(parts = legacy.parts.map { it.copy(lines = legacy.parts[0].lines) })
-        assertNull(same.pressedPart(null, LonLatPoint(10.1, 60.1)))
+        assertNull(legacy.pressedPart(null))
+        assertNull(legacy.pressedPart(3))
+        assertNull(trail().pressedPart(null))
     }
 
     @Test

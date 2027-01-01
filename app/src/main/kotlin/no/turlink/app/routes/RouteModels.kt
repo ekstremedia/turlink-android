@@ -94,6 +94,8 @@ data class RouteSummary(
     val communityRevision: String? = null,
     /** A place near an unnamed path, supplied with the published catalogue. */
     val place: String? = null,
+    /** A combined network length already excludes gaps and water crossings. */
+    val mappedM: Int? = null,
 ) {
     val byWalker: Boolean get() = communityRevision != null
 

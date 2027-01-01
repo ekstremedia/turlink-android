@@ -443,6 +443,10 @@ class MapScreenModel(
                 leaving = { leaving },
             ),
             viewModelScope,
+            heatPage = { uuid ->
+                mutableUi.value.routesView.pages
+                    .any { it is Trail.Walk && it.fromHeat && it.row.uuid == uuid }
+            },
         )
 
     /** "Trim turen" (R44). */
@@ -1200,7 +1204,11 @@ class MapScreenModel(
             browse.state
                 .map { it.review?.uuid }
                 .distinctUntilChanged()
-                .collect { if (it != trimmer.state.value?.uuid) trimmer.close() }
+                .collect { uuid ->
+                    if (uuid != trimmer.state.value?.uuid) trimmer.close()
+                    // A deletion or revoked share can end the review without a press on Back or Close.
+                    if (uuid == null && mutableUi.value.routesView.step == RouteView.Step.REVIEW) cards.reviewed(back = false)
+                }
         }
         viewModelScope.launch {
             // What the finder's groups and My tracks are made of: they are worked out again only when one of those changes (not at each
@@ -1490,6 +1498,8 @@ class MapScreenModel(
      */
     private fun ownedBy(owner: Owner) {
         if (sessionOwner != null && sessionOwner != owner) {
+            // A local search may contain a walk name, including while a private list stays on screen.
+            mutableUi.update { it.copy(query = "") }
             dropTrimOffer()
             warnings.close()
             dropLinkLayers()
@@ -1544,10 +1554,14 @@ class MapScreenModel(
         trimmer.drop()
         dropTrimOffer()
         // The two questions name a trip.
-        mutableUi.update { it.copy(renameAsk = null, deleteAsk = null) }
+        mutableUi.update { it.copy(renameAsk = null, deleteAsk = null, query = "") }
         listReadMs = 0
         // A camera that is cleared is not to be taken back by what was looked at.
-        if (mapCovered) routes.movedElsewhere()
+        if (mapCovered) {
+            routes.movedElsewhere()
+            // Wait for the new owner's map before a retained public list can resume.
+            routes.opening()
+        }
         // What somebody typed and found is not the next one's to see.
         if (mutableUi.value.routesView.selection || mutableUi.value.routesView.step == RouteView.Step.REVIEW) setFinder(false)
         routes.finder.restart()
@@ -2515,13 +2529,13 @@ class MapScreenModel(
     }
 
     fun closeReview() {
-        browse.closeReview()
         cards.reviewed(back = false)
+        browse.closeReview()
     }
 
     fun backReview() {
-        browse.closeReview()
         cards.reviewed(back = true)
+        browse.closeReview()
     }
 
     /** Follow was pressed in the review: the route is kept on the device and the service starts (the permissions are the screen's). */

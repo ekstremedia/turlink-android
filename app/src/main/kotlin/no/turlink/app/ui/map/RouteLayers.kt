@@ -52,6 +52,7 @@ internal class RouteLayers(
     private var activities: List<RouteActivity>? = null
     private var matches: Set<String>? = null
     private var front: Pair<Set<String>, Int?>? = null
+    private var frontVisible = false
     private var chosen: List<Pair<Int?, List<LonLatPoint>>> = emptyList()
     private var ends: List<LonLatPoint> = emptyList()
     private var part: Int? = null
@@ -133,7 +134,8 @@ internal class RouteLayers(
         val plainStrength = if (heat) HEAT_PLAIN else PLAIN_STRENGTH
         val base = if (!near) 0f else namedStrength * if (dim) back else 1f
         val plain = if (!near) 0f else plainStrength * if (dim) PLAIN_DIM else 1f
-        val raised = if (near && ids.isNotEmpty()) 1f else 0f
+        frontVisible = near && ids.isNotEmpty()
+        val raised = if (frontVisible) 1f else 0f
         opacity(BASE, base)
         opacity(PLAIN, plain)
         opacity(FRONT, raised)
@@ -222,27 +224,19 @@ internal class RouteLayers(
         }
     }
 
-    /** The part of the route that is looked at under the finger, or null. */
-    fun partAt(
-        map: MapLibreMap,
-        at: PointF,
-        density: Float,
-    ): Int? =
-        map
-            .queryRenderedFeatures(around(at, PathHits.REACH_DP * density), CHOSEN)
-            .firstNotNullOfOrNull { if (it.hasProperty(PART)) it.getNumberProperty(PART).toInt() else null }
-
     /** The routes whose path or dot is under the finger, the nearest first. */
     fun at(
         map: MapLibreMap,
         at: PointF,
         density: Float,
-        selected: PathHit? = null,
+        selected: RouteHitResolver?,
     ): List<PathHit> {
         val layers =
             buildList {
                 if (wanted && tiles != null) {
                     add(BASE)
+                    // A favourite can be lifted above an activity filter that excludes it from the base.
+                    if (frontVisible) add(FRONT)
                     if (map.cameraPosition.zoom >= PLAIN_FROM) add(PLAIN)
                 }
                 if (wanted && keptWalkers) add(WALKERS)
@@ -260,24 +254,24 @@ internal class RouteLayers(
         at: PointF,
         density: Float,
         feature: Feature,
-        selected: PathHit?,
+        selected: RouteHitResolver?,
     ): PathHit? {
         fun text(key: String) = if (feature.hasNonNullValueForProperty(key)) feature.getProperty(key).asString else null
-        val id = text(ROUTE) ?: selected?.id ?: return null
+        val id = text(ROUTE)
 
         fun away(line: List<Point>): Double {
             val places = line.map { map.projection.toScreenLocation(LatLng(it.latitude(), it.longitude())) }
             return PathHits.distance(at.x.toDouble(), at.y.toDouble(), places.map { it.x.toDouble() to it.y.toDouble() }) / density
         }
-        return when (val shape = feature.geometry()) {
-            is Point -> PathHit(id, away(listOf(shape)), dot = true)
-            is LineString -> {
-                val dp = away(shape.coordinates())
-                if (text(ROUTE) == null) selected?.copy(dp = dp) else tileHit(id, dp, ::text)
+        val shape = feature.geometry()
+        val dp =
+            when (shape) {
+                is Point -> return PathHit(id ?: return null, away(listOf(shape)), dot = true)
+                is LineString -> away(shape.coordinates())
+                is MultiLineString -> shape.coordinates().minOfOrNull(::away) ?: return null
+                else -> return null
             }
-            is MultiLineString -> tileHit(id, shape.coordinates().minOfOrNull(::away) ?: return null, ::text)
-            else -> null
-        }
+        return if (id == null) selected?.hit(text(PART)?.toDoubleOrNull()?.toInt(), dp) else tileHit(id, dp, ::text)
     }
 
     /** Another publication has another address: its layers are made anew. */

@@ -207,6 +207,8 @@ class RouteWarningsPanesTest : RouteWarningsHarness() {
         gone("route-warnings-toggle")
 
         preview("west")
+        // The extra warning strip above Follow can put this row below the fold on a small phone.
+        list().performScrollToNode(hasTestTag("route-warnings"))
         words(COMING).assertExists()
         open("route-warned")
         assertEquals(3, said().size)

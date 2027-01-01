@@ -1,6 +1,7 @@
 package no.turlink.app.ui.map
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -31,7 +32,7 @@ private val scale =
 internal fun HeatScale() {
     Column(Modifier.padding(horizontal = 10.dp).padding(bottom = 6.dp).semantics(mergeDescendants = true) {}) {
         Spacer(Modifier.fillMaxWidth().height(8.dp).background(scale, RoundedCornerShape(4.dp)))
-        Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 stringResource(R.string.map_layers_heat_one),
                 Modifier.weight(1f),

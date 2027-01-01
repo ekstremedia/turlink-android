@@ -17,6 +17,18 @@ class MapRulesTest {
     // ----- Fit (R38)
 
     @Test
+    fun `the label above the high end of a route clears the weather chip even at the left edge`() {
+        fun margins(
+            height: Double,
+            side: Double = 0.0,
+        ) = Fit.margins(420.0, side, 88.0, 0.0, 0.0, height, publicRoute = true)
+        assertEquals(88.0 + 84.0, margins(900.0).top, 0.0)
+        val short = margins(588.0)
+        assertEquals(40.0, 588.0 - short.top - short.bottom, 0.0)
+        assertEquals(88.0 + 36.0, margins(900.0, side = 392.0).top, 0.0)
+    }
+
+    @Test
     fun `fit frames the walk being recorded before anything else`() {
         val target = Fit.target(walk = listOf(listOf(a, b)), tracks = listOf(listOf(c)), position = here)!!
         assertEquals(listOf(a, b), target.points)

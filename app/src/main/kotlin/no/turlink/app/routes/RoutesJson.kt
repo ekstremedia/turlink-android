@@ -176,6 +176,7 @@ object RoutesJson {
             put("shape", summary.shape.code)
             put("sections", summary.sections)
             putOpt("length_m", summary.lengthM)
+            putOpt("mapped_m", summary.mappedM)
             putOpt("finish", summary.finish?.code)
             putOpt("total_m", summary.totalM)
             put("bounds", summary.bounds.let { JSONArray(listOf(it.west, it.south, it.east, it.north)) })
@@ -281,6 +282,7 @@ object RoutesJson {
             shape = shape(),
             sections = count("sections"),
             lengthM = numberOrNull("length_m"),
+            mappedM = countOrNull("mapped_m"),
             finish = textOrNull("finish")?.let { code -> known(RouteFinish.entries.firstOrNull { it.code == code }) },
             totalM = numberOrNull("total_m"),
             bounds = array("bounds").box(),

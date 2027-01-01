@@ -7,6 +7,7 @@ import no.turlink.app.R
 import no.turlink.app.favourites.FavouritesState
 import no.turlink.app.map.FinderSearch
 import no.turlink.app.recording.NumbersFormat
+import no.turlink.app.routes.RouteActivity
 import no.turlink.app.routes.RoutePaths
 import no.turlink.app.routes.RouteWords
 import no.turlink.app.trips.FinderGroups
@@ -20,7 +21,11 @@ internal data class FinderFilter(
     val favourites: Set<String>? = null,
     val searching: Boolean = false,
 ) {
-    fun paths(all: RoutePaths): RoutePaths = if (favourites == null) all else all.copy(front = favourites, filtering = searching)
+    fun paths(all: RoutePaths): RoutePaths {
+        if (favourites == null) return all
+        // The public activity control belongs to Routes. A favourite search already limits the visible set by id.
+        return all.copy(front = favourites, filtering = searching, activities = if (searching) RouteActivity.entries else all.activities)
+    }
 
     fun tracks(all: TracksView): TracksView {
         if (mine == null) return all
@@ -65,6 +70,6 @@ internal fun finderFilter(
                 .filter { FinderSearch.matches(query, it.searched) }
                 .mapNotNull { it.favourite.opens?.run { routeId ?: id } }
                 .toSet()
-        FinderFilter(dim = true, favourites = matches, searching = query.isNotBlank())
+        FinderFilter(dim = query.isBlank(), favourites = matches, searching = query.isNotBlank())
     }
 }

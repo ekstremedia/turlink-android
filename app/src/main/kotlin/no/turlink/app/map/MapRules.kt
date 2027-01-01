@@ -45,6 +45,7 @@ object Fit {
      * What is kept clear around something framed on a screen [heightDp] high, so that none of it lies under a pane (R38). [coveredDp] is
      * what a panel takes of the foot (0 without one), [besideDp] what a column takes of the left side (0 without one) and [headDp] what the
      * phone's own bar and the header take of the top. Beside a column the foot has no panel, only the phone's bar ([footDp]).
+     * In a landscape review [playbackDp] includes the tools on the right, [besideDp] is just the left inset and [coveredDp] the credits.
      * With no panel open [leastTopDp] is kept at the top whatever the header, and at the right there is always room for the tools.
      *
      * Over a panel the air goes in, too, for the names at a route's ends and for the words at the map's foot. Where a low screen has little
@@ -57,15 +58,21 @@ object Fit {
         footDp: Double,
         leastTopDp: Double,
         heightDp: Double,
+        publicRoute: Boolean = false,
+        playbackDp: Double = 0.0,
     ): FrameMargins {
         val top = maxOf(leastTopDp, headDp + UNDER_HEADER_DP)
-        if (besideDp > 0) return FrameMargins(besideDp + SIDE_DP, top, TOOLS_DP, footDp + SIDE_DP)
+        if (besideDp > 0 && playbackDp == 0.0) return FrameMargins(besideDp + SIDE_DP, top, TOOLS_DP, footDp + SIDE_DP)
         if (coveredDp <= 0) return FrameMargins(SIDE_DP, top, TOOLS_DP, BOTTOM_DP)
         val seen = (heightDp - headDp - coveredDp).coerceAtLeast(0.0)
+        // Keep the Start/Finish label clear of the forecast chip on a phone. On a very short map
+        // the reserve shrinks too. A side column already leaves the corner of the map clear.
+        val above =
+            if (publicRoute) minOf(ROUTE_TOP_DP, seen * OVER_PANEL_SHARE) else minOf(UNDER_HEADER_DP, seen * UNDER_HEADER_SHARE)
         return FrameMargins(
-            left = SIDE_DP,
-            top = headDp + minOf(UNDER_HEADER_DP, seen * UNDER_HEADER_SHARE),
-            right = TOOLS_DP,
+            left = besideDp + SIDE_DP,
+            top = headDp + above,
+            right = if (playbackDp > 0) playbackDp + SIDE_DP else TOOLS_DP,
             bottom = coveredDp + minOf(OVER_PANEL_DP, seen * OVER_PANEL_SHARE),
         )
     }
@@ -104,6 +111,7 @@ object Fit {
     private const val CARD_DP = 76.0
 
     /** The name of a route's northern end stands over it, and has room under the header. */
+    private const val ROUTE_TOP_DP = 84.0
     private const val UNDER_HEADER_DP = 36.0
     private const val UNDER_HEADER_SHARE = 0.14
 }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -186,12 +187,13 @@ internal class AimOnRoute(
 /**
  * The finder or the own list as a column beside the map, in pixels: its right edge and the phone's bar below.
  * [pane] is how much more the forecast's pane takes beside it while a route is followed, for what is framed (R46); with no list
- * the column's [beside] is 0.
+ * the column's [beside] is 0. In a landscape review [playback] occupies the right and [beside] is just the left inset.
  */
 data class MapColumn(
     val beside: Int,
     val foot: Int,
     val pane: Int = 0,
+    val playback: Int = 0,
 )
 
 /**
@@ -274,6 +276,7 @@ internal fun MapCanvas(
     val settled by rememberUpdatedState(onSettled)
     val trails by rememberUpdatedState(trailPress)
     val heat by rememberUpdatedState(remember(overlay.heat, overlay.emptied) { HeatWalks(overlay.heat) })
+    val pointer by rememberUpdatedState(remember(overlay.emptied) { mutableStateOf<TrailHover?>(null) })
     val drawn by rememberUpdatedState(onDrawn)
     val rested by rememberUpdatedState(onRest)
     val brokeOff by rememberUpdatedState(onBrokeOff)
@@ -345,8 +348,10 @@ internal fun MapCanvas(
             MapView(context, options).apply { onCreate(null) }
         }
 
+    RouteMapFocus(mapView, trailPress?.view?.step, inFront)
+
     // What of the map no pane covers, as it is drawn now; null while nothing does.
-    fun uncovered(of: MapLibreMap) = of.seen(side?.beside ?: 0, head, hidden, mapView.width, mapView.height)
+    fun uncovered(of: MapLibreMap) = of.seen(side?.beside ?: 0, head, hidden, mapView.width - (side?.playback ?: 0), mapView.height)
 
     DisposableEffect(mapView) {
         mapView.getMapAsync { loaded ->
@@ -423,12 +428,13 @@ internal fun MapCanvas(
             )
             mapView.setOnHoverListener { _, event ->
                 if (event.actionMasked == MotionEvent.ACTION_HOVER_EXIT || trails?.view?.selection == true) {
-                    heat.pointed = null
+                    pointer.value = null
                 } else {
                     val point = PointF(event.x, event.y)
                     val density = mapView.resources.displayMetrics.density
                     val visible = routes.takeIf { routesShown != null }
-                    heat.pointed = trails?.hits(loaded, visible, heat, point, density, reach = 9.0)?.firstOrNull()
+                    val hit = trails?.hits(loaded, visible, heat, point, density, reach = 9.0)?.firstOrNull()
+                    pointer.value = hit?.let { TrailHover(it, routesShown) }
                 }
                 false
             }
@@ -463,21 +469,22 @@ internal fun MapCanvas(
                 if (aiming?.let { aimAt(loaded, it, at, screen, mapView.resources.displayMetrics.density) } == true) {
                     return@addOnMapClickListener true
                 }
-                heat.pointed = null
+                pointer.value = null
                 val finger = trails
                 val visible = routes.takeIf { routesShown != null }
                 val scale = mapView.resources.displayMetrics.density
-                val part = if (finger?.view?.step == RouteView.Step.OPEN) visible?.partAt(loaded, screen, scale) else null
-                if (part != null) {
-                    partPressed(part)
-                    return@addOnMapClickListener true
-                }
                 val taken =
                     if (finger == null) {
                         false
                     } else {
                         val hits = finger.hits(loaded, visible, heat, screen, scale, if (mouse) 9.0 else 18.0)
-                        finger.choose(hits, LonLatPoint(at.longitude, at.latitude))
+                        val part = finger.part(hits)
+                        if (part != null) {
+                            partPressed(part)
+                            true
+                        } else {
+                            finger.choose(hits, LonLatPoint(at.longitude, at.latitude))
+                        }
                     }
                 // The areas lie under everything: a press is theirs only where nothing over them took it (R52).
                 if (!taken && !card && !coveredAt(loaded, screen, mapView.resources.displayMetrics.density)) {
@@ -486,7 +493,7 @@ internal fun MapCanvas(
                 taken
             }
             loaded.addOnCameraMoveStartedListener { reason ->
-                heat.pointed = null
+                pointer.value = null
                 if (reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) {
                     glide.fingers()
                     rest.fingers = true
@@ -589,7 +596,17 @@ internal fun MapCanvas(
 
     // The heat, My tracks, the trip that is looked at and the followed route ease in and out, each by itself: nothing breaks off the way
     // of another.
-    val pointedAt = trailPress?.walk ?: (heat.pointed as? Trail.Walk)?.row
+    val over = pointer.value
+    val hovered =
+        if (over != null && trailPress != null && !trailPress.view.selection) {
+            remember(over, paths, overlay.tracks, heat) { over.visible(paths, overlay.tracks, heat) }
+        } else {
+            null
+        }
+    if (over != null && hovered == null) {
+        SideEffect { if (pointer.value === over) pointer.value = null }
+    }
+    val pointedAt = trailPress?.walk ?: (hovered as? Trail.Walk)?.row
     val dimmed = trailPress?.view?.selection == true
     val strength =
         androidx.compose.animation.core
@@ -695,7 +712,7 @@ internal fun MapCanvas(
     }
 
     // The marked routes, and once they have faded what is to be taken off.
-    val pointed = (heat.pointed as? Trail.Public)?.hit?.takeUnless { trailPress?.view?.selection == true }
+    val pointed = (hovered as? Trail.Public)?.hit
     LaunchedEffect(routes, paths, pointed, overlay.heatOn) {
         val layers = routes ?: return@LaunchedEffect
         if (map?.style?.isFullyLoaded != true) return@LaunchedEffect
@@ -776,7 +793,19 @@ internal fun MapCanvas(
                     // The press on Fit may have closed the forecast: its room is the map's again before the route is framed.
                     repeat(2) { withFrameNanos { } }
                     val top = Fit.topTaken((head / density.density).toDouble(), trimming = trimmed != null)
-                    fit(loaded, glide, glides, command.by, command.target, density.density, hidden, side, top, mapView.height)
+                    fit(
+                        loaded,
+                        glide,
+                        glides,
+                        command.by,
+                        command.target,
+                        density.density,
+                        hidden,
+                        side,
+                        top,
+                        mapView.height,
+                        routesShown?.open == true,
+                    )
                 }
                 MapCommand.North -> glide.north(glides, command.by)
                 is MapCommand.Follow -> follow(loaded, glide, glides, command)
@@ -799,7 +828,7 @@ internal fun MapCanvas(
             RoutePhotoMarkers(showcase, moves, map!!, column?.beside ?: 0, headPx, covered)
         }
         if (map != null && ready > 0) PressMark(trailPress?.view, map!!, moves, colours)
-        HeatPoint(heat)
+        HeatPoint(hovered)
         friends?.let { shown ->
             FriendCardPane(shown, moves) { at ->
                 map?.projection?.toScreenLocation(LatLng(at.lat, at.lon))?.let { Offset(it.x, it.y) }
@@ -974,6 +1003,7 @@ private fun fit(
     /** What is taken at the top ([Fit.topTaken]). */
     topDp: Double,
     height: Int,
+    publicRoute: Boolean,
 ) {
     val margins =
         Fit.margins(
@@ -983,13 +1013,17 @@ private fun fit(
             footDp = ((column?.foot ?: 0) / density).toDouble(),
             leastTopDp = TOP_DP,
             heightDp = (height / density).toDouble(),
+            publicRoute = publicRoute,
+            playbackDp = ((column?.playback ?: 0) / density).toDouble(),
         )
 
     fun px(dp: Double) = (dp * density).toInt()
     val points = target.points.map { LatLng(it.lat, it.lon) }
     if (points.size == 1) {
         val one = LatLon(points.first().latitude, points.first().longitude)
-        glide.go(scope, by, CameraAim(one, min(target.maxZoom, MapDefaults.FOLLOW_ZOOM), 0.0, 0.0))
+        val zoom = min(target.maxZoom, MapDefaults.FOLLOW_ZOOM)
+        val centre = if ((column?.playback ?: 0) > 0) Fit.screenCentre(one, zoom, margins) else one
+        glide.go(scope, by, CameraAim(centre, zoom, 0.0, 0.0))
         return
     }
     val bounds = LatLngBounds.Builder().includes(points).build()

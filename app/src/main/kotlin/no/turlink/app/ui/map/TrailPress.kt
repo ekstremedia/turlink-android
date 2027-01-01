@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import no.turlink.app.R
+import no.turlink.app.routes.OpenRoute
 import no.turlink.app.routes.PathHits
 import no.turlink.app.trips.FinderRow
 import no.turlink.app.trips.LonLatPoint
@@ -39,10 +40,15 @@ internal class TrailPress(
     val view: RouteView,
     private val tracks: TracksView,
     private val own: List<FinderRow>,
+    selection: OpenRoute?,
     val choose: (List<Trail>, LonLatPoint) -> Boolean,
 ) {
     /** Keep the full drawn line when the list row has only a small sketch. */
     val walk: FinderRow? get() = (view.current as? Trail.Walk)?.row?.takeIf { view.card }
+
+    private val drawn = selection?.let { RouteHitResolver(it, (view.current as? Trail.Public)?.hit.takeIf { view.card }) }
+
+    fun part(hits: List<Trail>): Int? = if (view.step == RouteView.Step.OPEN) drawn?.nearestPart(hits) else null
 
     fun hits(
         map: MapLibreMap,
@@ -55,14 +61,14 @@ internal class TrailPress(
         val radius = (density * reach).toFloat()
         val rect = RectF(screen.x - radius, screen.y - radius, screen.x + radius, screen.y + radius)
         val found = mutableListOf<Trail>()
-        routes?.at(map, screen, density, (view.current as? Trail.Public)?.hit.takeIf { view.card })?.mapTo(found) { Trail.Public(it) }
+        val paths = routes?.at(map, screen, density, drawn).orEmpty()
+        (drawn?.paths(paths, reach) ?: paths).mapTo(found) { Trail.Public(it) }
         if (tracks.owners.isNotEmpty()) {
             for (feature in map.queryRenderedFeatures(rect, "tl-tracks-line")) {
                 val id = feature.getStringProperty("trip") ?: continue
                 val row = own.firstOrNull { it.uuid == id && it.openable } ?: continue
                 if (id !in tracks.owners) continue
-                val lines = tracks.lines.filterIndexed { i, _ -> tracks.owners[i] == id }
-                found += Trail.Walk(row.copy(lines = lines), distance(feature, map, screen, density))
+                found += Trail.Walk(row.drawnOn(tracks), distance(feature, map, screen, density))
             }
         }
         if (heat.trails.isNotEmpty()) {
@@ -77,7 +83,7 @@ internal class TrailPress(
                 heat.trails
                     .getOrNull(index)
                     ?.walks
-                    ?.mapTo(found) { Trail.Walk(it, off) }
+                    ?.mapTo(found) { Trail.Walk(it, off, fromHeat = true) }
             }
         }
         return trailsHere(found, reach)

@@ -287,7 +287,11 @@ class MapFavouritesTest {
                 ?.takeIf { list -> list.map { it.id } == listOf("a") }
         }
 
+        model.setFinderTab(FinderTab.FAVOURITES)
+        model.setQuery("Granlia")
         model.signOut()
+        assertEquals("", model.ui.value.query)
+        assertEquals(FinderTab.FAVOURITES, model.ui.value.finderTab)
         eventually {
             model.favourites.state.value.list
                 ?.takeIf { list -> list.map { it.id } == listOf("g") }

@@ -2,7 +2,6 @@ package no.turlink.app.ui.map
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -40,9 +39,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -433,7 +432,7 @@ internal fun TripRowView(
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .alpha(if (row.openable) 1f else 0.55f)
-            .clickable(enabled = row.openable, role = Role.Button) { onOpen(row) }
+            .opensRouteRow(tag, enabled = row.openable) { onOpen(row) }
             .semantics { stateDescription = spoken }
             .padding(vertical = 4.dp)
             .testTag(tag),
@@ -466,7 +465,8 @@ internal fun TripRowView(
             }
         }
         Column(Modifier.weight(1f)) {
-            Text(title, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val large = LocalDensity.current.fontScale >= 1.35f
+            Text(title, fontWeight = FontWeight.Bold, maxLines = if (large) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis)
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodySmall,
@@ -474,6 +474,7 @@ internal fun TripRowView(
                 // Let the date and both distances wrap on narrow phones and at larger text sizes.
                 maxLines =
                     when {
+                        large -> Int.MAX_VALUE
                         quiet != null || row.startedAtMs == null -> 2
                         row.awayM != null || row.owner != null -> Int.MAX_VALUE
                         else -> 1

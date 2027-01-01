@@ -61,11 +61,12 @@ internal fun finderPanel(
     val along by model.warnings.along.collectHere()
     val alongSaid = remember(along, warningWords) { along?.let(warningWords::along) }
     // Keep each tab at its own row across resizing, a card, or a visit to a walk.
+    val rowFocus = rememberRouteRowFocus(ui.routesView.step)
     val publicScroll = rememberLazyListState()
     val myScroll = rememberLazyListState()
     val savedScroll = rememberLazyListState()
     val focusSearch = {
-        if (configuration.sideBySide(ui.routesView)) model.cards.back()
+        if (configuration.sideBySide(ui.routesView)) model.cards.back(wide)
         if (!wide) model.finderLevel(FinderLevel.FULL)
     }
     return { shown, high, place, around ->
@@ -93,7 +94,7 @@ internal fun finderPanel(
                 followed = shown.followed,
                 position = here,
                 words = routeWords,
-                actions = routeActions(model, actions.onFollowRoute, showcase, ui.routesView, routeWords, focusSearch),
+                actions = routeActions(model, actions.onFollowRoute, showcase, ui.routesView, routeWords, wide, focusSearch),
                 scroll = publicScroll,
                 report = remember(signedIn) { ReportSlot(model.reports, signedIn, actions.onOpenAccount) },
                 favourites = shown.favourites,
@@ -103,6 +104,7 @@ internal fun finderPanel(
             )
         }
         FinderPane(
+            rowFocus = rowFocus,
             around = around,
             tab = shown.tab,
             sharedTrips = shown.sharedTrips,
@@ -125,12 +127,12 @@ internal fun finderPanel(
                         name = route.preview?.summary?.let(routeWords::title) ?: routeWords.title(route.pick),
                         full = ui.routesView.full,
                         expand = if (wide) null else ({ model.cards.expand(true) }),
-                        back = model.cards::back,
+                        back = { model.cards.back(wide) },
                     )
                 },
             head =
                 if (stepped && ui.routesView.fromList && ui.routesView.current == null) {
-                    routeHead(shown.routes, routeWords, model.cards::back)
+                    routeHead(shown.routes, routeWords) { model.cards.back(wide) }
                 } else {
                     null
                 },
@@ -193,12 +195,13 @@ private fun routeActions(
     showcase: RouteShowcase?,
     view: RouteView,
     words: RouteWords,
+    wide: Boolean,
     onFocus: () -> Unit,
 ): RouteActions =
     with(model.routes.finder) {
         RouteActions(
             headingShown = true,
-            onShowMore = { model.cards.expand(true) },
+            onShowMore = { if (!wide) model.cards.expand(true) },
             pages =
                 if (view.step == RouteView.Step.OPEN && view.pages.size > 1) {
                     { RoutePages(view, words, model.cards::page, model.cards::pick) }
@@ -210,11 +213,11 @@ private fun routeActions(
             onFocus = onFocus,
             onSubmit = ::submit,
             onToggle = {
-                if (view.step == RouteView.Step.OPEN) model.cards.back()
+                if (view.step == RouteView.Step.OPEN) model.cards.back(wide)
                 toggle(it)
             },
             onEvery = {
-                if (view.step == RouteView.Step.OPEN) model.cards.back()
+                if (view.step == RouteView.Step.OPEN) model.cards.back(wide)
                 everyActivity()
             },
             onSelect = model.cards::select,

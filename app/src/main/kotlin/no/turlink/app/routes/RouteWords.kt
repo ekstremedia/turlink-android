@@ -213,7 +213,12 @@ class RouteWords(
                 add(RouteFact(t(R.string.routes_path_boat)))
                 return@buildList
             }
-            (route.totalM ?: route.lengthM)?.let { add(RouteFact(length(it, route.crossingM))) }
+            val metres = route.totalM ?: route.lengthM
+            if (metres != null) {
+                add(RouteFact(length(metres, route.crossingM)))
+            } else if (route.mappedM != null) {
+                add(RouteFact(distance(route.mappedM.toDouble())))
+            }
             if (route.sections > 1) add(RouteFact(t(R.string.finder_routes_parts_count, count(route.sections))))
             grade(route)?.let(::add)
             if (mixed) add(RouteFact(activity(route.activity)))

@@ -4,7 +4,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import no.turlink.app.routes.RoutePick
 import no.turlink.app.routes.RouteWords
-import no.turlink.app.trips.HeatTrail
+import no.turlink.app.trips.FinderRow
+import no.turlink.app.trips.HeatState
 import no.turlink.app.trips.LonLatPoint
 import no.turlink.app.trips.TracksView
 
@@ -33,6 +34,8 @@ internal class RouteCards(
             next.step == RouteView.Step.MAP -> close()
             next.step == RouteView.Step.OPEN || next.step == RouteView.Step.REVIEW -> open()
             else -> {
+                // A press on a different line starts a new card at this camera, even over an opened route.
+                if (previous.step == RouteView.Step.OPEN) routes.movedElsewhere()
                 finder.clearSpot()
                 show(next)
             }
@@ -96,9 +99,9 @@ internal class RouteCards(
         if (back) show(current.back()) else close()
     }
 
-    fun back() {
-        val next = current.back()
-        if (current.full) return set(next)
+    fun back(wide: Boolean = false) {
+        val next = current.back(wide)
+        if (current.full && !wide) return set(next)
         show(next)
     }
 
@@ -107,20 +110,12 @@ internal class RouteCards(
     /** Re-check only when sources change, never on each camera frame. */
     fun visible(
         tracks: TracksView,
-        heat: List<HeatTrail>,
+        heat: HeatState?,
         public: Boolean,
+        own: List<FinderRow>,
     ) {
         val previous = current
-        if (previous.pages.isEmpty()) return
-        val ids = tracks.owners.toMutableSet()
-        for (trail in heat) trail.walks.mapTo(ids) { it.uuid }
-        val next =
-            previous.withoutMissing {
-                when (it) {
-                    is Trail.Public -> public
-                    is Trail.Walk -> it.row.uuid in ids
-                }
-            }
+        val next = previous.onLayers(tracks, heat, public, own)
         if (previous == next) return
         if (next == RouteView.Map) close() else set(next)
     }
@@ -143,7 +138,7 @@ internal class RouteCards(
                     RoutePick.Listed(row)
                 } else {
                     val title = words().titleOnMap(route.name, route.number, route.activity, route.boat, route.place)
-                    RoutePick.Unlisted(route.id, title, itself = true, hit = route, at = next.at)
+                    RoutePick.Unlisted(route.id, title, itself = true, hit = route)
                 }
             }
         finder.card(pick)
